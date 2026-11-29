@@ -23,6 +23,8 @@ dependencies:
   connectivity_plus: ^6.0.5
 
   path_provider: ^2.1.5
+  path_provider_platform_interface: ^2.1.2
+  path_provider_windows: ^2.3.0
   hive_ce: ^2.16.0
   hive_ce_flutter: ^2.3.3
   cached_network_image: ^3.4.1
@@ -105,7 +107,6 @@ dependencies:
   macos_secure_bookmarks: ^0.2.1
 
 dev_dependencies:
-  path_provider_platform_interface: ^2.1.2
   plugin_platform_interface: ^2.1.8
   flutter_test:
     sdk: flutter

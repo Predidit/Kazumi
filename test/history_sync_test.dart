@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/bangumi/bangumi_tag.dart';
+import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/modules/history/history_sync.dart';
 import 'package:kazumi/services/sync/history_sync_service.dart';
@@ -26,6 +27,57 @@ void main() {
   });
 
   group('HistorySyncMerger', () {
+    test('round trips separate offline sources at the same episode number', () {
+      final events = <HistorySyncEvent>[];
+      for (final (seq, source) in [
+        (1, DownloadRecord.keyFor(1, 'plugin', 'A')),
+        (2, DownloadRecord.keyFor(1, 'plugin', 'B')),
+      ]) {
+        final history = History(
+          _item(1),
+          1,
+          'plugin',
+          DateTime(2026),
+          source,
+          'EP1',
+          entryKind: HistoryEntryKind.offline,
+          episodePageUrl: '/$source/1',
+        );
+        final progress = HistorySyncEvent.upsertProgress(
+          deviceId: 'device',
+          seq: seq,
+          history: history,
+          episode: 1,
+          road: 0,
+          progressMs: seq * 1000,
+          updatedAt: seq,
+        );
+        events.add(HistorySyncEvent.fromJson(progress.toJson()));
+      }
+      final batch = HistorySyncMerger.merge(
+        snapshot: HistorySyncSnapshot.empty(),
+        events: events,
+      );
+      expect(
+        {
+          for (final h in batch.histories)
+            h.lastSrc: h.progresses[1]!.progress.inSeconds,
+        },
+        {
+          DownloadRecord.keyFor(1, 'plugin', 'A'): 1,
+          DownloadRecord.keyFor(1, 'plugin', 'B'): 2,
+        },
+      );
+      final streamed = HistorySyncStreamMerger(HistorySyncSnapshot.empty());
+      for (final event in events) {
+        streamed.add(event);
+      }
+      expect(
+        _canonicalSnapshot(streamed.snapshot()),
+        _canonicalSnapshot(batch),
+      );
+    });
+
     test('merges progress per episode instead of replacing whole history', () {
       final merged = HistorySyncMerger.merge(
         snapshot: HistorySyncSnapshot.empty(),

@@ -75,6 +75,7 @@ abstract class IHistoryRepository {
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
+    String source = '',
     String entryKind = HistoryEntryKind.online,
   });
 
@@ -235,13 +236,14 @@ class HistoryRepository implements IHistoryRepository {
               adapterName,
               bangumiItem,
               identity.entryKind,
+              source: identity.source,
             ) ??
             History(
               bangumiItem,
               episode,
               adapterName,
               now,
-              identity.onlineBangumiSrc,
+              identity.source,
               identity.episodeTitle,
               entryKind: identity.entryKind,
               episodePageUrl: identity.episodePageUrl,
@@ -251,13 +253,14 @@ class HistoryRepository implements IHistoryRepository {
         history.lastWatchEpisode = episode;
         history.lastWatchTime = now;
         history.entryKind = HistoryEntryKind.normalize(identity.entryKind);
-        if (identity.onlineBangumiSrc.isNotEmpty) {
-          history.lastSrc = identity.onlineBangumiSrc;
+        if (identity.source.isNotEmpty) {
+          history.lastSrc = identity.source;
         }
         if (identity.episodeTitle.isNotEmpty) {
           history.lastWatchEpisodeName = identity.episodeTitle;
         }
-        if (identity.episodePageUrl.isNotEmpty) {
+        if (identity.entryKind == HistoryEntryKind.offline ||
+            identity.episodePageUrl.isNotEmpty) {
           history.episodePageUrl = identity.episodePageUrl;
         }
 
@@ -322,10 +325,16 @@ class HistoryRepository implements IHistoryRepository {
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
+    String source = '',
     String entryKind = HistoryEntryKind.online,
   }) {
     try {
-      var history = _findHistory(adapterName, bangumiItem, entryKind);
+      var history = _findHistory(
+        adapterName,
+        bangumiItem,
+        entryKind,
+        source: source,
+      );
       return history?.progresses[episode];
     } catch (e, stackTrace) {
       KazumiLogger().e(
@@ -392,14 +401,16 @@ class HistoryRepository implements IHistoryRepository {
   History? _findHistory(
     String adapterName,
     BangumiItem bangumiItem,
-    String entryKind,
-  ) {
+    String entryKind, {
+    String source = '',
+  }) {
     final normalizedEntryKind = HistoryEntryKind.normalize(entryKind);
     return _historiesBox.get(
-          History.getKey(
+          History.scopedKey(
             adapterName,
             bangumiItem,
-            entryKind: normalizedEntryKind,
+            normalizedEntryKind,
+            source: source,
           ),
         ) ??
         (normalizedEntryKind == HistoryEntryKind.online

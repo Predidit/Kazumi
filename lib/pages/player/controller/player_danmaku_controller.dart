@@ -138,13 +138,15 @@ abstract class _PlayerDanmakuController with Store {
   // Apply fetched data only after VideoPageController validates the session.
   Future<DanmakuLoadResult> fetchDanmaku(
     int bangumiId,
-    String pluginName,
-    int episode,
-  ) async {
-    if (isLocalPlayback()) {
+    int episode, {
+    String? recordKey,
+    int? episodeId,
+  }) async {
+    if (isLocalPlayback() && recordKey != null && episodeId != null) {
       return await _fetchCachedDanmaku(
         bangumiId,
-        pluginName,
+        recordKey,
+        episodeId,
         episode,
       );
     }
@@ -189,15 +191,18 @@ abstract class _PlayerDanmakuController with Store {
   }
 
   Future<DanmakuLoadResult> _fetchCachedDanmaku(
-      int bangumiId, String pluginName, int episode) async {
+    int bangumiId,
+    String recordKey,
+    int episodeId,
+    int episode,
+  ) async {
     KazumiLogger().i(
         'PlayerController: attempting to load cached danmaku for episode $episode');
     var nextBangumiID = bangumiID;
     try {
       final cachedDanmakus = await downloadController.getCachedDanmakus(
-        bangumiId,
-        pluginName,
-        episode,
+        recordKey,
+        episodeId,
       );
 
       if (cachedDanmakus != null && cachedDanmakus.isNotEmpty) {
@@ -218,8 +223,13 @@ abstract class _PlayerDanmakuController with Store {
             if (res.isNotEmpty) {
               KazumiLogger()
                   .i('PlayerController: fetched ${res.length} danmakus online');
-              _saveDanmakuToCache(downloadController, bangumiId, pluginName,
-                  episode, res, nextBangumiID);
+              _saveDanmakuToCache(
+                downloadController,
+                recordKey,
+                episodeId,
+                res,
+                nextBangumiID,
+              );
             }
             return DanmakuLoadResult.success(
               danmakus: res,
@@ -246,16 +256,14 @@ abstract class _PlayerDanmakuController with Store {
 
   void _saveDanmakuToCache(
       DownloadController downloadController,
-      int bangumiId,
-      String pluginName,
-      int episode,
+    String recordKey,
+    int episodeId,
       List<DanmakuEntry> danmakus,
       int danDanID) {
     try {
       downloadController.updateCachedDanmakus(
-        bangumiId,
-        pluginName,
-        episode,
+        recordKey,
+        episodeId,
         danmakus,
         danDanID,
       );

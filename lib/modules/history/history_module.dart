@@ -1,4 +1,5 @@
 import 'package:hive_ce/hive.dart';
+import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 
 part 'history_module.g.dart';
@@ -22,7 +23,7 @@ class PlaybackHistoryIdentity {
     required this.episodeTitle,
     required this.road,
     required this.entryKind,
-    this.onlineBangumiSrc = '',
+    this.source = '',
     this.episodePageUrl = '',
   });
 
@@ -32,7 +33,7 @@ class PlaybackHistoryIdentity {
   final String episodeTitle;
   final int road;
   final String entryKind;
-  final String onlineBangumiSrc;
+  final String source;
   final String episodePageUrl;
 
   bool get canRecord => pluginName.isNotEmpty && episodeNumber > 0;
@@ -53,7 +54,7 @@ class PlaybackHistoryIdentity {
       episodeTitle: episodeTitle,
       road: road,
       entryKind: HistoryEntryKind.online,
-      onlineBangumiSrc: onlineBangumiSrc,
+      source: onlineBangumiSrc,
       episodePageUrl: episodePageUrl,
     );
   }
@@ -61,6 +62,7 @@ class PlaybackHistoryIdentity {
   factory PlaybackHistoryIdentity.offline({
     required BangumiItem bangumiItem,
     required String pluginName,
+    String recordKey = '',
     required int episodeNumber,
     required String episodeTitle,
     required int road,
@@ -73,6 +75,7 @@ class PlaybackHistoryIdentity {
       episodeTitle: episodeTitle,
       road: road,
       entryKind: HistoryEntryKind.offline,
+      source: recordKey,
       episodePageUrl: episodePageUrl,
     );
   }
@@ -107,7 +110,8 @@ class History {
   @HiveField(8, defaultValue: '')
   String episodePageUrl;
 
-  String get key => scopedKey(adapterName, bangumiItem, entryKind);
+  String get key =>
+      scopedKey(adapterName, bangumiItem, entryKind, source: lastSrc);
 
   History(
     this.bangumiItem,
@@ -122,8 +126,17 @@ class History {
 
   static String legacyKey(String n, BangumiItem s) => n + s.id.toString();
 
-  static String scopedKey(String n, BangumiItem s, String entryKind) {
-    return '${legacyKey(n, s)}::${HistoryEntryKind.normalize(entryKind)}';
+  static String scopedKey(
+    String n,
+    BangumiItem s,
+    String entryKind, {
+    String source = '',
+  }) {
+    final key = '${legacyKey(n, s)}::${HistoryEntryKind.normalize(entryKind)}';
+    return entryKind == HistoryEntryKind.offline &&
+            DownloadRecord.isSourceKey(source)
+        ? '$key::$source'
+        : key;
   }
 
   static String getKey(

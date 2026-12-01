@@ -1,4 +1,9 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:hive_ce/hive.dart';
+
+import 'package:path/path.dart' as path;
 
 part 'download_module.g.dart';
 
@@ -22,7 +27,38 @@ class DownloadRecord {
   @HiveField(5)
   DateTime createdAt;
 
-  String get key => '${pluginName}_$bangumiId';
+  @HiveField(6)
+  final String? sourceId;
+
+  @HiveField(7, defaultValue: '')
+  final String sourceTitle;
+
+  String get key => keyFor(bangumiId, pluginName, sourceId);
+  String get displayName => sourceTitle.isEmpty ? bangumiName : sourceTitle;
+
+  static final _sourceKeyPattern = RegExp(r'^source-[0-9a-f]{64}$');
+  static bool isSourceKey(String key) => _sourceKeyPattern.hasMatch(key);
+
+  static String keyFor(int bangumiId, String pluginName, String? sourceId) {
+    if (sourceId == null) return '${pluginName}_$bangumiId';
+    final identity = jsonEncode([bangumiId, pluginName, sourceId]);
+    return 'source-${sha256.convert(utf8.encode(identity))}';
+  }
+
+  /// Different pages on different roads can have the same display number.
+  int availableEpisodeId(int episodeNumber) {
+    var id = episodeNumber;
+    while (episodes.containsKey(id)) {
+      id++;
+    }
+    return id;
+  }
+
+  List<DownloadEpisode> get completedEpisodes =>
+      episodes.values
+          .where((episode) => episode.status == DownloadStatus.completed)
+          .toList()
+        ..sort((a, b) => a.episodeNumber.compareTo(b.episodeNumber));
 
   DownloadRecord(
     this.bangumiId,
@@ -30,8 +66,10 @@ class DownloadRecord {
     this.bangumiCover,
     this.pluginName,
     this.episodes,
-    this.createdAt,
-  );
+    this.createdAt, {
+    this.sourceId,
+    this.sourceTitle = '',
+  });
 }
 
 @HiveType(typeId: 8)
@@ -87,6 +125,26 @@ class DownloadEpisode {
   @HiveField(15, defaultValue: 0)
   int danDanBangumiID;
 
+  @HiveField(16)
+  final int? storageId;
+
+  int get id => storageId ?? episodeNumber;
+
+  String relativeDirectory(
+    String recordKey,
+    int bangumiId,
+    String pluginName, {
+    int? legacyNumber,
+  }) {
+    if (recordKey == DownloadRecord.keyFor(bangumiId, pluginName, null)) {
+      return path.join('${bangumiId}_$pluginName', '${legacyNumber ?? id}');
+    }
+    return path.join(
+      recordKey,
+      sha256.convert(utf8.encode(episodePageUrl)).toString(),
+    );
+  }
+
   DownloadEpisode(
     this.episodeNumber,
     this.episodeName,
@@ -102,6 +160,7 @@ class DownloadEpisode {
     this.errorMessage,
     this.totalBytes,
     this.episodePageUrl, {
+    this.storageId,
     this.danmakuData = '',
     this.danDanBangumiID = 0,
   });

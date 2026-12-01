@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/bangumi/bangumi_tag.dart';
+import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/repositories/history_repository.dart';
 import 'package:kazumi/services/storage/history_storage_coordinator.dart';
@@ -97,6 +98,55 @@ void main() {
           entryKind: HistoryEntryKind.offline,
         ),
       );
+    });
+
+    test(
+      'two offline sources resume episode one at their own positions',
+      () async {
+        final repository = HistoryRepository(
+          historiesBox: historiesBox,
+          privateModeReader: () => privateMode,
+          progressSyncAppender: _noopHistorySync,
+          deleteSyncAppender: _noopDeleteSync,
+          clearSyncAppender: _noopClearSync,
+        );
+        final item = _item(1);
+        for (final (source, seconds) in [
+          (DownloadRecord.keyFor(1, 'plugin', 'A'), 19),
+          (DownloadRecord.keyFor(1, 'plugin', 'B'), 4),
+        ]) {
+          await repository.updateHistory(
+            identity: PlaybackHistoryIdentity.offline(
+              bangumiItem: item,
+              pluginName: 'plugin',
+              recordKey: source,
+              episodeNumber: 1,
+              episodeTitle: 'EP1',
+              road: 0,
+              episodePageUrl: '/$source/1',
+            ),
+            progress: Duration(seconds: seconds),
+          );
+        }
+        expect(repository.getAllHistories(), hasLength(2));
+        for (final (source, seconds) in [
+          (DownloadRecord.keyFor(1, 'plugin', 'A'), 19),
+          (DownloadRecord.keyFor(1, 'plugin', 'B'), 4),
+        ]) {
+          expect(
+            repository
+                .findProgress(
+                  item,
+                  'plugin',
+                  1,
+                  source: source,
+                  entryKind: HistoryEntryKind.offline,
+                )
+                ?.progress
+                .inSeconds,
+            seconds,
+          );
+        }
     });
 
     test('does not overwrite existing online source with an empty value',

@@ -50,12 +50,14 @@ abstract class _HistoryController with Store {
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
+    String source = '',
     String entryKind = HistoryEntryKind.online,
   }) {
     return _historyRepository.findProgress(
       bangumiItem,
       adapterName,
       episode,
+      source: source,
       entryKind: entryKind,
     );
   }

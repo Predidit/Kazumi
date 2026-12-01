@@ -83,11 +83,7 @@ class _DownloadPageState extends State<DownloadPage> {
       var totalSpeed = 0.0;
       for (final e in record.episodes.values) {
         if (e.status == DownloadStatus.downloading) {
-          totalSpeed += downloadController.getSpeed(
-            record.bangumiId,
-            record.pluginName,
-            e.episodeNumber,
-          );
+          totalSpeed += downloadController.getSpeed(record.key, e.id);
         }
       }
       final expanded = _isExpanded(recordKey, record);
@@ -99,10 +95,7 @@ class _DownloadPageState extends State<DownloadPage> {
           setState(() => _expanded[recordKey] = !expanded);
         },
         onResumeAll: () {
-          downloadController.resumeAllDownloads(
-            record.bangumiId,
-            record.pluginName,
-          );
+          downloadController.resumeAllDownloads(record.key);
           KazumiDialog.showToast(message: '已开始恢复下载');
         },
         onDeleteAll: () => _confirmDeleteRecord(record),
@@ -132,11 +125,7 @@ class _DownloadPageState extends State<DownloadPage> {
       case DownloadStatus.completed:
         return '已完成 · ${formatBytes(episode.totalBytes)}';
       case DownloadStatus.downloading:
-        final speed = downloadController.getSpeed(
-          record.bangumiId,
-          record.pluginName,
-          episode.episodeNumber,
-        );
+        final speed = downloadController.getSpeed(record.key, episode.id);
         final speedText = speed > 0 ? ' · ${formatSpeed(speed)}' : '';
         return '${(episode.progressPercent * 100).toStringAsFixed(0)}% · '
             '${episode.downloadedSegments}/${episode.totalSegments} 分片$speedText';
@@ -171,11 +160,8 @@ class _DownloadPageState extends State<DownloadPage> {
       case DownloadStatus.downloading:
         buttons.add(IconButton(
           icon: const Icon(Icons.pause_rounded, size: 20),
-          onPressed: () => downloadController.pauseDownload(
-            record.bangumiId,
-            record.pluginName,
-            episode.episodeNumber,
-          ),
+            onPressed: () =>
+                downloadController.pauseDownload(record.key, episode.id),
           tooltip: '暂停',
           visualDensity: VisualDensity.compact,
         ));
@@ -184,9 +170,8 @@ class _DownloadPageState extends State<DownloadPage> {
         buttons.add(IconButton(
           icon: const Icon(Icons.play_arrow_rounded, size: 20),
           onPressed: () => downloadController.retryDownload(
-            bangumiId: record.bangumiId,
-            pluginName: record.pluginName,
-            episodeNumber: episode.episodeNumber,
+              recordKey: record.key,
+              episodeId: episode.id,
           ),
           tooltip: '继续',
           visualDensity: VisualDensity.compact,
@@ -196,9 +181,8 @@ class _DownloadPageState extends State<DownloadPage> {
         buttons.add(IconButton(
           icon: const Icon(Icons.refresh_rounded, size: 20),
           onPressed: () => downloadController.retryDownload(
-            bangumiId: record.bangumiId,
-            pluginName: record.pluginName,
-            episodeNumber: episode.episodeNumber,
+              recordKey: record.key,
+              episodeId: episode.id,
           ),
           tooltip: '重试',
           visualDensity: VisualDensity.compact,
@@ -209,9 +193,8 @@ class _DownloadPageState extends State<DownloadPage> {
           icon: Icon(Icons.priority_high, size: 20, color: colorScheme.primary),
           onPressed: () {
             downloadController.priorityDownload(
-              bangumiId: record.bangumiId,
-              pluginName: record.pluginName,
-              episodeNumber: episode.episodeNumber,
+                recordKey: record.key,
+                episodeId: episode.id,
             );
             KazumiDialog.showToast(message: '已插队优先下载');
           },
@@ -235,11 +218,7 @@ class _DownloadPageState extends State<DownloadPage> {
   }
 
   void _playEpisode(DownloadRecord record, DownloadEpisode episode) {
-    final localPath = downloadController.getLocalVideoPath(
-      record.bangumiId,
-      record.pluginName,
-      episode.episodeNumber,
-    );
+    final localPath = downloadController.getLocalVideoPath(episode);
     if (localPath == null) {
       KazumiDialog.showToast(message: '本地文件不存在');
       return;
@@ -248,8 +227,8 @@ class _DownloadPageState extends State<DownloadPage> {
     final bangumiItem = BangumiItem(
       id: record.bangumiId,
       type: 2,
-      name: record.bangumiName,
-      nameCn: record.bangumiName,
+      name: record.displayName,
+      nameCn: record.displayName,
       summary: '',
       airDate: '',
       airWeekday: 0,
@@ -263,16 +242,15 @@ class _DownloadPageState extends State<DownloadPage> {
       info: '',
     );
 
-    final downloadedEpisodes = downloadController.getCompletedEpisodes(
-      record.bangumiId,
-      record.pluginName,
-    );
+    final downloadedEpisodes = record.completedEpisodes;
 
     context.pushNamed(
       '/video/',
       arguments: OfflineVideoPlaybackArgs(
         bangumiItem: bangumiItem,
         pluginName: record.pluginName,
+        recordKey: record.key,
+        episodeId: episode.id,
         episodeNumber: episode.episodeNumber,
         road: episode.road,
         downloadedEpisodes: downloadedEpisodes,
@@ -298,11 +276,7 @@ class _DownloadPageState extends State<DownloadPage> {
             onPressed: () async {
               KazumiDialog.dismiss();
               await _deleteDownload(
-                () => downloadController.deleteEpisode(
-                  record.bangumiId,
-                  record.pluginName,
-                  episode.episodeNumber,
-                ),
+                () => downloadController.deleteEpisode(record.key, episode.id),
               );
             },
             child: Text(
@@ -319,7 +293,7 @@ class _DownloadPageState extends State<DownloadPage> {
     KazumiDialog.show(
       builder: (context) => AlertDialog(
         title: const Text('删除全部下载'),
-        content: Text('确定要删除「${record.bangumiName}」的所有下载文件吗？'),
+        content: Text('确定要删除「${record.displayName}」的所有下载文件吗？'),
         actions: [
           TextButton(
             onPressed: () => KazumiDialog.dismiss(),
@@ -332,10 +306,7 @@ class _DownloadPageState extends State<DownloadPage> {
             onPressed: () async {
               KazumiDialog.dismiss();
               await _deleteDownload(
-                () => downloadController.deleteRecord(
-                  record.bangumiId,
-                  record.pluginName,
-                ),
+                () => downloadController.deleteRecord(record.key),
               );
             },
             child: Text(

@@ -95,47 +95,35 @@ class HistoryPlaybackService {
   }
 
   VideoPlaybackArgs? _offlineArgs(History history) {
-    final downloadedEpisodes = _downloadController.getCompletedEpisodes(
-      history.bangumiItem.id,
-      history.adapterName,
+    final candidates = _downloadController.records.where(
+      (record) =>
+          record.bangumiId == history.bangumiItem.id &&
+          record.pluginName == history.adapterName &&
+          (!DownloadRecord.isSourceKey(history.lastSrc) ||
+              record.key == history.lastSrc),
     );
-    if (downloadedEpisodes.isEmpty) {
-      return null;
-    }
-
-    // The page url pins the exact episode; the number is the legacy fallback.
-    DownloadEpisode? targetEpisode;
-    DownloadEpisode? numberMatch;
-    for (final episode in downloadedEpisodes) {
-      if (history.episodePageUrl.isNotEmpty &&
-          episode.episodePageUrl == history.episodePageUrl) {
-        targetEpisode = episode;
-        break;
-      }
-      if (episode.episodeNumber == history.lastWatchEpisode) {
-        numberMatch ??= episode;
-      }
-    }
-    targetEpisode ??= numberMatch;
-    if (targetEpisode == null) {
-      return null;
-    }
-
-    final localPath = _downloadController.getLocalVideoPath(
-      history.bangumiItem.id,
-      history.adapterName,
-      targetEpisode.episodeNumber,
-    );
-    if (localPath == null) {
-      return null;
+    for (final record in candidates) {
+      for (final episode in record.completedEpisodes) {
+        final matches = history.episodePageUrl.isNotEmpty
+            ? episode.episodePageUrl == history.episodePageUrl
+            : record.sourceId == null &&
+                  episode.episodeNumber == history.lastWatchEpisode;
+        if (!matches ||
+            _downloadController.getLocalVideoPath(episode) == null) {
+          continue;
     }
 
     return OfflineVideoPlaybackArgs(
       bangumiItem: history.bangumiItem,
-      pluginName: history.adapterName,
-      episodeNumber: targetEpisode.episodeNumber,
-      road: targetEpisode.road,
-      downloadedEpisodes: downloadedEpisodes,
-    );
+          pluginName: record.pluginName,
+          episodeNumber: episode.episodeNumber,
+          episodeId: episode.id,
+          recordKey: record.key,
+          road: episode.road,
+          downloadedEpisodes: record.completedEpisodes,
+        );
+      }
+    }
+    return null;
   }
 }

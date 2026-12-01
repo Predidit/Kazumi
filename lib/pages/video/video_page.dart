@@ -493,20 +493,14 @@ class _VideoPageState extends State<VideoPage>
         if (!videoPageController.isOfflineMode) {
           for (final record in downloadController.records) {
             if (record.bangumiId != videoPageController.bangumiItem.id ||
-                record.pluginName != videoPageController.currentPlugin.name) {
+              record.pluginName != videoPageController.currentPlugin.name ||
+              (record.sourceId != null &&
+                  record.sourceId != videoPageController.src)) {
               continue;
             }
             for (final episode in record.episodes.values) {
               if (episode.episodePageUrl.isNotEmpty) {
                 downloads[episode.episodePageUrl] = episode;
-              } else if (episode.road >= 0 &&
-                  episode.road < videoPageController.roadList.length) {
-                // Older records have no URL; only match within their own road.
-                final urls = videoPageController.roadList[episode.road].data;
-                if (episode.episodeNumber > 0 &&
-                    episode.episodeNumber <= urls.length) {
-                  downloads[urls[episode.episodeNumber - 1]] = episode;
-                }
               }
             }
           }

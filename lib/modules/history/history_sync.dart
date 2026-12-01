@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/bangumi/bangumi_tag.dart';
+import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 
 enum HistorySyncOp {
@@ -54,6 +55,7 @@ class HistorySyncEvent {
     this.road,
     this.progressMs,
     this.lastSrc,
+    this.downloadRecordKey,
     this.lastWatchEpisodeName,
     this.entryKind,
     this.episodePageUrl,
@@ -72,6 +74,9 @@ class HistorySyncEvent {
   final int? road;
   final int? progressMs;
   final String? lastSrc;
+  // A progress-only event needs its download group without carrying watch state.
+  final String? downloadRecordKey;
+  String get source => downloadRecordKey ?? lastSrc ?? '';
   final String? lastWatchEpisodeName;
   final String? entryKind;
   final String? episodePageUrl;
@@ -103,6 +108,11 @@ class HistorySyncEvent {
       episode: episode,
       road: road,
       progressMs: progressMs,
+      downloadRecordKey:
+          history.entryKind == HistoryEntryKind.offline &&
+              DownloadRecord.isSourceKey(history.lastSrc)
+          ? history.lastSrc
+          : null,
       entryKind: history.entryKind,
       episodePageUrl: history.episodePageUrl,
     );
@@ -181,6 +191,7 @@ class HistorySyncEvent {
       road: (json['road'] as num?)?.toInt(),
       progressMs: (json['progressMs'] as num?)?.toInt(),
       lastSrc: json['lastSrc'] as String?,
+      downloadRecordKey: json['downloadRecordKey'] as String?,
       lastWatchEpisodeName: json['lastWatchEpisodeName'] as String?,
       entryKind: json['entryKind'] as String?,
       episodePageUrl: json['episodePageUrl'] as String?,
@@ -205,6 +216,7 @@ class HistorySyncEvent {
       if (road != null) 'road': road,
       if (progressMs != null) 'progressMs': progressMs,
       if (lastSrc != null) 'lastSrc': lastSrc,
+      if (downloadRecordKey != null) 'downloadRecordKey': downloadRecordKey,
       if (lastWatchEpisodeName != null)
         'lastWatchEpisodeName': lastWatchEpisodeName,
       if (entryKind != null) 'entryKind': entryKind,
@@ -432,7 +444,12 @@ class HistorySyncState {
     }
     final entryKind =
         HistoryEntryKind.normalize(event.entryKind ?? HistoryEntryKind.online);
-    final entityKey = History.scopedKey(adapterName, bangumiItem, entryKind);
+    final entityKey = History.scopedKey(
+      adapterName,
+      bangumiItem,
+      entryKind,
+      source: event.source,
+    );
     final legacyEntityKey = History.legacyKey(adapterName, bangumiItem);
     final deletedVersion = _deletedVersionForUpsert(
       entityKey,
@@ -450,7 +467,7 @@ class HistorySyncState {
           episode,
           adapterName,
           DateTime.fromMillisecondsSinceEpoch(event.updatedAt),
-          event.lastSrc ?? '',
+          event.source,
           event.lastWatchEpisodeName ?? '',
           entryKind: entryKind,
           episodePageUrl: event.episodePageUrl ?? '',
@@ -490,7 +507,12 @@ class HistorySyncState {
     }
     final entryKind =
         HistoryEntryKind.normalize(event.entryKind ?? HistoryEntryKind.online);
-    final entityKey = History.scopedKey(adapterName, bangumiItem, entryKind);
+    final entityKey = History.scopedKey(
+      adapterName,
+      bangumiItem,
+      entryKind,
+      source: event.source,
+    );
     final legacyEntityKey = History.legacyKey(adapterName, bangumiItem);
     final deletedVersion = _deletedVersionForUpsert(
       entityKey,
@@ -508,7 +530,7 @@ class HistorySyncState {
           episode,
           adapterName,
           DateTime.fromMillisecondsSinceEpoch(event.updatedAt),
-          event.lastSrc ?? '',
+          event.source,
           event.lastWatchEpisodeName ?? '',
           entryKind: entryKind,
           episodePageUrl: event.episodePageUrl ?? '',
@@ -757,9 +779,8 @@ class HistorySyncStreamMerger {
     return History.scopedKey(
       event.adapterName!,
       event.bangumiItem!,
-      HistoryEntryKind.normalize(
-        event.entryKind ?? HistoryEntryKind.online,
-      ),
+      HistoryEntryKind.normalize(event.entryKind ?? HistoryEntryKind.online),
+      source: event.source,
     );
   }
 

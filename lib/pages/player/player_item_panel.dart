@@ -484,7 +484,7 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
           }),
         ),
         Positioned(
-          top: 25,
+          top: PlayerSpeedHud.topInset,
           child: Observer(builder: (context) {
             return PlayerSpeedHud(
               visible: playerController.panel.showPlaySpeed,

@@ -6,6 +6,7 @@ import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/navigation.dart';
 import 'package:kazumi/pages/menu/route_visibility.dart';
 import 'package:kazumi/pages/router.dart';
+import 'package:material_new_shapes/material_new_shapes.dart';
 
 class ScaffoldMenu extends StatefulWidget {
   const ScaffoldMenu({super.key, required this.location});
@@ -136,34 +137,177 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
     );
   }
 
+  static const _destinations = [
+    (label: '推荐', icon: Icons.home_outlined, selectedIcon: Icons.home),
+    (label: '时间表', icon: Icons.timeline_outlined, selectedIcon: Icons.timeline),
+    (label: '追番', icon: Icons.favorite_border, selectedIcon: Icons.favorite),
+    (label: '我的', icon: Icons.settings_outlined, selectedIcon: Icons.settings),
+  ];
+
+  static const _railIndicatorSize = Size(56, 32);
+  static const _railIndicatorTop = 4.0;
+
+  Widget _destinationGroup(Axis axis, int selectedIndex) {
+    final vertical = axis == Axis.vertical;
+    final count = _destinations.length;
+    final height =
+        40 +
+        MediaQuery.textScalerOf(context).scale(12).clamp(16.0, double.infinity);
+    return SizedBox(
+      height: vertical ? height * count : height,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth / (vertical ? 1 : count);
+          final size = vertical ? _railIndicatorSize : Size(width, height);
+          final radius = size.shortestSide / 2;
+          if (radius <= 0) return const SizedBox.shrink();
+          final morph = Morph(
+            RoundedPolygon.circle(radius: radius),
+            RoundedPolygon.rectangle(
+              width: size.width,
+              height: size.height,
+              rounding: CornerRounding(radius: radius),
+            ),
+          );
+          final rtl =
+              !vertical && Directionality.of(context) == TextDirection.rtl;
+          final target = rtl ? count - 1 - selectedIndex : selectedIndex;
+          return TweenAnimationBuilder<double>(
+            tween: Tween(end: target.toDouble()),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 300),
+            curve: Curves.easeInOutCubic,
+            builder: (context, position, child) {
+              final center = vertical
+                  ? Offset(
+                      width / 2,
+                      height * position + _railIndicatorTop + size.height / 2,
+                    )
+                  : Offset(width * (position + .5), height / 2);
+              return CustomPaint(
+                painter: _SelectionPainter(
+                  center,
+                  position,
+                  Theme.of(context).colorScheme.secondaryContainer,
+                  morph,
+                ),
+                child: child,
+              );
+            },
+            child: Flex(
+              direction: axis,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < count; i++)
+                  Expanded(
+                    child: _destination(i, selectedIndex, vertical: vertical),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _capsule(BuildContext context, Widget child) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+    borderRadius: BorderRadius.circular(28),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+
   Widget _bottomMenu(BuildContext context, int selectedIndex) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
+      extendBody: true,
       body: _outlet(context),
-      bottomNavigationBar: NavigationBar(
-        destinations: const <Widget>[
-          NavigationDestination(
-            selectedIcon: Icon(Icons.home),
-            icon: Icon(Icons.home_outlined),
-            label: '推荐',
+      bottomNavigationBar: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      colors.surface.withValues(alpha: .90),
+                      colors.surface.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.timeline),
-            icon: Icon(Icons.timeline_outlined),
-            label: '时间表',
-          ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.favorite),
-            icon: Icon(Icons.favorite_outlined),
-            label: '追番',
-          ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.settings),
-            icon: Icon(Icons.settings),
-            label: '我的',
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+              child: _capsule(
+                context,
+                Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: _destinationGroup(Axis.horizontal, selectedIndex),
+                ),
+              ),
+            ),
           ),
         ],
-        selectedIndex: selectedIndex,
-        onDestinationSelected: _selectDestination,
+      ),
+    );
+  }
+
+  Widget _destination(int index, int selectedIndex, {required bool vertical}) {
+    final destination = _destinations[index];
+    final selected = index == selectedIndex;
+    final colors = Theme.of(context).colorScheme;
+    final foreground = selected
+        ? colors.onSecondaryContainer
+        : colors.onSurfaceVariant;
+    final icon = Icon(
+      selected ? destination.selectedIcon : destination.icon,
+      color: foreground,
+      size: 24,
+    );
+    final content = Column(
+      mainAxisAlignment: vertical
+          ? MainAxisAlignment.start
+          : MainAxisAlignment.center,
+      children: [
+        if (vertical) const SizedBox(height: _railIndicatorTop),
+        if (vertical)
+          SizedBox.fromSize(
+            size: _railIndicatorSize,
+            child: Center(child: icon),
+          )
+        else
+          icon,
+        const SizedBox(height: 2),
+        Text(
+          destination.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: vertical && selected ? colors.onSurface : foreground,
+          ),
+        ),
+      ],
+    );
+    void select() => _selectDestination(index);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: vertical
+            ? _RailInkResponse(onTap: select, child: content)
+            : InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: select,
+                child: content,
+              ),
       ),
     );
   }
@@ -174,44 +318,45 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
       bottomLeft: Radius.circular(16),
     );
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       body: Row(
         children: [
           EmbeddedNativeControlArea(
-            child: NavigationRail(
-              backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-              groupAlignment: 1,
-              leading: FloatingActionButton(
-                elevation: 0,
-                heroTag: null,
-                onPressed: () => context.pushNamed('/search/'),
-                child: const Icon(Icons.search),
+            child: SafeArea(
+              right: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 8, 8),
+                child: _capsule(
+                  context,
+                  SizedBox(
+                    width: 80,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        children: [
+                          FloatingActionButton(
+                            elevation: 0,
+                            heroTag: null,
+                            tooltip: '搜索',
+                            onPressed: () => context.pushNamed('/search/'),
+                            child: const Icon(Icons.search),
+                          ),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: SingleChildScrollView(
+                                child: _destinationGroup(
+                                  Axis.vertical,
+                                  selectedIndex,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              labelType: NavigationRailLabelType.selected,
-              destinations: const <NavigationRailDestination>[
-                NavigationRailDestination(
-                  selectedIcon: Icon(Icons.home),
-                  icon: Icon(Icons.home_outlined),
-                  label: Text('推荐'),
-                ),
-                NavigationRailDestination(
-                  selectedIcon: Icon(Icons.timeline),
-                  icon: Icon(Icons.timeline_outlined),
-                  label: Text('时间表'),
-                ),
-                NavigationRailDestination(
-                  selectedIcon: Icon(Icons.favorite),
-                  icon: Icon(Icons.favorite_border),
-                  label: Text('追番'),
-                ),
-                NavigationRailDestination(
-                  selectedIcon: Icon(Icons.settings),
-                  icon: Icon(Icons.settings_outlined),
-                  label: Text('我的'),
-                ),
-              ],
-              selectedIndex: selectedIndex,
-              onDestinationSelected: _selectDestination,
             ),
           ),
           Expanded(child: _outlet(context, borderRadius: borderRadius)),
@@ -219,4 +364,53 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
       ),
     );
   }
+}
+
+// Keep the whole destination tappable, with Material rail feedback around the icon.
+class _RailInkResponse extends InkResponse {
+  const _RailInkResponse({required super.onTap, required super.child})
+    : super(
+        containedInkWell: true,
+        highlightShape: BoxShape.rectangle,
+        customBorder: const StadiumBorder(),
+      );
+
+  @override
+  RectCallback getRectCallback(RenderBox referenceBox) => () {
+    const size = _ScaffoldMenu._railIndicatorSize;
+    return Offset(
+          (referenceBox.size.width - size.width) / 2,
+          _ScaffoldMenu._railIndicatorTop,
+        ) &
+        size;
+  };
+}
+
+class _SelectionPainter extends CustomPainter {
+  const _SelectionPainter(this.center, this.position, this.color, this.morph);
+
+  final Offset center;
+  final double position;
+  final Color color;
+
+  final Morph morph;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final betweenItems = (position - position.round()).abs();
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.drawPath(
+      morph.toPath(progress: 1 - .3 * betweenItems),
+      Paint()..color = color,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SelectionPainter oldDelegate) =>
+      oldDelegate.center != center ||
+      oldDelegate.position != position ||
+      oldDelegate.color != color ||
+      oldDelegate.morph != morph;
 }

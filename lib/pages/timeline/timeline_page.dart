@@ -200,6 +200,7 @@ class _TimelinePageState extends State<TimelinePage> {
           ),
           body: SafeArea(
             top: false,
+            bottom: false,
             child: LayoutBuilder(
                 builder: (context, viewport) => NestedScrollView(
                       // Keep the outer viewport clamped and unstretched so tabs stay fixed.
@@ -445,6 +446,9 @@ class _TimelineScrollView extends StatelessWidget {
           handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
         ),
         ...slivers,
+        SliverToBoxAdapter(
+          child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
+        ),
       ],
     );
   }

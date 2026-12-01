@@ -83,8 +83,8 @@ class _PopularPageState extends State<PopularPage> {
             ),
           ),
           SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                  StyleString.cardSpace, 0, StyleString.cardSpace, 0),
+              padding: EdgeInsets.fromLTRB(StyleString.cardSpace, 0,
+                  StyleString.cardSpace, MediaQuery.paddingOf(context).bottom),
               sliver: Observer(builder: (_) {
                 if (popularController.isTimeOut) {
                   return SliverToBoxAdapter(

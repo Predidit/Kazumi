@@ -149,9 +149,15 @@ class _TimelinePageState extends State<TimelinePage> {
       final narrowPortrait = constraints.maxWidth < 600 &&
           constraints.maxHeight > constraints.maxWidth;
       final sidePadding = constraints.maxWidth < 600 ? 16.0 : 24.0;
-      final contentWidth =
-          (constraints.maxWidth - sidePadding * 2).clamp(0.0, 1280.0);
-      final inset = (constraints.maxWidth - contentWidth) / 2;
+      final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+      final safe = MediaQuery.paddingOf(context);
+      final minimum = isLandscape
+          ? EdgeInsets.only(right: safe.right > 0 ? safe.right : 16)
+          : EdgeInsets.zero;
+      final viewportWidth = constraints.maxWidth - (isLandscape ? minimum.right : safe.horizontal);
+      final contentWidth = (viewportWidth - (isLandscape ? 0 : sidePadding * 2)).clamp(0.0, 1280.0);
+      final remainingWidth = (viewportWidth - contentWidth).clamp(0.0, double.infinity);
+      final inset = EdgeInsets.symmetric(horizontal: remainingWidth / 2);
       final minCardWidth = scaler.scale(16) > 24 ? 440.0 : 340.0;
       final columns =
           ((contentWidth + 12) / (minCardWidth + 12)).floor().clamp(1, 3);
@@ -168,7 +174,7 @@ class _TimelinePageState extends State<TimelinePage> {
                 loading: loading, compact: constraints.maxHeight < 500);
         final weekHeight = _TimelineWeekSelector.heightFor(scaler) + 16;
         final weekSelector = Padding(
-          padding: EdgeInsets.fromLTRB(inset, 0, inset, 16),
+          padding: inset.copyWith(bottom: 16),
           child: _TimelineWeekSelector(
             counts: calendar.map((day) => day.length).toList(),
             todayIndex: currentSeason ? today.weekday - 1 : null,
@@ -176,9 +182,9 @@ class _TimelinePageState extends State<TimelinePage> {
           ),
         );
         return Scaffold(
-          appBar: SysAppBar(
-            needTopOffset: false,
-            toolbarHeight: 72,
+          extendBodyBehindAppBar: true,
+          appBar: CapsuleAppBar(
+            context,
             title: narrowPortrait
                 ? _buildSeasonPicker(context, loading: loading, inAppBar: true)
                 : Text(
@@ -199,7 +205,10 @@ class _TimelinePageState extends State<TimelinePage> {
             ],
           ),
           body: SafeArea(
+            minimum: minimum,
+            left: !isLandscape,
             top: false,
+            bottom: false,
             child: LayoutBuilder(
                 builder: (context, viewport) => NestedScrollView(
                       // Keep the outer viewport clamped and unstretched so tabs stay fixed.
@@ -209,10 +218,13 @@ class _TimelinePageState extends State<TimelinePage> {
                         scrollbars: false,
                       ),
                       headerSliverBuilder: (context, innerBoxIsScrolled) => [
+                        PinnedHeaderSliver(
+                          child: SizedBox(height: MediaQuery.paddingOf(context).top),
+                        ),
                         if (seasonHeader != null)
                           SliverToBoxAdapter(
                             child: Padding(
-                              padding: EdgeInsets.fromLTRB(inset, 8, inset, 20),
+                              padding: inset.copyWith(top: 8, bottom: 20),
                               child: seasonHeader,
                             ),
                           ),
@@ -224,7 +236,6 @@ class _TimelinePageState extends State<TimelinePage> {
                             pinned: true,
                             delegate: _WeekHeaderDelegate(
                               height: weekHeight,
-                              color: theme.scaffoldBackgroundColor,
                               child: weekSelector,
                             ),
                           ),
@@ -370,7 +381,7 @@ class _TimelinePageState extends State<TimelinePage> {
     required List<BangumiItem> items,
     required Set<int> watchingIds,
     required int columns,
-    required double inset,
+    required EdgeInsets inset,
     required bool compact,
   }) {
     final cardHeight = BangumiTimelineCard.heightFor(
@@ -385,7 +396,7 @@ class _TimelinePageState extends State<TimelinePage> {
           SliverFillRemaining(
             hasScrollBody: false,
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: inset),
+              padding: inset,
               child: GeneralEmptyState(
                 icon: filteredOut
                     ? Icons.filter_alt_off_rounded
@@ -403,7 +414,7 @@ class _TimelinePageState extends State<TimelinePage> {
           )
         else
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(inset, 0, inset, 24),
+            padding: inset.copyWith(bottom: 24),
             sliver: SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
@@ -445,6 +456,9 @@ class _TimelineScrollView extends StatelessWidget {
           handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
         ),
         ...slivers,
+        SliverToBoxAdapter(
+          child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
+        ),
       ],
     );
   }
@@ -453,12 +467,10 @@ class _TimelineScrollView extends StatelessWidget {
 class _WeekHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _WeekHeaderDelegate({
     required this.height,
-    required this.color,
     required this.child,
   });
 
   final double height;
-  final Color color;
   final Widget child;
 
   @override
@@ -470,11 +482,10 @@ class _WeekHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   Widget build(
           BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      ColoredBox(color: color, child: child);
+      child;
 
   @override
   bool shouldRebuild(covariant _WeekHeaderDelegate oldDelegate) =>
       oldDelegate.height != height ||
-      oldDelegate.color != color ||
       oldDelegate.child != child;
 }

@@ -7,6 +7,91 @@ import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:kazumi/utils/device.dart';
 
+class CapsuleAppBar extends StatelessWidget implements PreferredSizeWidget {
+  CapsuleAppBar(
+    BuildContext context, {
+    super.key,
+    required this.title,
+    this.actions,
+  }) : preferredSize = Size.fromHeight(extentOf(context));
+
+  static const toolbarHeight = 64.0;
+  static const _spacing = 16.0;
+
+  static double extentOf(BuildContext context) =>
+      toolbarHeight +
+      _spacing +
+      (MediaQuery.paddingOf(context).top > 0 ? 0 : _spacing);
+  final Widget title;
+  final List<Widget>? actions;
+
+  @override
+  final Size preferredSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surface;
+    final safe = MediaQuery.paddingOf(context);
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: isDesktop()
+                ? (_) => windowManager.startDragging()
+                : null,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    surface.withValues(alpha: .9),
+                    surface.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            isLandscape || safe.left > 0 ? 0 : _spacing,
+            safe.top > 0 ? safe.top : _spacing,
+            safe.right > 0 ? safe.right : _spacing,
+            _spacing,
+          ),
+          child: MediaQuery.removePadding(
+            context: context,
+            removeLeft: true,
+            removeTop: true,
+            removeRight: true,
+            child: Center(
+              child: Material(
+                color: Theme.of(context).colorScheme.surfaceContainer,
+                shape: const StadiumBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: SizedBox(
+                  height: toolbarHeight,
+                  child: SysAppBar(
+                    toolbarHeight: toolbarHeight,
+                    needTopOffset: false,
+                    backgroundColor: Colors.transparent,
+                    title: title,
+                    actions: actions,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
   final double? toolbarHeight;
   final Widget? title;

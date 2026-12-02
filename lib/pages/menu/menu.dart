@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:flutter/services.dart';
@@ -118,105 +120,254 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
     );
   }
 
-  Widget _outlet(BuildContext context, {BorderRadius? borderRadius}) {
-    Widget child = NotificationListener<NavigationNotification>(
-      // A non-poppable outlet must not override the shell's PopScope state.
-      onNotification: (notification) => !notification.canHandlePop,
-      child: RouterOutlet(key: _outletKey),
-    );
-    if (borderRadius != null) {
-      child = ClipRRect(borderRadius: borderRadius, child: child);
-    }
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer,
-        borderRadius: borderRadius,
+  Widget _outlet(BuildContext context) {
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      child: NotificationListener<NavigationNotification>(
+        // A non-poppable outlet must not override the shell's PopScope state.
+        onNotification: (notification) => !notification.canHandlePop,
+        child: RouterOutlet(key: _outletKey),
       ),
-      child: child,
     );
   }
 
+  static const _destinations = [
+    (label: '推荐', icon: Icons.home_outlined, selectedIcon: Icons.home),
+    (label: '时间表', icon: Icons.timeline_outlined, selectedIcon: Icons.timeline),
+    (label: '追番', icon: Icons.favorite_border, selectedIcon: Icons.favorite),
+    (label: '我的', icon: Icons.settings_outlined, selectedIcon: Icons.settings),
+  ];
+
+  Widget _bottomDestinations(int selectedIndex) {
+    final count = _destinations.length;
+    final height =
+        40 +
+        MediaQuery.textScalerOf(context).scale(12).clamp(16.0, double.infinity);
+    return SizedBox(
+      height: height,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth / count;
+          final rtl = Directionality.of(context) == TextDirection.rtl;
+          final position = (rtl ? count - 1 - selectedIndex : selectedIndex).toDouble();
+          return TweenAnimationBuilder<Rect>(
+            tween: _ElasticIndicatorTween(
+              end: Rect.fromLTWH(position, 0, 1, 1),
+            ),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : kTabScrollDuration,
+            builder: (context, bounds, child) => Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  left: bounds.left * width,
+                  width: bounds.width * width,
+                  top: 0,
+                  bottom: 0,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: Theme.of(context).colorScheme.secondaryContainer,
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                ),
+                child!,
+              ],
+            ),
+            child: Semantics(
+              role: SemanticsRole.tabBar,
+              container: true,
+              explicitChildNodes: true,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < count; i++)
+                    Expanded(child: _bottomDestination(i, selectedIndex)),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _capsule(BuildContext context, Widget child) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+    borderRadius: BorderRadius.circular(28),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+
   Widget _bottomMenu(BuildContext context, int selectedIndex) {
+    final safe = MediaQuery.paddingOf(context);
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
+      extendBody: true,
       body: _outlet(context),
-      bottomNavigationBar: NavigationBar(
-        destinations: const <Widget>[
-          NavigationDestination(
-            selectedIcon: Icon(Icons.home),
-            icon: Icon(Icons.home_outlined),
-            label: '推荐',
+      bottomNavigationBar: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.bottomCenter,
+                    end: Alignment.topCenter,
+                    colors: [
+                      colors.surface.withValues(alpha: .90),
+                      colors.surface.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.timeline),
-            icon: Icon(Icons.timeline_outlined),
-            label: '时间表',
-          ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.favorite),
-            icon: Icon(Icons.favorite_outlined),
-            label: '追番',
-          ),
-          NavigationDestination(
-            selectedIcon: Icon(Icons.settings),
-            icon: Icon(Icons.settings),
-            label: '我的',
+          SafeArea(
+            top: false,
+            minimum: EdgeInsets.fromLTRB(
+              safe.left > 0 ? 0 : 12,
+              4,
+              safe.right > 0 ? 0 : 12,
+              safe.bottom > 0 ? 0 : 8,
+            ),
+            child: _capsule(
+              context,
+              Padding(
+                padding: const EdgeInsets.all(4),
+                child: _bottomDestinations(selectedIndex),
+              ),
+            ),
           ),
         ],
-        selectedIndex: selectedIndex,
-        onDestinationSelected: _selectDestination,
+      ),
+    );
+  }
+
+  Widget _bottomDestination(int index, int selectedIndex) {
+    final destination = _destinations[index];
+    final selected = index == selectedIndex;
+    final positionLabel = MaterialLocalizations.of(
+      context,
+    ).tabLabel(tabIndex: index + 1, tabCount: _destinations.length);
+    final colors = Theme.of(context).colorScheme;
+    final foreground = selected
+        ? colors.onSecondaryContainer
+        : colors.onSurfaceVariant;
+    final icon = Icon(
+      selected ? destination.selectedIcon : destination.icon,
+      color: foreground,
+      size: 24,
+    );
+    final label = Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: ExcludeSemantics(
+        child: Text(
+          destination.label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(color: foreground),
+        ),
+      ),
+    );
+    final content = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [icon, label],
+    );
+    return MergeSemantics(
+      child: Semantics(
+        role: SemanticsRole.tab,
+        selected: selected,
+        label: '${destination.label}\n$positionLabel',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _selectDestination(index),
+          child: content,
+        ),
       ),
     );
   }
 
   Widget _sideMenu(BuildContext context, int selectedIndex) {
-    const borderRadius = BorderRadius.only(
-      topLeft: Radius.circular(16),
-      bottomLeft: Radius.circular(16),
-    );
+    final safe = MediaQuery.paddingOf(context);
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
       body: Row(
         children: [
           EmbeddedNativeControlArea(
-            child: NavigationRail(
-              backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-              groupAlignment: 1,
-              leading: FloatingActionButton(
-                elevation: 0,
-                heroTag: null,
-                onPressed: () => context.pushNamed('/search/'),
-                child: const Icon(Icons.search),
+            child: SafeArea(
+              right: false,
+              minimum: EdgeInsets.fromLTRB(
+                safe.left > 0 ? 0 : 12,
+                safe.top > 0 ? 0 : 12,
+                8,
+                safe.bottom > 0 ? 0 : 8,
               ),
-              labelType: NavigationRailLabelType.selected,
-              destinations: const <NavigationRailDestination>[
-                NavigationRailDestination(
-                  selectedIcon: Icon(Icons.home),
-                  icon: Icon(Icons.home_outlined),
-                  label: Text('推荐'),
+              child: _capsule(
+                context,
+                NavigationRail(
+                  backgroundColor: Colors.transparent,
+                  groupAlignment: 1,
+                  scrollable: true,
+                  labelType: NavigationRailLabelType.selected,
+                  leading: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 5,
+                    ),
+                    child: FloatingActionButton(
+                      elevation: 0,
+                      heroTag: null,
+                      tooltip: '搜索',
+                      onPressed: () => context.pushNamed('/search/'),
+                      child: const Icon(Icons.search),
+                    ),
+                  ),
+                  trailingAtBottom: true,
+                  trailing: const SizedBox(height: 8.0),
+                  destinations: [
+                    for (final destination in _destinations)
+                      NavigationRailDestination(
+                        icon: Semantics(
+                          role: SemanticsRole.tab,
+                          child: Icon(destination.icon),
+                        ),
+                        selectedIcon: Semantics(
+                          role: SemanticsRole.tab,
+                          child: Icon(destination.selectedIcon),
+                        ),
+                        label: Text(destination.label),
+                      ),
+                  ],
+                  selectedIndex: selectedIndex,
+                  onDestinationSelected: _selectDestination,
                 ),
-                NavigationRailDestination(
-                  selectedIcon: Icon(Icons.timeline),
-                  icon: Icon(Icons.timeline_outlined),
-                  label: Text('时间表'),
-                ),
-                NavigationRailDestination(
-                  selectedIcon: Icon(Icons.favorite),
-                  icon: Icon(Icons.favorite_border),
-                  label: Text('追番'),
-                ),
-                NavigationRailDestination(
-                  selectedIcon: Icon(Icons.settings),
-                  icon: Icon(Icons.settings_outlined),
-                  label: Text('我的'),
-                ),
-              ],
-              selectedIndex: selectedIndex,
-              onDestinationSelected: _selectDestination,
+              ),
             ),
           ),
-          Expanded(child: _outlet(context, borderRadius: borderRadius)),
+          Expanded(child: _outlet(context)),
         ],
       ),
+    );
+  }
+}
+
+class _ElasticIndicatorTween extends Tween<Rect> {
+  _ElasticIndicatorTween({required Rect end}) : super(end: end);
+
+  @override
+  Rect lerp(double t) {
+    final from = begin!;
+    final to = end!;
+    final fast = Curves.easeOutSine.transform(t);
+    final slow = Curves.easeInSine.transform(t);
+    final movingRight = to.center.dx > from.center.dx;
+    return Rect.fromLTRB(
+      from.left + (to.left - from.left) * (movingRight ? slow : fast),
+      0,
+      from.right + (to.right - from.right) * (movingRight ? fast : slow),
+      1,
     );
   }
 }

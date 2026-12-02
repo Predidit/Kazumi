@@ -1035,10 +1035,76 @@ class _PlayerItemState extends State<PlayerItem>
     await playerController.setPlaybackSpeed(speed);
   }
 
-  void _toastSpeed() => KazumiDialog.showToast(
-        message: '倍速 ${playerController.playback.playerSpeed}x',
-        duration: const Duration(milliseconds: 900),
+  /// Speed shown briefly at the top left of the video, in the app's
+  /// colours (a dark card with light text in dark mode).
+  final ValueNotifier<String?> _speedHint = ValueNotifier(null);
+  Timer? _speedHintTimer;
+
+  void _toastSpeed() {
+    _speedHint.value = '倍速 ${playerController.playback.playerSpeed}x';
+    _speedHintTimer?.cancel();
+    _speedHintTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) _speedHint.value = null;
+    });
+  }
+
+  Widget _buildSpeedHint() {
+    return Observer(builder: (context) {
+      // Below the top control bar while it is shown.
+      final top = playerController.panel.showVideoController ? 64.0 : 16.0;
+      final colors = Theme.of(context).colorScheme;
+      return AnimatedPositioned(
+        duration: const Duration(milliseconds: 150),
+        top: top,
+        left: 16,
+        child: IgnorePointer(
+          child: ValueListenableBuilder<String?>(
+            valueListenable: _speedHint,
+            builder: (context, text, _) => AnimatedOpacity(
+              opacity: text == null ? 0 : 1,
+              duration: const Duration(milliseconds: 150),
+              child: text == null
+                  ? const SizedBox.shrink()
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHigh
+                            .withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(10),
+                        boxShadow: const [
+                          BoxShadow(blurRadius: 8, color: Color(0x33000000)),
+                        ],
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.speed_rounded,
+                                size: 18, color: colors.primary),
+                            const SizedBox(width: 8),
+                            Text(
+                              text,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleSmall
+                                  ?.copyWith(
+                                color: colors.onSurface,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+        ),
       );
+    });
+  }
 
   /// Z: back to normal speed.
   Future<void> resetPlaybackSpeed() async {
@@ -1376,6 +1442,8 @@ class _PlayerItemState extends State<PlayerItem>
 
   @override
   void dispose() {
+    _speedHintTimer?.cancel();
+    _speedHint.dispose();
     // The route-scoped PlayerController owns playback disposal.
     _fullscreenListener();
     _playerSizeListener();
@@ -1667,6 +1735,7 @@ class _PlayerItemState extends State<PlayerItem>
                               },
                             ),
                     ),
+                    _buildSpeedHint(),
                     // Last so its 立即播放 button sits above the gesture layers.
                     PrebufferOverlay(gate: playerController.playback.prebuffer),
                   ]),

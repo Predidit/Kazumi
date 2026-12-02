@@ -121,21 +121,14 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
     );
   }
 
-  Widget _outlet(BuildContext context, {BorderRadius? borderRadius}) {
-    Widget child = NotificationListener<NavigationNotification>(
-      // A non-poppable outlet must not override the shell's PopScope state.
-      onNotification: (notification) => !notification.canHandlePop,
-      child: RouterOutlet(key: _outletKey),
-    );
-    if (borderRadius != null) {
-      child = ClipRRect(borderRadius: borderRadius, child: child);
-    }
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer,
-        borderRadius: borderRadius,
+  Widget _outlet(BuildContext context) {
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      child: NotificationListener<NavigationNotification>(
+        // A non-poppable outlet must not override the shell's PopScope state.
+        onNotification: (notification) => !notification.canHandlePop,
+        child: RouterOutlet(key: _outletKey),
       ),
-      child: child,
     );
   }
 
@@ -331,10 +324,6 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
 
   Widget _sideMenu(BuildContext context, int selectedIndex) {
     final safe = MediaQuery.paddingOf(context);
-    const borderRadius = BorderRadius.only(
-      topLeft: Radius.circular(16),
-      bottomLeft: Radius.circular(16),
-    );
     return Scaffold(
       body: Row(
         children: [
@@ -353,7 +342,7 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 8,
+                      vertical: 12,
                     ),
                     child: Column(
                       children: [
@@ -382,7 +371,7 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
               ),
             ),
           ),
-          Expanded(child: _outlet(context, borderRadius: borderRadius)),
+          Expanded(child: _outlet(context)),
         ],
       ),
     );

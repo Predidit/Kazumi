@@ -107,6 +107,7 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
 
   @override
   Widget build(BuildContext context) {
+    final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: CapsuleAppBar(
@@ -134,7 +135,10 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
         ],
       ),
       body: SafeArea(
-        left: MediaQuery.orientationOf(context) == Orientation.portrait,
+        minimum: isLandscape && MediaQuery.paddingOf(context).right == 0
+            ? const EdgeInsets.only(right: 16)
+            : EdgeInsets.zero,
+        left: !isLandscape,
         top: false,
         bottom: false,
         child: Observer(

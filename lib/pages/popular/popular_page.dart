@@ -64,6 +64,8 @@ class _PopularPageState extends State<PopularPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final safe = MediaQuery.paddingOf(context);
     return Scaffold(
       body: CustomScrollView(
         controller: scrollController,
@@ -81,8 +83,10 @@ class _PopularPageState extends State<PopularPage> {
             ),
           ),
           SliverPadding(
-              padding: EdgeInsets.fromLTRB(StyleString.cardSpace, 0,
-                  StyleString.cardSpace, MediaQuery.paddingOf(context).bottom),
+              padding: (isLandscape
+                      ? EdgeInsets.only(right: safe.right > 0 ? safe.right : 16)
+                      : const EdgeInsets.symmetric(horizontal: StyleString.cardSpace))
+                  .copyWith(bottom: safe.bottom),
               sliver: Observer(builder: (_) {
                 if (popularController.isTimeOut) {
                   return SliverToBoxAdapter(
@@ -133,7 +137,9 @@ class _PopularPageState extends State<PopularPage> {
       crossCount = 6;
     }
     return SliverPadding(
-      padding: const EdgeInsets.all(8),
+      padding: MediaQuery.orientationOf(context) == Orientation.landscape
+          ? const EdgeInsets.symmetric(vertical: 8)
+          : const EdgeInsets.all(8),
       sliver: SliverGrid(
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           // 行间距

@@ -32,7 +32,8 @@ class MySpaceView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
-      final inset = constraints.maxWidth < 600 ? 16.0 : 32.0;
+      final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+      final inset = isLandscape ? 0.0 : (constraints.maxWidth < 600 ? 16.0 : 32.0);
       final width = constraints.maxWidth - inset * 2;
       final largeText = MediaQuery.textScalerOf(context).scale(16) > 24;
       final wide = width >= 840 && !largeText;

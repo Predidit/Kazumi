@@ -17,6 +17,7 @@ class CapsuleAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   static const toolbarHeight = 64.0;
   static const _spacing = 16.0;
+
   static double extentOf(BuildContext context) =>
       toolbarHeight +
       _spacing +
@@ -31,6 +32,8 @@ class CapsuleAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final surface = Theme.of(context).colorScheme.surface;
     final safe = MediaQuery.paddingOf(context);
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     return Stack(
       children: [
         Positioned.fill(
@@ -55,7 +58,7 @@ class CapsuleAppBar extends StatelessWidget implements PreferredSizeWidget {
         ),
         Padding(
           padding: EdgeInsets.fromLTRB(
-            safe.left > 0 ? 0 : _spacing,
+            isLandscape || safe.left > 0 ? 0 : _spacing,
             safe.top > 0 ? safe.top : _spacing,
             safe.right > 0 ? safe.right : _spacing,
             _spacing,

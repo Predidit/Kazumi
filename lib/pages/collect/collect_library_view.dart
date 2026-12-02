@@ -168,9 +168,11 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
           final paged = mobile &&
               MediaQuery.orientationOf(context) == Orientation.portrait;
           final width = constraints.maxWidth.clamp(0.0, 1560.0);
-          final inset =
-              (constraints.maxWidth - width) / 2 + (compact ? 16.0 : 32.0);
-          final contentWidth = constraints.maxWidth - inset * 2;
+          final pagePadding = MediaQuery.orientationOf(context) == Orientation.landscape
+              ? 0.0
+              : (compact ? 16.0 : 32.0);
+          final inset = EdgeInsets.symmetric(horizontal: (constraints.maxWidth - width) / 2 + pagePadding);
+          final contentWidth = constraints.maxWidth - inset.horizontal;
           final header = _header(query, compact: compact);
           return PageStorage(
             bucket: _resultsStorage,
@@ -192,8 +194,7 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
                 ),
                 headerSliverBuilder: (context, innerBoxIsScrolled) => [
                   SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                        inset, MediaQuery.paddingOf(context).top, inset, 0),
+                    padding: inset.copyWith(top: MediaQuery.paddingOf(context).top),
                     sliver: SliverToBoxAdapter(child: header),
                   ),
                 ],
@@ -339,7 +340,7 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
       );
 
   Widget _results(CollectLibraryQuery query, CollectType? type,
-      {required double inset, required double contentWidth}) {
+      {required EdgeInsets inset, required double contentWidth}) {
     return Builder(builder: (context) {
       final entries = query.results(type, _sort);
       return ScrollbarTheme(
@@ -352,14 +353,13 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: inset),
+                  padding: inset,
                   child: _emptyState(query.count(null), type: type),
                 ),
               )
             else
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                    inset, 0, inset, 24 + MediaQuery.paddingOf(context).bottom),
+                padding: inset.copyWith(bottom: 24 + MediaQuery.paddingOf(context).bottom),
                 sliver: widget.layout == CollectLayout.cards
                     ? _grid(entries, contentWidth, type: type)
                     : _list(entries, contentWidth),

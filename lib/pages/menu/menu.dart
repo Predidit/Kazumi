@@ -301,6 +301,7 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
   }
 
   Widget _sideMenu(BuildContext context, int selectedIndex) {
+    const destinationGroupPadding = 8.0;
     final safe = MediaQuery.paddingOf(context);
     return Scaffold(
       body: Row(
@@ -321,13 +322,20 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
                   groupAlignment: 1,
                   scrollable: true,
                   labelType: NavigationRailLabelType.selected,
-                  leading: FloatingActionButton(
-                    elevation: 0,
-                    heroTag: null,
-                    tooltip: '搜索',
-                    onPressed: () => context.pushNamed('/search/'),
-                    child: const Icon(Icons.search),
+                  leading: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 5,
+                    ),
+                    child: FloatingActionButton(
+                      elevation: 0,
+                      heroTag: null,
+                      tooltip: '搜索',
+                      onPressed: () => context.pushNamed('/search/'),
+                      child: const Icon(Icons.search),
+                    ),
                   ),
+                  trailingAtBottom: true,
+                  trailing: const SizedBox(height: 8.0),
                   destinations: [
                     for (final destination in _destinations)
                       NavigationRailDestination(

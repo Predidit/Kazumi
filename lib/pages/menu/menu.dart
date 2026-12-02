@@ -8,7 +8,6 @@ import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/navigation.dart';
 import 'package:kazumi/pages/menu/route_visibility.dart';
 import 'package:kazumi/pages/router.dart';
-import 'package:material_new_shapes/material_new_shapes.dart';
 
 class ScaffoldMenu extends StatefulWidget {
   const ScaffoldMenu({super.key, required this.location});
@@ -141,59 +140,55 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
 
   Widget _bottomDestinations(int selectedIndex) {
     final count = _destinations.length;
-    Widget buildGroup(Size size) {
-      final radius = size.shortestSide / 2;
-      if (radius <= 0) return const SizedBox.shrink();
-      final morph = Morph(
-        RoundedPolygon.circle(radius: radius),
-        RoundedPolygon.rectangle(
-          width: size.width,
-          height: size.height,
-          rounding: CornerRounding(radius: radius),
-        ),
-      );
-      final rtl = Directionality.of(context) == TextDirection.rtl;
-      final target = rtl ? count - 1 - selectedIndex : selectedIndex;
-      return TweenAnimationBuilder<double>(
-        tween: Tween(end: target.toDouble()),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 300),
-        curve: Curves.easeInOutCubic,
-        builder: (context, position, child) {
-          return CustomPaint(
-            painter: _SelectionPainter(
-              position,
-              Theme.of(context).colorScheme.secondaryContainer,
-              morph,
-            ),
-            child: child,
-          );
-        },
-        child: Semantics(
-          role: SemanticsRole.tabBar,
-          container: true,
-          explicitChildNodes: true,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < count; i++)
-                Expanded(child: _bottomDestination(i, selectedIndex)),
-            ],
-          ),
-        ),
-      );
-    }
-
     final height =
         40 +
         MediaQuery.textScalerOf(context).scale(12).clamp(16.0, double.infinity);
     return SizedBox(
       height: height,
       child: LayoutBuilder(
-        builder: (context, constraints) =>
-            buildGroup(Size(constraints.maxWidth / count, height)),
+        builder: (context, constraints) {
+          final width = constraints.maxWidth / count;
+          final rtl = Directionality.of(context) == TextDirection.rtl;
+          final position = (rtl ? count - 1 - selectedIndex : selectedIndex).toDouble();
+          return TweenAnimationBuilder<Rect>(
+            tween: _ElasticIndicatorTween(
+              end: Rect.fromLTWH(position, 0, 1, 1),
+            ),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : kTabScrollDuration,
+            builder: (context, bounds, child) => Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  left: bounds.left * width,
+                  width: bounds.width * width,
+                  top: 0,
+                  bottom: 0,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: Theme.of(context).colorScheme.secondaryContainer,
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+                ),
+                child!,
+              ],
+            ),
+            child: Semantics(
+              role: SemanticsRole.tabBar,
+              container: true,
+              explicitChildNodes: true,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < count; i++)
+                    Expanded(child: _bottomDestination(i, selectedIndex)),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -282,26 +277,21 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [icon, label],
     );
-    void select() => _selectDestination(index);
     return MergeSemantics(
       child: Semantics(
         role: SemanticsRole.tab,
         selected: selected,
         label: '${destination.label}\n$positionLabel',
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: select,
-            child: content,
-          ),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _selectDestination(index),
+          child: content,
         ),
       ),
     );
   }
 
   Widget _sideMenu(BuildContext context, int selectedIndex) {
-    const destinationGroupPadding = 8.0;
     final safe = MediaQuery.paddingOf(context);
     return Scaffold(
       body: Row(
@@ -363,34 +353,21 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
   }
 }
 
-class _SelectionPainter extends CustomPainter {
-  const _SelectionPainter(this.position, this.color, this.morph);
-
-  final double position;
-  final Color color;
-
-  final Morph morph;
+class _ElasticIndicatorTween extends Tween<Rect> {
+  _ElasticIndicatorTween({required Rect end}) : super(end: end);
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final betweenItems = (position - position.round()).abs();
-    final count = _ScaffoldMenu._destinations.length;
-    final center = Offset(
-      size.width / count * (position + .5),
-      size.height / 2,
+  Rect lerp(double t) {
+    final from = begin!;
+    final to = end!;
+    final fast = Curves.easeOutSine.transform(t);
+    final slow = Curves.easeInSine.transform(t);
+    final movingRight = to.center.dx > from.center.dx;
+    return Rect.fromLTRB(
+      from.left + (to.left - from.left) * (movingRight ? slow : fast),
+      0,
+      from.right + (to.right - from.right) * (movingRight ? fast : slow),
+      1,
     );
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.drawPath(
-      morph.toPath(progress: 1 - .3 * betweenItems),
-      Paint()..color = color,
-    );
-    canvas.restore();
   }
-
-  @override
-  bool shouldRepaint(_SelectionPainter oldDelegate) =>
-      oldDelegate.position != position ||
-      oldDelegate.color != color ||
-      oldDelegate.morph != morph;
 }

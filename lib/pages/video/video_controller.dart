@@ -120,6 +120,13 @@ abstract class _VideoPageController with Store implements Disposable {
   @observable
   int historyOffset = 0;
 
+  /// Sources the episode panel can switch between (best first).
+  List<VideoSourceOption> sourceOptions = const [];
+
+  /// Start point chosen in the episode picker, consumed on page init.
+  ({VideoEpisodeSelection selection, int? offsetSeconds})?
+      requestedOnlineStart;
+
   @observable
   bool isOfflineMode = false;
 
@@ -164,6 +171,17 @@ abstract class _VideoPageController with Store implements Disposable {
         src = args.src;
         roadList.clear();
         roadList.addAll(args.roads);
+        sourceOptions = args.sources;
+        final startEpisode = args.startEpisode;
+        requestedOnlineStart = startEpisode == null
+            ? null
+            : (
+                selection: VideoEpisodeSelection(
+                  episode: startEpisode,
+                  road: args.startRoad,
+                ),
+                offsetSeconds: args.startOffsetSeconds,
+              );
       case OfflineVideoPlaybackArgs():
         _initForOfflinePlayback(
           bangumiItem: args.bangumiItem,
@@ -658,6 +676,10 @@ abstract class _VideoPageController with Store implements Disposable {
         _playbackSessions.cancel();
       }
     } on VideoSourceTimeoutException {
+      // A WebView that timed out can stay stuck and make every later
+      // resolve on this page time out too (refresh, other episodes, other
+      // sources): start the next attempt with a fresh one.
+      _discardVideoSourceService();
       if (session.isStale) {
         return;
       }
@@ -665,11 +687,18 @@ abstract class _VideoPageController with Store implements Disposable {
     } on VideoSourceCancelledException {
       KazumiLogger().i('VideoPageController: video URL resolution cancelled');
     } catch (e) {
+      _discardVideoSourceService();
       if (session.isStale) {
         return;
       }
       _failLoading('视频解析失败：${e.toString()}');
     }
+  }
+
+  void _discardVideoSourceService() {
+    final service = _videoSourceService;
+    _videoSourceService = null;
+    if (service != null) unawaited(service.dispose());
   }
 
   void _resetEpisodeComments() {

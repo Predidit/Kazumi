@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
+import 'package:kazumi/bean/appbar/desktop_window_frame.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -295,6 +296,10 @@ class _AppWidgetState extends State<AppWidget>
           themeMode: themeProvider.themeMode,
           scaffoldMessengerKey: rootScaffoldMessengerKey,
           routerConfig: ModularApp.routerConfigOf(context),
+          // Title strip outside the Navigator: never covered by pages,
+          // dialogs or sheets (frameless Windows / Linux only).
+          builder: (context, child) =>
+              DesktopWindowFrame(child: child ?? const SizedBox.shrink()),
         );
       },
     );

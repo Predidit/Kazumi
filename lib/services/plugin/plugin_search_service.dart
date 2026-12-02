@@ -20,6 +20,10 @@ class PluginSearchService {
   /// invalidates the write-back of the still-running previous one.
   final Map<String, AsyncSessionOwner> _querySessions = {};
   bool _isCancelled = false;
+  bool _started = false;
+
+  /// Whether [queryAllSource] has been called on this service.
+  bool get hasStarted => _started;
 
   Future<void> querySource(String keyword, String pluginName) async {
     for (final plugin in pluginsController.pluginList) {
@@ -29,6 +33,8 @@ class PluginSearchService {
         );
         infoController.pluginSearchStatus[pluginName] =
             PluginSearchStatus.pending;
+        infoController.pluginSearchLatency.remove(pluginName);
+        infoController.videoProbe.remove(pluginName);
         await _queryPlugin(plugin, keyword);
         return;
       }
@@ -57,8 +63,11 @@ class PluginSearchService {
   }
 
   Future<void> queryAllSource(String keyword) async {
+    _started = true;
     infoController.pluginSearchResponseList.clear();
     infoController.pluginSearchStatus.clear();
+    infoController.pluginSearchLatency.clear();
+    infoController.videoProbe.clear();
 
     final plugins = List<Plugin>.of(pluginsController.pluginList);
     for (final plugin in plugins) {
@@ -75,6 +84,7 @@ class PluginSearchService {
     final session = _querySessions
         .putIfAbsent(plugin.name, AsyncSessionOwner.new)
         .begin();
+    final stopwatch = Stopwatch()..start();
     try {
       final result = await plugin.queryBangumi(
         keyword,
@@ -82,6 +92,8 @@ class PluginSearchService {
         cancelToken: _cancelToken,
       );
       if (_isCancelled || session.isStale) return;
+      infoController.pluginSearchLatency[plugin.name] =
+          stopwatch.elapsedMilliseconds;
       infoController.pluginSearchStatus[plugin.name] =
           PluginSearchStatus.success;
       if (result.data.isNotEmpty) {
@@ -90,6 +102,8 @@ class PluginSearchService {
       infoController.pluginSearchResponseList.add(result);
     } catch (error) {
       if (_isCancelled || session.isStale) return;
+      infoController.pluginSearchLatency[plugin.name] =
+          stopwatch.elapsedMilliseconds;
       _handleSearchError(plugin, error);
     }
   }

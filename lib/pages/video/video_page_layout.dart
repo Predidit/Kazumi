@@ -31,28 +31,32 @@ class VideoPageLayout extends StatelessWidget {
         bottom: !fillsWindow,
         left: !fillsWindow,
         right: !fillsWindow,
-        child: Stack(
-          alignment: Alignment.centerRight,
+        // The side panel sits beside the player (not over it), so the video
+        // and all its controls stay usable while the panel is open.
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Column(
-              children: [
-                Flexible(
-                  flex: fillsWindow ? 1 : 0,
-                  child: SizedBox(
-                    height: fillsWindow ? double.infinity : null,
-                    width: double.infinity,
-                    child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: Builder(
-                          builder: (context) => playerBuilder(context, (
-                                fillsWindow: fillsWindow,
-                                hasSidePanel: hasSidePanel
-                              ))),
+            Expanded(
+              child: Column(
+                children: [
+                  Flexible(
+                    flex: fillsWindow ? 1 : 0,
+                    child: SizedBox(
+                      height: fillsWindow ? double.infinity : null,
+                      width: double.infinity,
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: Builder(
+                            builder: (context) => playerBuilder(context, (
+                                  fillsWindow: fillsWindow,
+                                  hasSidePanel: hasSidePanel
+                                ))),
+                      ),
                     ),
                   ),
-                ),
-                if (!fillsWindow) Expanded(child: tabs),
-              ],
+                  if (!fillsWindow) Expanded(child: tabs),
+                ],
+              ),
             ),
             if (hasSidePanel) sidePanel!,
           ],

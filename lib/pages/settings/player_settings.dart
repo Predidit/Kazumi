@@ -10,6 +10,7 @@ import 'package:kazumi/pages/settings/low_memory_mode_settings.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
+import 'package:kazumi/services/player/prebuffer_gate.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/utils/device.dart';
 
@@ -32,6 +33,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
   late bool androidEnableOpenSLES;
   late bool androidAutoEnterPIP;
   late bool playResume;
+  late int prebufferSeconds;
   late bool showPlayerError;
   late bool privateMode;
   late bool playerDebugMode;
@@ -65,6 +67,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
     androidAutoEnterPIP =
         GStorage.getSetting<bool>(SettingsKeys.androidAutoEnterPIP);
     playResume = GStorage.getSetting<bool>(SettingsKeys.playResume);
+    prebufferSeconds = GStorage.getSetting<int>(SettingsKeys.prebufferSeconds);
     privateMode = GStorage.getSetting<bool>(SettingsKeys.privateMode);
     showPlayerError = GStorage.getSetting<bool>(SettingsKeys.showPlayerError);
     playerDebugMode = GStorage.getSetting<bool>(SettingsKeys.playerDebugMode);
@@ -147,6 +150,44 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
     setState(() {
       defaultAspectRatioMode = mode;
     });
+  }
+
+  Future<void> updatePrebufferSeconds() async {
+    final picked = await KazumiDialog.show<int>(builder: (context) {
+      return SimpleDialog(
+        title: const Text('起播预缓冲'),
+        children: [
+          for (final seconds in PrebufferGate.presets)
+            RadioListTile<int>(
+              value: seconds,
+              groupValue: prebufferSeconds,
+              title: Text(formatPrebufferSeconds(seconds)),
+              subtitle: seconds == PrebufferGate.defaultSeconds
+                  ? const Text('默认')
+                  : null,
+              onChanged: (value) => KazumiDialog.dismiss(popWith: value),
+            ),
+          ListTile(
+            leading: const Icon(Icons.edit_rounded),
+            title: const Text('自定义…'),
+            onTap: () => KazumiDialog.dismiss(popWith: -1),
+          ),
+        ],
+      );
+    });
+    if (picked == null) return;
+    var seconds = picked;
+    if (picked == -1) {
+      final custom = await _showSkipTimeChangeDialog(
+        title: '预缓冲时长（秒，最多 3600）',
+        initialValue: prebufferSeconds.toString(),
+      );
+      if (custom == null) return;
+      seconds = custom.clamp(0, 3600);
+    }
+    await GStorage.putSetting<int>(SettingsKeys.prebufferSeconds, seconds);
+    if (!mounted) return;
+    setState(() => prebufferSeconds = seconds);
   }
 
   Future<void> updateButtonSkipTime() async {
@@ -316,6 +357,13 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
                 title: Text('后台播放'),
                 description: Text('应用退到后台或熄屏时继续播放音频'),
                 initialValue: backgroundPlayback,
+              ),
+              SettingsTile(
+                leading: Icons.hourglass_bottom_rounded,
+                onPressed: (_) => updatePrebufferSeconds(),
+                title: Text('起播预缓冲'),
+                description: Text('在线视频先缓冲这么长再开始播放，播放中卡顿不受影响；可随时点「立即播放」'),
+                value: Text(formatPrebufferSeconds(prebufferSeconds)),
               ),
               SettingsTile.switchTile(
                 leading: Icons.history_rounded,

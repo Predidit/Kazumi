@@ -30,7 +30,8 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     final desktop = isDesktop();
     final appBarActions = <Widget>[...?actions];
     if (desktop) {
-      if (!DesktopWindowConfig.showWindowButton) {
+      // Windows / Linux get min/max/close from the app-wide title strip.
+      if (!DesktopWindowConfig.showWindowButton && Platform.isMacOS) {
         appBarActions.add(CloseButton(onPressed: () => windowManager.close()));
       }
       appBarActions.add(const SizedBox(width: 8));

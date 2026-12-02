@@ -29,8 +29,6 @@ class VideoSidePanelState extends State<VideoSidePanel>
     vsync: this,
     duration: SidePanelTransition.duration,
   );
-  late final Animation<double> _opacity =
-      _animation.drive(CurveTween(curve: Curves.easeIn));
 
   bool get _isOpening =>
       _animation.status == AnimationStatus.forward ||
@@ -77,37 +75,17 @@ class VideoSidePanelState extends State<VideoSidePanel>
           animation: _animation,
           builder: (context, child) {
             if (_animation.isDismissed) return const SizedBox.shrink();
-            return Stack(
-              alignment: Alignment.centerRight,
-              children: [
-                FadeTransition(
-                  opacity: _opacity,
-                  child: GestureDetector(
-                    onTap: close,
-                    child: SizedBox.expand(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
-                            colors: [
-                              Colors.black.withValues(alpha: 0.5),
-                              Colors.transparent,
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                SidePanelTransition(animation: _animation, child: child!),
-              ],
-            );
+            // Non-modal and persistent: no scrim, nothing over the video,
+            // so clicks and Space still reach the player; it only closes
+            // from its own toggle / close button.
+            return SidePanelTransition(animation: _animation, child: child!);
           },
           child: SizedBox(
-            // Keep space outside the panel for dismissal.
-            width: math.min(constraints.maxWidth * 0.9,
-                (constraints.maxWidth / 3).clamp(320.0, 420.0)),
+                    // Beside the player the width is unbounded: use a fixed width.
+            width: constraints.maxWidth.isFinite
+                ? math.min(constraints.maxWidth * 0.9,
+                    (constraints.maxWidth / 3).clamp(320.0, 420.0))
+                : 380,
             height: constraints.maxHeight,
             child: Material(
               color: Theme.of(context).colorScheme.surface,
@@ -121,7 +99,8 @@ class VideoSidePanelState extends State<VideoSidePanel>
                 context: context,
                 removeTop: true,
                 removeLeft: true,
-                child: SafeArea(child: widget.child),
+                // Keep keyboard focus on the player while using the panel.
+                child: ExcludeFocus(child: SafeArea(child: widget.child)),
               ),
             ),
           ),

@@ -363,6 +363,12 @@ class SettingsKeys {
     null,
     group: SettingGroup.player,
   );
+  /// Seconds buffered before online playback starts; 0 = off.
+  static const prebufferSeconds = SettingKey<int>(
+    'prebufferSeconds',
+    180,
+    group: SettingGroup.player,
+  );
   static const showWindowButton = SettingKey<bool>(
     _SettingBoxKey.showWindowButton,
     false,
@@ -645,6 +651,7 @@ class SettingsKeys {
     webDavPassword,
     lowMemoryMode,
     lowMemoryPolicy,
+    prebufferSeconds,
     showWindowButton,
     useDynamicColor,
     exitBehavior,

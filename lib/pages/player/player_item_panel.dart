@@ -16,6 +16,8 @@ import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/pages/player/player_panel_hold.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/storage/storage.dart';
+import 'package:kazumi/services/player/prebuffer_gate.dart';
+import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/pages/video/video_controller.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/pages/player/player_controller.dart';
@@ -433,8 +435,11 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
+        // Desktop keeps the full two-row bar down to narrow widths (e.g. the
+        // episode panel open beside the video); the controls row trims itself.
         builder: (context, constraints) => _buildPanel(
-          constraints.maxWidth < MediaQuery.textScalerOf(context).scale(600),
+          constraints.maxWidth <
+              MediaQuery.textScalerOf(context).scale(isDesktop() ? 360 : 600),
         ),
       );
 
@@ -689,8 +694,137 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
         label: '弹幕设置',
       );
 
-  Widget get _wideControls => Row(children: [
-        if (isDesktop()) Expanded(child: _desktopDanmakuControls),
+  IconData get _volumeIcon {
+    final volume = playerController.playback.volume;
+    if (playerController.muted || volume <= 0) return Icons.volume_off_rounded;
+    if (volume < 50) return Icons.volume_down_rounded;
+    return Icons.volume_up_rounded;
+  }
+
+  /// Mute toggle plus a slider (desktop bottom bar).
+  Widget get _volumeControls => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            color: Colors.white,
+            icon: Icon(_volumeIcon),
+            tooltip: playerController.muted ? '取消静音' : '静音',
+            onPressed: () => playerController.toggleMute(),
+          ),
+          SizedBox(
+            width: 96,
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                thumbShape:
+                    const RoundSliderThumbShape(enabledThumbRadius: 6),
+                overlayShape:
+                    const RoundSliderOverlayShape(overlayRadius: 12),
+                activeTrackColor: Colors.white,
+                inactiveTrackColor: Colors.white30,
+                thumbColor: Colors.white,
+              ),
+              child: Slider(
+                value: playerController.playback.volume.clamp(0.0, 100.0),
+                min: 0,
+                max: 100,
+                label: '${playerController.playback.volume.round()}',
+                onChanged: (value) => playerController.setVolume(value),
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 30,
+            child: Text(
+              '${playerController.playback.volume.clamp(0.0, 100.0).round()}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      );
+
+  Future<void> _openSettingsPage(String route) async {
+    if (videoPageController.isFullscreen) {
+      await videoPageController.fullscreen.setFullscreen(false);
+    }
+    if (mounted) context.pushNamed(route);
+  }
+
+  List<Widget> get _settingsItems {
+    final prebuffer = GStorage.getSetting<int>(SettingsKeys.prebufferSeconds);
+    return [
+      SubmenuButton(
+        menuChildren: _choiceItems(
+          PrebufferGate.presets,
+          label: formatPrebufferSeconds,
+          selected: (value) => value == prebuffer,
+          onSelected: (value) {
+            GStorage.putSetting<int>(SettingsKeys.prebufferSeconds, value);
+            KazumiDialog.showToast(
+                message: '起播预缓冲：${formatPrebufferSeconds(value)}（下一集起生效）');
+          },
+        ),
+        child: Text('起播预缓冲（${formatPrebufferSeconds(prebuffer)}）'),
+      ),
+      SubmenuButton(menuChildren: _speedItems, child: const Text('倍速')),
+      SubmenuButton(
+          menuChildren: _superResolutionItems, child: const Text('超分辨率')),
+      SubmenuButton(
+          menuChildren: _aspectRatioItems, child: const Text('视频比例')),
+      KazumiMenuItem(
+        onPressed: widget.handleDanmaku,
+        label: playerController.danmaku.danmakuOn ? '关闭弹幕' : '打开弹幕',
+      ),
+      _danmakuSettingsMenuItem,
+      KazumiMenuItem(
+        onPressed: () => _openSettingsPage('/settings/keyboard'),
+        label: '快捷键设置…',
+      ),
+      KazumiMenuItem(
+        onPressed: () => _openSettingsPage('/settings/player'),
+        label: '全部播放设置…',
+      ),
+    ];
+  }
+
+  Widget get _settingsButton => _menuButton(
+        child: const Icon(Icons.settings_rounded, color: Colors.white),
+        tooltip: '设置',
+        items: _settingsItems,
+      );
+
+  /// Drops optional items as the bar narrows (e.g. with the episode panel
+  /// open); everything dropped stays reachable from the 设置 menu.
+  Widget get _wideControls => LayoutBuilder(builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final showSlider = width >= 620;
+        final showExtras = width >= 480;
+        final minimal = width < 300;
+        // LayoutBuilder runs during layout, outside the enclosing Observer:
+        // observe again so speed / volume / danmaku state stay current.
+        return Observer(
+          builder: (_) => _wideControlsRow(
+            showSlider: showSlider,
+            showExtras: showExtras,
+            minimal: minimal,
+          ),
+        );
+      });
+
+  Widget _wideControlsRow({
+    required bool showSlider,
+    required bool showExtras,
+    bool minimal = false,
+  }) =>
+      Row(children: [
+        if (isDesktop())
+          minimal
+              ? const Spacer()
+              : Expanded(child: _desktopDanmakuControls),
         if (!isDesktop()) ...[
           IconButton(
             color: Colors.white,
@@ -706,10 +840,22 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
           ] else
             const Spacer(),
         ],
-        _menuButton(
-          child: const Text('超分辨率', style: TextStyle(color: Colors.white)),
-          items: _superResolutionItems,
-        ),
+        if (isDesktop())
+          showSlider
+              ? _volumeControls
+              : IconButton(
+                  color: Colors.white,
+                  icon: Icon(_volumeIcon),
+                  tooltip: playerController.muted ? '取消静音' : '静音',
+                  onPressed: () => playerController.toggleMute(),
+                ),
+        if (showExtras)
+          _menuButton(
+            child:
+                const Text('超分辨率', style: TextStyle(color: Colors.white)),
+            items: _superResolutionItems,
+          ),
+        if (!minimal)
         _menuButton(
           child: Text(
               playerController.playback.playerSpeed == 1
@@ -718,11 +864,14 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
               style: const TextStyle(color: Colors.white)),
           items: _speedItems,
         ),
-        _menuButton(
-          child: const Icon(Icons.aspect_ratio_rounded, color: Colors.white),
-          tooltip: '视频比例',
-          items: _aspectRatioItems,
-        ),
+        if (showExtras)
+          _menuButton(
+            child:
+                const Icon(Icons.aspect_ratio_rounded, color: Colors.white),
+            tooltip: '视频比例',
+            items: _aspectRatioItems,
+          ),
+        _settingsButton,
         if (widget.onToggleSidePanel != null)
           IconButton(
             color: Colors.white,

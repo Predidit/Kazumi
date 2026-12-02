@@ -8,6 +8,7 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/pages/player/controller/player_debug_controller.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/services/shaders/shader_asset_service.dart';
+import 'package:kazumi/services/player/prebuffer_gate.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/network/proxy_utils.dart';
@@ -99,6 +100,10 @@ abstract class _PlayerPlaybackController with Store {
 
   /// 手势调节时的精确音量，避免 UI 节流导致累计误差
   double preciseVolume = -1;
+
+  /// Holds the start of online playback until enough is buffered.
+  final PrebufferGate prebuffer = PrebufferGate();
+  static const int _minPrebufferCacheBytes = 64 * 1024 * 1024;
 
   @observable
   bool loading = true;
@@ -272,8 +277,13 @@ abstract class _PlayerPlaybackController with Store {
     required bool Function() canInstall,
     int offset = 0,
     VideoSourceFormat videoSourceFormat = VideoSourceFormat.auto,
+    int prebufferSeconds = 0,
   }) async {
     startOffset = offset;
+    prebuffer.cancel();
+    // Pre-buffering needs room in the demuxer cache (off in low memory mode).
+    final gateStart = prebufferSeconds > 0 &&
+        cachePolicy.bufferSize >= _minPrebufferCacheBytes;
     superResolutionMode = SuperResolutionMode.fromStorageValue(
       GStorage.getSetting(SettingsKeys.defaultSuperResolutionMode),
     );
@@ -456,13 +466,31 @@ abstract class _PlayerPlaybackController with Store {
         }
       }
 
+      if (gateStart) {
+        // Keep reading ahead while paused; mpv caches network streams by
+        // default, this just makes it explicit and unbounded in time.
+        await pp.setProperty('cache', 'yes');
+        await pp.setProperty('cache-secs', '36000');
+        if (!isCurrentPlayer(player)) {
+          return await _discardIfNotCurrent(candidate);
+        }
+      }
+
       await player.open(
         Media(videoUrl(),
             start: Duration(seconds: offset), httpHeaders: httpHeaders),
-        play: autoPlay,
+        play: autoPlay && !gateStart,
       );
       if (!isCurrentPlayer(player)) {
         return await _discardIfNotCurrent(candidate);
+      }
+      if (gateStart) {
+        prebuffer.start(
+          player,
+          target: Duration(seconds: prebufferSeconds),
+          start: Duration(seconds: offset),
+          autoPlay: autoPlay,
+        );
       }
 
       if (cachePolicy.networkAutomatic) {
@@ -615,6 +643,7 @@ abstract class _PlayerPlaybackController with Store {
   }
 
   Future<void> stop() async {
+    prebuffer.cancel();
     cachePolicy.stopWatching();
     final ownedPlayer = _ownedPlayer;
     _ownedPlayer = null;

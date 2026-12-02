@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/utils/device.dart';
@@ -7,6 +8,10 @@ import 'package:window_manager/window_manager.dart';
 
 class DisplayModeService {
   DisplayModeService._();
+
+  /// Desktop window full-screen state as last set by the app. window_manager
+  /// does not report entering full screen from a non-maximized window.
+  static final ValueNotifier<bool> desktopFullScreen = ValueNotifier(false);
 
   static const _intentChannel = MethodChannel('com.predidit.kazumi/intent');
   static Future<void> _pendingFullscreen = Future.value();
@@ -18,6 +23,7 @@ class DisplayModeService {
     return _pendingFullscreen = _pendingFullscreen.then((_) async {
       if (isDesktop()) {
         await _attempt(() => windowManager.setFullScreen(fullscreen));
+        desktopFullScreen.value = fullscreen;
         return;
       }
 

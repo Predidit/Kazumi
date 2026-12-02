@@ -31,6 +31,7 @@ import 'package:kazumi/modules/danmaku/danmaku_module.dart';
 import 'package:kazumi/pages/player/controller/player_danmaku_controller.dart';
 import 'package:kazumi/pages/player/danmaku_source_sheet.dart';
 import 'package:kazumi/pages/player/player_item_surface.dart';
+import 'package:kazumi/pages/player/prebuffer_overlay.dart';
 import 'package:mobx/mobx.dart' as mobx;
 import 'package:kazumi/pages/my/my_controller.dart';
 import 'package:saver_gallery/saver_gallery.dart';
@@ -368,7 +369,7 @@ class _PlayerItemState extends State<PlayerItem>
       'skip': skipOP,
       'exitfullscreen': () => handleShortcutExitFullscreen(),
       'toggledanmaku': () => handleDanmaku(),
-      'speed1': () => setPlaybackSpeed(1.0),
+      'speed1': resetPlaybackSpeed,
       'speed2': () => setPlaybackSpeed(2.0),
       'speed3': () => setPlaybackSpeed(3.0),
       'speedup': () => handleSpeedChange('up'),
@@ -672,6 +673,10 @@ class _PlayerItemState extends State<PlayerItem>
   void _handleFullscreenChange() async {
     playerController.panel.lockPanel = false;
     _releasePlayerPanelHolds();
+    // Leaving full screen brings the (now permanent) controls back.
+    if (!videoPageController.isFullscreen) {
+      showVideoController(restartHideTimer: false);
+    }
     playerController.danmaku.canvasController.clear();
     _scheduleAndroidPIPSourceRectSync();
 
@@ -961,8 +966,12 @@ class _PlayerItemState extends State<PlayerItem>
     }
   }
 
+  /// On desktop the controls stay on screen while windowed and only
+  /// auto-hide in full screen.
   bool get _canHidePlayerPanel =>
-      playerController.panel.canHidePlayerPanel && _playerPanelHolds.isEmpty;
+      playerController.panel.canHidePlayerPanel &&
+      _playerPanelHolds.isEmpty &&
+      (!isDesktop() || videoPageController.isFullscreen);
 
   void showVideoController({bool restartHideTimer = true}) {
     // Re-forwarding restarts the ticker and stalls a frame, so hover must not.
@@ -1026,25 +1035,38 @@ class _PlayerItemState extends State<PlayerItem>
     await playerController.setPlaybackSpeed(speed);
   }
 
+  void _toastSpeed() => KazumiDialog.showToast(
+        message: '倍速 ${playerController.playback.playerSpeed}x',
+        duration: const Duration(milliseconds: 900),
+      );
+
+  /// Z: back to normal speed.
+  Future<void> resetPlaybackSpeed() async {
+    await setPlaybackSpeed(1.0);
+    _toastSpeed();
+  }
+
+  static const double _speedStep = 0.1;
+  static const double _minSpeed = 0.1;
+  static const double _maxSpeed = 3.0;
+
+  /// C / X: ±0.1x per press (Z resets to 1.0x).
   Future<void> handleSpeedChange(String type) async {
     try {
       final currentSpeed = playerController.playback.playerSpeed;
-      int index = defaultPlaySpeedList.indexOf(currentSpeed);
-      if (type == "up") {
-        if (index < defaultPlaySpeedList.length - 1) {
-          index++;
-          setPlaybackSpeed(defaultPlaySpeedList[index]);
-        } else {
-          KazumiDialog.showToast(message: '已达倍速上限');
-        }
-      } else if (type == "down") {
-        if (index > 0) {
-          index--;
-          setPlaybackSpeed(defaultPlaySpeedList[index]);
-        } else {
-          KazumiDialog.showToast(message: '已达倍速下限');
-        }
+      final delta = type == 'up' ? _speedStep : -_speedStep;
+      // Work in tenths so 1.1 + 0.1 stays 1.2, not 1.2000000000000002.
+      final next = ((currentSpeed + delta) * 10).round() / 10;
+      if (next > _maxSpeed + 1e-9) {
+        KazumiDialog.showToast(message: '已达倍速上限');
+        return;
       }
+      if (next < _minSpeed - 1e-9) {
+        KazumiDialog.showToast(message: '已达倍速下限');
+        return;
+      }
+      await setPlaybackSpeed(next);
+      _toastSpeed();
     } catch (e) {
       KazumiLogger().e('PlayerController: speed change failed', error: e);
     }
@@ -1426,8 +1448,9 @@ class _PlayerItemState extends State<PlayerItem>
                         playerController: playerController,
                       ),
                     ),
-                    (playerController.playback.isBuffering ||
-                            videoPageController.loading)
+                    (!playerController.playback.prebuffer.active &&
+                            (playerController.playback.isBuffering ||
+                                videoPageController.loading))
                         ? const Positioned.fill(
                             child: Center(
                               child: CircularProgressIndicator(),
@@ -1644,6 +1667,8 @@ class _PlayerItemState extends State<PlayerItem>
                               },
                             ),
                     ),
+                    // Last so its 立即播放 button sits above the gesture layers.
+                    PrebufferOverlay(gate: playerController.playback.prebuffer),
                   ]),
                 ),
               ),

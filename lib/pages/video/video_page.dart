@@ -9,10 +9,12 @@ import 'package:window_manager/window_manager.dart';
 
 import 'package:kazumi/bean/appbar/drag_to_move_bar.dart' as dtb;
 import 'package:kazumi/bean/dialog/adaptive_bottom_sheet.dart';
+import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/media_error_widget.dart';
 import 'package:kazumi/modules/download/download_module.dart';
+import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/navigation.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/download/download_episode_sheet.dart';
@@ -27,6 +29,7 @@ import 'package:kazumi/pages/video/video_playback_args.dart';
 import 'package:kazumi/pages/video/video_page_layout.dart';
 import 'package:kazumi/pages/video/video_side_panel.dart';
 import 'package:kazumi/pages/video/video_system_bars.dart';
+import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -167,6 +170,37 @@ class _VideoPageState extends State<VideoPage>
   void _initOnlineMode() {
     videoPageController.historyOffset = 0;
 
+    final requested = videoPageController.requestedOnlineStart;
+    videoPageController.requestedOnlineStart = null;
+    final roads = videoPageController.roadList;
+    if (requested != null &&
+        requested.selection.road < roads.length &&
+        requested.selection.episode >= 1 &&
+        requested.selection.episode <=
+            roads[requested.selection.road].data.length) {
+      final selection = requested.selection;
+      videoPageController.resetEpisodeState(
+        episode: selection.episode,
+        road: selection.road,
+      );
+      if (requested.offsetSeconds != null) {
+        // An explicit pick ("继续观看" / "从第 1 集开始") always wins.
+        videoPageController.historyOffset = requested.offsetSeconds!;
+      } else if (playResume) {
+        videoPageController.historyOffset = historyController
+                .findProgress(
+                  videoPageController.bangumiItem,
+                  videoPageController.currentPlugin.name,
+                  selection.episode,
+                )
+                ?.progress
+                .inSeconds ??
+            0;
+      }
+      _startOnlinePlayback();
+      return;
+    }
+
     var progress = historyController.lastWatching(
         videoPageController.bangumiItem,
         videoPageController.currentPlugin.name);
@@ -184,6 +218,10 @@ class _VideoPageState extends State<VideoPage>
         }
       }
     }
+    _startOnlinePlayback();
+  }
+
+  void _startOnlinePlayback() {
     _revealCurrentEpisode();
 
     _logSubscription = videoPageController.logStream.listen((log) {
@@ -271,6 +309,58 @@ class _VideoPageState extends State<VideoPage>
     });
   }
 
+  bool _switchingSource = false;
+
+  /// Switches to another source at the same episode and position.
+  Future<void> _switchSource(String name) async {
+    if (_switchingSource ||
+        name == videoPageController.currentPlugin.name) {
+      return;
+    }
+    final option = videoPageController.sourceOptions
+        .where((o) => o.name == name)
+        .firstOrNull;
+    if (option == null) return;
+    _switchingSource = true;
+    try {
+      final current = videoPageController.selectedEpisode;
+      final position =
+          playerController.playback.currentPosition.inSeconds;
+      KazumiDialog.showToast(message: '正在切换到 $name…');
+      final List<Road> roads;
+      try {
+        roads = await option.plugin.queryChapterRoads(option.item.src);
+      } catch (e) {
+        KazumiLogger().w('VideoPage: switch source failed', error: e);
+        KazumiDialog.showToast(message: '$name 读取剧集失败，未切换');
+        return;
+      }
+      if (!mounted) return;
+      final episode = current.episode;
+      // Same playlist if it has this episode, else the first one that does.
+      var road = current.road < roads.length &&
+              roads[current.road].data.length >= episode
+          ? current.road
+          : roads.indexWhere((r) => r.data.length >= episode);
+      if (road < 0) {
+        KazumiDialog.showToast(message: '$name 没有第 $episode 集，未切换');
+        return;
+      }
+      mobx.runInAction(() {
+        videoPageController.currentPlugin = option.plugin;
+        videoPageController.title = option.item.name;
+        videoPageController.src = option.item.src;
+        videoPageController.roadList
+          ..clear()
+          ..addAll(roads);
+      });
+      await changeEpisode(episode, currentRoad: road, offset: position);
+      if (mounted) KazumiDialog.showToast(message: '已切换到 $name');
+    } finally {
+      _switchingSource = false;
+    }
+  }
+
   void _toggleSidePanel() => _sidePanelKey.currentState?.toggle();
 
   void _closeSidePanel() => _sidePanelKey.currentState?.close();
@@ -340,7 +430,10 @@ class _VideoPageState extends State<VideoPage>
                 key: _sidePanelKey,
                 fullscreen: videoPageController.isFullscreen,
                 disableAnimations: disableAnimations,
-                onOpened: _revealCurrentEpisode,
+                onOpened: () {
+                  _revealCurrentEpisode();
+                  keyboardFocus.requestFocus();
+                },
                 onClosed: keyboardFocus.requestFocus,
                 child: _buildTabBody(onClose: _closeSidePanel),
               ),
@@ -524,9 +617,20 @@ class _VideoPageState extends State<VideoPage>
                 road == videoPageController.selectedEpisode.road) {
               return;
             }
-            _closeSidePanel();
+            // The side panel stays open until its button is pressed again.
             changeEpisode(episode, currentRoad: road);
           },
+          sources: videoPageController.isOfflineMode
+              ? const []
+              : [for (final o in videoPageController.sourceOptions) o.name],
+          sourceDetails: {
+            for (final o in videoPageController.sourceOptions)
+              if (o.recommendation != null) o.name: o.recommendation!,
+          },
+          currentSource: videoPageController.isOfflineMode
+              ? null
+              : videoPageController.currentPlugin.name,
+          onSourceSelected: _switchSource,
           onDownload: (road) => showAdaptiveBottomSheet<void>(
             context: context,
             builder: (context) => DownloadEpisodeSheet(

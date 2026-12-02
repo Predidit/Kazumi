@@ -27,6 +27,10 @@ class EpisodeSelectionPanel extends StatefulWidget {
     required this.downloads,
     this.onDownload,
     this.isOffline = false,
+    this.sources = const [],
+    this.sourceDetails = const {},
+    this.currentSource,
+    this.onSourceSelected,
   });
 
   final String title;
@@ -37,6 +41,14 @@ class EpisodeSelectionPanel extends StatefulWidget {
   final ValueChanged<int>? onDownload;
   final Map<String, DownloadEpisode> downloads;
   final bool isOffline;
+
+  /// Source names to switch between (best first), shown like episodes.
+  final List<String> sources;
+
+  /// Optional second line per source (推荐指数), keyed by name.
+  final Map<String, String> sourceDetails;
+  final String? currentSource;
+  final ValueChanged<String>? onSourceSelected;
 
   @override
   EpisodeSelectionPanelState createState() => EpisodeSelectionPanelState();
@@ -324,6 +336,11 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
                               ),
                             ),
                           ),
+                          if (widget.sources.length > 1 &&
+                              widget.onSourceSelected != null) ...[
+                            const SizedBox(height: 12),
+                            _buildSourceGrid(context),
+                          ],
                           if (widget.roads.length > 1) ...[
                             const SizedBox(height: 12),
                             SplitListSelectorCard(
@@ -422,6 +439,49 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
           );
         },
       ),
+    );
+  }
+
+  /// 来源: same tiles as the episode grid, names only.
+  Widget _buildSourceGrid(BuildContext context) {
+    final theme = Theme.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final tileHeight =
+        (textScaler.scale(14) * 2.5 + 16).clamp(52.0, double.infinity);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '来源 · ${widget.sources.length} 个（按下载速度排序 · 推荐指数）',
+          style: theme.textTheme.labelLarge
+              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 8),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 136,
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 8,
+            mainAxisExtent: tileHeight,
+          ),
+          itemCount: widget.sources.length,
+          itemBuilder: (context, index) {
+            final name = widget.sources[index];
+            return _EpisodeGridTile(
+              key: ValueKey('source-$name'),
+              name: name,
+              detail: widget.sourceDetails[name],
+              height: tileHeight,
+              selected: name == widget.currentSource,
+              isOffline: true,
+              onTap: () => widget.onSourceSelected!(name),
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -670,9 +730,13 @@ class _EpisodeGridTile extends StatelessWidget {
     required this.isOffline,
     required this.onTap,
     this.download,
+    this.detail,
   });
 
   final String name;
+
+  /// Small second line under the name (used for 推荐指数).
+  final String? detail;
   final double height;
   final bool selected;
   final bool isOffline;
@@ -742,18 +806,53 @@ class _EpisodeGridTile extends StatelessWidget {
                       horizontal: 10,
                       vertical: 4,
                     ),
-                    child: Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
-                        height: 1.2,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
+                    child: detail == null
+                        ? Text(
+                            name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontWeight:
+                                  selected ? FontWeight.w700 : FontWeight.w500,
+                              height: 1.2,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ],
+                            ),
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  height: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                detail!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  height: 1.1,
+                                  color: fg.withValues(alpha: 0.75),
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                 ),
                 if (status != null && status != DownloadStatus.downloading)

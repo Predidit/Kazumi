@@ -9,12 +9,29 @@ class _SourceSearchGroup {
     required this.keyword,
     required this.status,
     required this.results,
+    this.latencyMs,
+    this.video,
   });
 
   final String name;
   final String keyword;
   final PluginSearchStatus status;
   final List<SearchItem> results;
+  final int? latencyMs;
+  final VideoProbeResult? video;
+
+  SourceTier get tier => SourceTier.of(
+        status: status,
+        resultCount: results.length,
+        latencyMs: latencyMs,
+        video: video,
+      );
+
+  int get sortMs => sourceSortMs(video, latencyMs);
+
+  /// Has results, so its video can be tested.
+  bool get canProbe =>
+      status == PluginSearchStatus.success && results.isNotEmpty;
 
   bool get isSearching => status == PluginSearchStatus.pending;
   bool get hasResults =>
@@ -44,6 +61,10 @@ class _SourceSheetView extends StatefulWidget {
     required this.onOpenBrowser,
     required this.onPlay,
     required this.onClose,
+    this.onProbeVideo,
+    this.onProbeAllVideo,
+    this.onRetestAll,
+    this.onBatchDownload,
   });
 
   final String keyword;
@@ -56,6 +77,10 @@ class _SourceSheetView extends StatefulWidget {
   final ValueChanged<String> onOpenBrowser;
   final void Function(String sourceName, SearchItem result) onPlay;
   final VoidCallback onClose;
+  final ValueChanged<String>? onProbeVideo;
+  final VoidCallback? onProbeAllVideo;
+  final VoidCallback? onRetestAll;
+  final VoidCallback? onBatchDownload;
 
   @override
   State<_SourceSheetView> createState() => _SourceSheetViewState();
@@ -66,6 +91,8 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
   final _display = <String, _SourceDisplay>{};
   final _headerKeys = <String, GlobalKey>{};
   bool _autoExpansionHandled = false;
+  bool _showUnavailable = false;
+  static const _unavailableFoldKey = ValueKey('__unavailable_fold__');
 
   @override
   void initState() {
@@ -126,6 +153,50 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
     final resultCount = widget.groups
         .where((group) => group.hasResults)
         .fold(0, (sum, group) => sum + group.results.length);
+    final shown = widget.groups.where((g) => !g.tier.isHidden).toList();
+    final hidden = widget.groups.where((g) => g.tier.isHidden).toList();
+    final playable = widget.groups.where((g) => g.tier.isPlayable).length;
+    // Flat list: visible sources, the fold header, then (when open) the
+    // greyed-out sources that returned nothing.
+    final probeable = widget.groups.where((g) => g.canProbe).toList();
+    final items = <({Key key, Widget Function() build})>[
+      if (widget.onRetestAll != null ||
+          (widget.onProbeAllVideo != null && probeable.isNotEmpty))
+        (
+          key: const ValueKey('__video_probe_bar__'),
+          build: () => _buildProbeBar(probeable),
+        ),
+      for (final group in shown)
+        (
+          key: ValueKey(group.name),
+          build: () => Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: _buildSourceGroup(group),
+              ),
+        ),
+      if (hidden.isNotEmpty)
+        (key: _unavailableFoldKey, build: () => _buildUnavailableFold(hidden)),
+      if (hidden.isNotEmpty && _showUnavailable)
+        for (final group in hidden)
+          (
+            key: ValueKey(group.name),
+            build: () => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Opacity(
+                    opacity: 0.5,
+                    child: ColorFiltered(
+                      colorFilter: const ColorFilter.matrix(<double>[
+                        0.2126, 0.7152, 0.0722, 0, 0, //
+                        0.2126, 0.7152, 0.0722, 0, 0, //
+                        0.2126, 0.7152, 0.0722, 0, 0, //
+                        0, 0, 0, 1, 0,
+                      ]),
+                      child: _buildSourceGroup(group),
+                    ),
+                  ),
+                ),
+          ),
+    ];
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -134,8 +205,8 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
           MaterialBottomSheetHeader(
             title: '播放来源',
             description: pending > 0
-                ? '检索中 ${widget.groups.length - pending}/${widget.groups.length} · $resultCount 个结果'
-                : '${widget.groups.length} 个来源 · $resultCount 个结果',
+                ? '测试中 ${widget.groups.length - pending}/${widget.groups.length} · 可用 $playable · $resultCount 个结果'
+                : '可用 $playable/${widget.groups.length} 个来源 · $resultCount 个结果',
             compact: true,
             onClose: widget.onClose,
           ),
@@ -148,20 +219,16 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                     sliver: SliverList.builder(
-                      itemCount: widget.groups.length,
+                      itemCount: items.length,
                       findChildIndexCallback: (key) {
-                        final index = widget.groups
-                            .indexWhere((group) => ValueKey(group.name) == key);
+                        final index =
+                            items.indexWhere((item) => item.key == key);
                         return index < 0 ? null : index;
                       },
-                      itemBuilder: (context, index) {
-                        final group = widget.groups[index];
-                        return Padding(
-                          key: ValueKey(group.name),
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _buildSourceGroup(group),
-                        );
-                      },
+                      itemBuilder: (context, index) => KeyedSubtree(
+                        key: items[index].key,
+                        child: items[index].build(),
+                      ),
                     ),
                   ),
                   const SliverToBoxAdapter(
@@ -200,7 +267,8 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
                   header: true,
                   button: true,
                   expanded: !collapsed,
-                  label: '来源规则：${group.name}，${group.statusLabel}',
+                  label:
+                      '来源规则：${group.name}，${group.tier.label}，${group.statusLabel}',
                   onTap: toggle,
                   excludeSemantics: true,
                   child: Material(
@@ -214,14 +282,37 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
                           padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
                           child: Row(
                             children: [
-                              Expanded(
+                              SourceStatusDot(tier: group.tier),
+                              const SizedBox(width: 10),
+                              Flexible(
                                   child: Text(
                                 group.name,
+                                overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.labelLarge?.copyWith(
                                   color: colors.onSurfaceVariant,
                                 ),
                               )),
-                              const SizedBox(width: 8),
+                              if (group.tier != SourceTier.testing) ...[
+                                const SizedBox(width: 8),
+                                SourceTierBadge(tier: group.tier),
+                              ],
+                              const Spacer(),
+                              if (group.latencyMs != null) ...[
+                                Icon(Icons.network_check_rounded,
+                                    size: 14,
+                                    color: group.tier.color(colors)),
+                                const SizedBox(width: 3),
+                                Text(
+                                  formatLatency(group.latencyMs),
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                    fontFeatures: const [
+                                      ui.FontFeature.tabularFigures()
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                              ],
                               Text(
                                 group.statusLabel,
                                 style: theme.textTheme.labelMedium?.copyWith(
@@ -248,6 +339,7 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
             ],
           ),
         ),
+        if (group.video != null || group.canProbe) _buildVideoLine(group),
         if (!collapsed && group.keyword != widget.keyword)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -350,6 +442,220 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
     );
   }
 
+  Widget _buildProbeBar(List<_SourceSearchGroup> probeable) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tested = probeable.where((g) => g.video?.grade != null).length;
+    final running = probeable.any((g) => g.video?.isRunning ?? false);
+    final searching = widget.groups.any((g) => g.isSearching);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Icon(Icons.speed_rounded, size: 18, color: colors.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              searching
+                  ? '正在测试来源…'
+                  : running
+                      ? '视频测速中… 已测 $tested/${probeable.length} · 按下载速度排序'
+                      : '已按视频下载速度排序 · 已测 $tested/${probeable.length}',
+              style: theme.textTheme.labelMedium
+                  ?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ),
+          if (widget.onBatchDownload != null)
+            IconButton(
+              tooltip: '批量下载',
+              onPressed:
+                  probeable.isEmpty ? null : widget.onBatchDownload,
+              icon: const Icon(Icons.download_rounded, size: 20),
+            ),
+          if (widget.onRetestAll != null)
+            TextButton.icon(
+              onPressed: searching ? null : widget.onRetestAll,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('重新测试全部'),
+            )
+          else
+            TextButton(
+              onPressed: running ? null : widget.onProbeAllVideo,
+              child: Text(tested == 0 ? '全部测速' : '重新全部测速'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// "▶ 起播 2.1 s · 4.3 MB/s · 12× 实时" under a source's header.
+  Widget _buildVideoLine(_SourceSearchGroup group) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final video = group.video;
+    final style =
+        theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant);
+    final List<Widget> children;
+    if (video == null) {
+      children = [
+        Icon(Icons.smart_display_outlined, size: 14, color: colors.outline),
+        const SizedBox(width: 6),
+        Text('视频未测速', style: style),
+        if (widget.onProbeVideo != null) ...[
+          const SizedBox(width: 4),
+          InkWell(
+            onTap: () => widget.onProbeVideo!(group.name),
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Text('测速',
+                  style: style?.copyWith(color: colors.primary)),
+            ),
+          ),
+        ],
+      ];
+    } else if (video.isRunning) {
+      children = [
+        SizedBox(
+          width: 12,
+          height: 12,
+          child: CircularProgressIndicator(
+              strokeWidth: 1.6, color: colors.primary),
+        ),
+        const SizedBox(width: 6),
+        Text('视频测速：${video.stageLabel}…', style: style),
+      ];
+    } else if (video.stage == VideoProbeStage.failed) {
+      children = [
+        Icon(Icons.error_outline_rounded, size: 14, color: colors.error),
+        const SizedBox(width: 6),
+        Text('视频载入失败：${video.error ?? '未知原因'}',
+            style: style?.copyWith(color: colors.error)),
+      ];
+    } else {
+      final grade = video.grade!;
+      final color = group.tier.color(colors);
+      children = [
+        Icon(Icons.smart_display_rounded, size: 14, color: color),
+        const SizedBox(width: 6),
+        Text('视频${grade.label}',
+            style: style?.copyWith(color: color, fontWeight: FontWeight.w600)),
+        Flexible(
+          child: Text(
+            [
+              '',
+              if (video.startupMs != null)
+                '起播 ${formatLatency(video.startupMs)}',
+              if (video.bytesPerSecond != null)
+                formatSpeed(video.bytesPerSecond),
+              if (video.realtimeFactor != null)
+                '${video.realtimeFactor!.toStringAsFixed(video.realtimeFactor! >= 10 ? 0 : 1)}× 实时',
+            ].join(' · '),
+            overflow: TextOverflow.ellipsis,
+            style: style?.copyWith(
+              fontFeatures: const [ui.FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ];
+    }
+    if (video != null && !video.isRunning && widget.onProbeVideo != null) {
+      children.addAll([
+        const SizedBox(width: 6),
+        InkWell(
+          onTap: () => widget.onProbeVideo!(group.name),
+          borderRadius: BorderRadius.circular(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.refresh_rounded, size: 13, color: colors.primary),
+                const SizedBox(width: 2),
+                Text('重测', style: style?.copyWith(color: colors.primary)),
+              ],
+            ),
+          ),
+        ),
+      ]);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(32, 0, 12, 6),
+      child: Row(children: children),
+    );
+  }
+
+  Widget _buildUnavailableFold(List<_SourceSearchGroup> hidden) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : _expandDuration;
+    final failed =
+        hidden.where((g) => g.status == PluginSearchStatus.error).length;
+    final empty = hidden.length - failed;
+    final parts = [
+      if (empty > 0) '$empty 个无结果',
+      if (failed > 0) '$failed 个连接失败',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: Semantics(
+        button: true,
+        expanded: _showUnavailable,
+        label: '无结果或不可用的来源，${hidden.length} 个',
+        excludeSemantics: true,
+        child: Material(
+          color: colors.surfaceContainerHighest.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => setState(() => _showUnavailable = !_showUnavailable),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.visibility_off_outlined,
+                        size: 18, color: colors.outline),
+                    const SizedBox(width: 10),
+                    Text(
+                      '无结果 / 不可用（${hidden.length}）',
+                      style: theme.textTheme.labelLarge
+                          ?.copyWith(color: colors.outline),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        parts,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall
+                            ?.copyWith(color: colors.outline),
+                      ),
+                    ),
+                    Text(
+                      _showUnavailable ? '收起' : '展开',
+                      style: theme.textTheme.labelMedium
+                          ?.copyWith(color: colors.outline),
+                    ),
+                    AnimatedRotation(
+                      turns: _showUnavailable ? 0.5 : 0,
+                      duration: duration,
+                      curve: _expandCurve,
+                      child: Icon(Icons.expand_more_rounded,
+                          size: 20, color: colors.outline),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildSourceMenu(_SourceSearchGroup group) => TooltipVisibility(
         visible: false,
         child: KazumiMenuButton(
@@ -368,6 +674,11 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
               label: '使用别名检索此来源',
               onPressed: () => widget.onSourceAliasSearch(group.name),
             ),
+            if (widget.onProbeVideo != null && group.canProbe)
+              KazumiMenuItem(
+                label: group.video == null ? '测试视频载入速度' : '重新测试视频载入速度',
+                onPressed: () => widget.onProbeVideo!(group.name),
+              ),
             KazumiMenuItem(
               label: '重新检索此来源',
               onPressed: () => widget.onRetry(group.name),

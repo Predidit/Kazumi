@@ -216,6 +216,9 @@ class PlayerController implements Disposable {
         canInstall: () => initialization.isActive,
         offset: params.offset,
         videoSourceFormat: params.videoSourceFormat,
+        prebufferSeconds: params.isLocalPlayback
+            ? 0
+            : GStorage.getSetting(SettingsKeys.prebufferSeconds),
       );
     } catch (e) {
       if (initialization.isStale) {

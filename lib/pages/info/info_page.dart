@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
@@ -18,12 +19,16 @@ import 'package:kazumi/pages/info/info_actions_menu.dart';
 import 'package:kazumi/pages/info/info_controller.dart';
 import 'package:kazumi/pages/info/info_tabview.dart';
 import 'package:kazumi/pages/info/rating_review_dialog.dart';
+import 'package:kazumi/modules/roads/road_module.dart';
+import 'package:kazumi/pages/info/batch_download_sheet.dart';
+import 'package:kazumi/pages/info/source_health.dart';
 import 'package:kazumi/pages/info/source_sheet.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
+import 'package:kazumi/services/plugin/plugin_search_service.dart';
+import 'package:kazumi/services/video_source/video_speed_probe.dart';
 import 'package:kazumi/services/storage/storage.dart';
-import 'package:kazumi/utils/device.dart';
 
 class InfoPage extends StatefulWidget {
   const InfoPage({
@@ -54,6 +59,14 @@ class _InfoPageState extends State<InfoPage>
       Duration(milliseconds: 600);
 
   InfoController get infoController => widget.infoController;
+  late final PluginSearchService _sourceSearch;
+  /// Two probes run side by side; each owns one hidden WebView.
+  final List<VideoSpeedProbe> _videoLanes = [VideoSpeedProbe(), VideoSpeedProbe()];
+  final List<bool> _laneBusy = [false, false];
+  final List<String> _videoQueue = [];
+
+  /// Episode lists per source for batch download.
+  final Map<String, Future<List<Road>>> _roadsCache = {};
   late final TabController infoTabController;
   late final bool showRating;
 
@@ -218,6 +231,147 @@ class _InfoPageState extends State<InfoPage>
     infoTabController = TabController(length: _infoTabs.length, vsync: this);
     showRating = GStorage.getSetting(SettingsKeys.showRating);
     infoTabController.addListener(onInfoTabChanged);
+    _sourceSearch = PluginSearchService(
+      infoController: infoController,
+      pluginsController: widget.pluginsController,
+    );
+    // Test every source as soon as the page opens, so the sheet is ready
+    // (and ranked) by the time the user presses 开始观看.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _testAllSources());
+  }
+
+  String get _sourceKeyword {
+    final item = infoController.bangumiItem;
+    return item.nameCn.isEmpty ? item.name : item.nameCn;
+  }
+
+  Future<void> _testAllSources() async {
+    if (!mounted || widget.pluginsController.pluginList.isEmpty) return;
+    await _sourceSearch.queryAllSource(_sourceKeyword);
+    if (!mounted) return;
+    // Then load real video from every source with results, fastest
+    // searches first, so the list can be ordered by video load time.
+    _probeAllVideo();
+  }
+
+  /// 重新测试全部: search and video again from scratch.
+  Future<void> _retestAll() async {
+    _stopVideoProbes();
+    infoController.videoProbe.clear();
+    await _testAllSources();
+  }
+
+  SourceHealthSummary _sourceSummary() => SourceHealthSummary.from(
+        order: [
+          for (final plugin in widget.pluginsController.pluginList) plugin.name,
+        ],
+        status: infoController.pluginSearchStatus,
+        latency: infoController.pluginSearchLatency,
+        responses: infoController.pluginSearchResponseList,
+        video: infoController.videoProbe,
+      );
+
+  /// Queues a video test for [name] (also used for 重测).
+  void _probeVideo(String name) {
+    if (!mounted) return;
+    if (_videoQueue.contains(name) ||
+        (infoController.videoProbe[name]?.isRunning ?? false)) {
+      return;
+    }
+    _videoQueue.add(name);
+    infoController.videoProbe[name] =
+        const VideoProbeResult(VideoProbeStage.queued);
+    _pumpVideoQueue();
+  }
+
+  void _pumpVideoQueue() {
+    for (var lane = 0; lane < _videoLanes.length; lane++) {
+      if (_laneBusy[lane] || _videoQueue.isEmpty || !mounted) continue;
+      final name = _videoQueue.removeAt(0);
+      final item = infoController.pluginSearchResponseList
+          .where((r) => r.pluginName == name && r.data.isNotEmpty)
+          .map((r) => r.data.first)
+          .firstOrNull;
+      final plugin = widget.pluginsController.pluginList
+          .where((p) => p.name == name)
+          .firstOrNull;
+      if (item == null || plugin == null) {
+        infoController.videoProbe.remove(name);
+        continue;
+      }
+      _laneBusy[lane] = true;
+      _videoLanes[lane].probe(plugin, item, (result) {
+        if (mounted) infoController.videoProbe[name] = result;
+      }).whenComplete(() {
+        _laneBusy[lane] = false;
+        if (mounted) _pumpVideoQueue();
+      });
+    }
+  }
+
+  void _probeAllVideo() {
+    for (final source in _sourceSummary().sources) {
+      if (source.resultCount > 0) _probeVideo(source.name);
+    }
+  }
+
+  List<DownloadCandidate> _downloadCandidates() {
+    final candidates = <DownloadCandidate>[];
+    for (final source in _sourceSummary().sources) {
+      if (source.resultCount == 0) continue;
+      final item = infoController.pluginSearchResponseList
+          .where((r) => r.pluginName == source.name && r.data.isNotEmpty)
+          .map((r) => r.data.first)
+          .firstOrNull;
+      final plugin = widget.pluginsController.pluginList
+          .where((p) => p.name == source.name)
+          .firstOrNull;
+      if (item == null || plugin == null) continue;
+      candidates.add(DownloadCandidate(
+        plugin: plugin,
+        item: item,
+        tier: source.tier,
+        video: source.video,
+      ));
+    }
+    return candidates;
+  }
+
+  Future<List<Road>> _loadRoads(DownloadCandidate source) {
+    final key = '${source.name}|${source.item.src}';
+    final future = _roadsCache.putIfAbsent(
+        key, () => source.plugin.queryChapterRoads(source.item.src));
+    future.catchError((Object _) {
+      _roadsCache.remove(key);
+      return <Road>[];
+    });
+    return future;
+  }
+
+  void _openBatchDownload() {
+    final candidates = _downloadCandidates();
+    if (candidates.isEmpty) {
+      KazumiDialog.showToast(message: '还没有可下载的来源，请等测试完成');
+      return;
+    }
+    showAdaptiveBottomSheet<void>(
+      context: context,
+      maxHeightFactor: 0.9,
+      builder: (_) => BatchDownloadSheet(
+        bangumiItem: infoController.bangumiItem,
+        candidates: candidates,
+        loadRoads: _loadRoads,
+      ),
+    );
+  }
+
+  /// Frees the network for the player.
+  void _stopVideoProbes() {
+    _videoQueue.clear();
+    for (final lane in _videoLanes) {
+      lane.cancelAll();
+    }
+    infoController.videoProbe.removeWhere((_, result) => result.isRunning);
   }
 
   void onInfoTabChanged() {
@@ -265,6 +419,14 @@ class _InfoPageState extends State<InfoPage>
 
   @override
   void dispose() {
+    _sourceSearch.cancel();
+    _videoQueue.clear();
+    for (final lane in _videoLanes) {
+      unawaited(lane.dispose());
+    }
+    infoController.videoProbe.clear();
+    infoController.pluginSearchStatus.clear();
+    infoController.pluginSearchLatency.clear();
     infoTabController.removeListener(onInfoTabChanged);
     infoController.characterList.clear();
     infoController.clearComments();
@@ -314,7 +476,18 @@ class _InfoPageState extends State<InfoPage>
     showAdaptiveBottomSheet<void>(
       context: context,
       maxHeightFactor: 0.88,
-      builder: (_) => SourceSheet(infoController: infoController),
+      builder: (_) => SourceSheet(
+        infoController: infoController,
+        searchService: _sourceSearch,
+        onStartPlayback: _stopVideoProbes,
+        onProbeVideo: _probeVideo,
+        onProbeAllVideo: _probeAllVideo,
+        onRetestAll: _retestAll,
+        onBatchDownload: () {
+          Navigator.of(context).pop();
+          _openBatchDownload();
+        },
+      ),
     );
   }
 
@@ -374,7 +547,9 @@ class _InfoPageState extends State<InfoPage>
                       bangumiItem: infoController.bangumiItem,
                     ),
                   ),
-                  if (isDesktop() && !showWindowButton)
+                  // Windows / Linux: min/max/close live in the app-wide
+                  // title strip.
+                  if (Platform.isMacOS && !showWindowButton)
                     CloseButton(onPressed: () => windowManager.close()),
                   SizedBox(width: 8),
                 ],
@@ -466,11 +641,29 @@ class _InfoPageState extends State<InfoPage>
           );
         }),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        tooltip: '开始观看',
-        onPressed: _startWatching,
-        label: const Text('开始观看'),
-        icon: const Icon(Icons.play_arrow_rounded),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (widget.pluginsController.pluginList.isNotEmpty)
+            Observer(builder: (context) {
+              final summary = _sourceSummary();
+              return _SourceHealthPill(
+                summary: summary,
+                onTap: _startWatching,
+                onRetest: summary.isTesting ? null : _retestAll,
+                onDownload:
+                    summary.playable > 0 ? _openBatchDownload : null,
+              );
+            }),
+          const SizedBox(height: 10),
+          FloatingActionButton.extended(
+            tooltip: '开始观看',
+            onPressed: _startWatching,
+            label: const Text('开始观看'),
+            icon: const Icon(Icons.play_arrow_rounded),
+          ),
+        ],
       ),
     );
   }
@@ -579,6 +772,166 @@ class _InfoHeaderBackground extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Compact connection overview shown above the 开始观看 button.
+class _SourceHealthPill extends StatelessWidget {
+  const _SourceHealthPill({
+    required this.summary,
+    required this.onTap,
+    this.onRetest,
+    this.onDownload,
+  });
+
+  final SourceHealthSummary summary;
+  final VoidCallback onTap;
+
+  /// 重新测试 (search + video); null while a search test is running.
+  final VoidCallback? onRetest;
+
+  /// 批量下载; null until a source is usable.
+  final VoidCallback? onDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final best = summary.best;
+    final done = summary.total - summary.testing;
+
+    final SourceTier lightTier;
+    final String headline;
+    String? detail;
+    if (best != null) {
+      lightTier = best.tier;
+      headline = '可用 ${summary.playable}/${summary.total}';
+      final video = best.video;
+      detail = video?.grade != null
+          ? '${best.tier.label}：${best.name} · 起播 ${formatLatency(video!.startupMs)} · ${formatSpeed(video.bytesPerSecond)}'
+          : '${best.tier.label}：${best.name} · 搜索 ${formatLatency(best.latencyMs)}'
+              '${summary.isVideoTesting ? ' · 视频测速中' : ''}';
+    } else if (summary.isTesting) {
+      lightTier = SourceTier.testing;
+      headline = '测试来源 $done/${summary.total}';
+    } else {
+      lightTier = SourceTier.unavailable;
+      headline = '没有可用来源';
+      detail = '可在来源列表中修改检索词或重试';
+    }
+    final light = best == null && !summary.isTesting
+        ? colors.error
+        : lightTier.color(colors);
+
+    return Material(
+      color: colors.surfaceContainerHigh.withValues(alpha: 0.96),
+      elevation: 2,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 14, 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (best == null && !summary.isTesting)
+                Icon(Icons.wifi_off_rounded, size: 16, color: light)
+              else
+                SourceStatusDot(tier: lightTier, size: 12),
+              const SizedBox(width: 10),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(headline,
+                          style: theme.textTheme.labelLarge
+                              ?.copyWith(fontWeight: FontWeight.w600)),
+                      if (summary.isTesting && best != null) ...[
+                        const SizedBox(width: 6),
+                        Text('测试中 $done/${summary.total}',
+                            style: theme.textTheme.labelSmall
+                                ?.copyWith(color: colors.onSurfaceVariant)),
+                      ],
+                    ],
+                  ),
+                  if (detail != null)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 240),
+                      child: Text(
+                        detail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall
+                            ?.copyWith(color: colors.onSurfaceVariant),
+                      ),
+                    ),
+                ],
+              ),
+              if (summary.total > 0) ...[
+                const SizedBox(width: 12),
+                _SegmentBar(summary: summary),
+              ],
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: '重新测试',
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                onPressed: onRetest,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+              IconButton(
+                tooltip: '批量下载',
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                onPressed: onDownload,
+                icon: const Icon(Icons.download_rounded),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One tiny bar per source, colored by tier – a signal-strength style
+/// glance at the whole source list.
+class _SegmentBar extends StatelessWidget {
+  const _SegmentBar({required this.summary});
+
+  final SourceHealthSummary summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final visible = summary.sources.take(16).toList();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (final s in visible)
+          Padding(
+            padding: const EdgeInsets.only(left: 2),
+            child: Tooltip(
+              message: '${s.name}：${s.tier.label} ${formatLatency(s.latencyMs)}',
+              child: Container(
+                width: 4,
+                height: 6.0 + s.tier.stars * 4,
+                decoration: BoxDecoration(
+                  color: s.tier.isHidden
+                      ? colors.outlineVariant
+                      : s.tier.color(colors),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

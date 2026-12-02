@@ -15,7 +15,10 @@ import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/pages/collect/collect_controller.dart';
+import 'package:kazumi/pages/history/history_controller.dart';
+import 'package:kazumi/pages/info/episode_start_picker.dart';
 import 'package:kazumi/pages/info/info_controller.dart';
+import 'package:kazumi/pages/info/source_health.dart';
 import 'package:kazumi/pages/video/video_playback_args.dart';
 import 'package:kazumi/plugins/anti_crawler_config.dart';
 import 'package:kazumi/plugins/plugins.dart';
@@ -25,6 +28,7 @@ import 'package:kazumi/services/plugin/captcha_verification_service.dart';
 import 'package:kazumi/services/plugin/plugin_search_service.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart'
     show RuleCancelToken;
+import 'package:kazumi/services/video_source/video_speed_probe.dart';
 import 'package:kazumi/utils/device.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -33,9 +37,34 @@ part 'source_captcha_flow.dart';
 part 'source_sheet_view.dart';
 
 class SourceSheet extends StatefulWidget {
-  const SourceSheet({super.key, required this.infoController});
+  const SourceSheet({
+    super.key,
+    required this.infoController,
+    this.searchService,
+    this.onStartPlayback,
+    this.onProbeVideo,
+    this.onProbeAllVideo,
+    this.onRetestAll,
+    this.onBatchDownload,
+  });
 
   final InfoController infoController;
+
+  /// Search started by the info page. When given, the sheet reuses its
+  /// results instead of searching again, and does not cancel it on close.
+  final PluginSearchService? searchService;
+
+  /// Called right before the player opens (e.g. to stop background tests
+  /// competing with the video for bandwidth).
+  final VoidCallback? onStartPlayback;
+
+  /// Starts a video speed test for one source / all playable sources.
+  final ValueChanged<String>? onProbeVideo;
+  final VoidCallback? onProbeAllVideo;
+
+  /// Re-runs the search test and then the video test of every source.
+  final VoidCallback? onRetestAll;
+  final VoidCallback? onBatchDownload;
 
   @override
   State<SourceSheet> createState() => _SourceSheetState();
@@ -44,31 +73,35 @@ class SourceSheet extends StatefulWidget {
 class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
   final CollectController _collectController = inject<CollectController>();
   final PluginsController _pluginsController = inject<PluginsController>();
+  final HistoryController _historyController = inject<HistoryController>();
   final Map<String, String> _sourceKeywords = {};
 
   late final String _keyword;
   late final PluginSearchService _searchService;
   late final _SourceCaptchaFlow _captchaFlow;
+  late final bool _ownsSearchService;
 
   @override
   void initState() {
     super.initState();
     final item = widget.infoController.bangumiItem;
     _keyword = item.nameCn.isEmpty ? item.name : item.nameCn;
-    _searchService = PluginSearchService(
-      infoController: widget.infoController,
-      pluginsController: _pluginsController,
-    );
+    _ownsSearchService = widget.searchService == null;
+    _searchService = widget.searchService ??
+        PluginSearchService(
+          infoController: widget.infoController,
+          pluginsController: _pluginsController,
+        );
     _captchaFlow = _SourceCaptchaFlow(
       onVerified: _showVerifiedResult,
       onCancelled: (plugin) => _retry(plugin.name),
     );
-    _searchService.queryAllSource(_keyword);
+    if (!_searchService.hasStarted) _searchService.queryAllSource(_keyword);
   }
 
   @override
   void dispose() {
-    _searchService.cancel();
+    if (_ownsSearchService) _searchService.cancel();
     _captchaFlow.dispose();
     super.dispose();
   }
@@ -118,6 +151,40 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
     if (mounted) KazumiDialog.showToast(message: '无法打开浏览器，请稍后重试');
   }
 
+  /// Every source with results, fastest first; the chosen one keeps the
+  /// exact result the user picked.
+  List<VideoSourceOption> _rankedSourceOptions(
+      Plugin chosen, SearchItem chosenItem) {
+    final summary = SourceHealthSummary.from(
+      order: [for (final p in _pluginsController.pluginList) p.name],
+      status: widget.infoController.pluginSearchStatus,
+      latency: widget.infoController.pluginSearchLatency,
+      responses: widget.infoController.pluginSearchResponseList,
+      video: widget.infoController.videoProbe,
+    );
+    final options = <VideoSourceOption>[];
+    for (final source in summary.sources) {
+      if (source.resultCount == 0 && source.name != chosen.name) continue;
+      final plugin = _pluginsController.pluginList
+          .where((p) => p.name == source.name)
+          .firstOrNull;
+      if (plugin == null) continue;
+      final item = source.name == chosen.name
+          ? chosenItem
+          : widget.infoController.pluginSearchResponseList
+              .where((r) => r.pluginName == source.name && r.data.isNotEmpty)
+              .map((r) => r.data.first)
+              .firstOrNull;
+      if (item == null) continue;
+      options.add(VideoSourceOption(
+        plugin: plugin,
+        item: item,
+        recommendation: recommendationLabel(source.video),
+      ));
+    }
+    return options;
+  }
+
   Future<void> _openSearchItem(String name, SearchItem searchItem) async {
     if (dialogs.isRunning) return;
     final plugin = _pluginFor(name);
@@ -131,6 +198,19 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
             plugin.queryChapterRoads(searchItem.src, cancelToken: cancelToken),
       );
       if (roads.isEmpty) throw ChapterErrorException(plugin.name);
+      // Ask which playlist / episode to start from; closing cancels.
+      final start = await task.showSheet<EpisodeStart>(
+        maxHeightFactor: 0.9,
+        builder: (_) => EpisodeStartPicker(
+          bangumiItem: widget.infoController.bangumiItem,
+          pluginName: plugin.name,
+          title: searchItem.name,
+          roads: roads,
+          historyController: _historyController,
+        ),
+      );
+      widget.onStartPlayback?.call();
+      final sources = _rankedSourceOptions(plugin, searchItem);
       task.withContext((context) => context.pushNamed(
             '/video/',
             arguments: OnlineVideoPlaybackArgs(
@@ -139,6 +219,10 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
               title: searchItem.name,
               src: searchItem.src,
               roads: roads,
+              startEpisode: start.episode,
+              startRoad: start.road,
+              startOffsetSeconds: start.offsetSeconds,
+              sources: sources,
             ),
           ));
     }, onError: (error, stackTrace) {
@@ -178,6 +262,8 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
   Widget build(BuildContext context) => Observer(
         builder: (context) {
           // Snapshot observable values here; lazy list builders are not tracked.
+          final latency = widget.infoController.pluginSearchLatency;
+          final video = widget.infoController.videoProbe;
           final groupsByName = {
             for (final plugin in _pluginsController.pluginList)
               plugin.name: _SourceSearchGroup(
@@ -186,6 +272,8 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
                 status: widget.infoController.pluginSearchStatus[plugin.name] ??
                     PluginSearchStatus.pending,
                 results: <SearchItem>[],
+                latencyMs: latency[plugin.name],
+                video: video[plugin.name],
               ),
           };
           final seenBySource = <String, Set<String>>{};
@@ -201,9 +289,21 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
             }
             if (group.hasResults) firstResultSource ??= group.name;
           }
+          // Best first: tier, then response time, then configured order.
+          final order = {
+            for (final (i, plugin) in _pluginsController.pluginList.indexed)
+              plugin.name: i,
+          };
+          final groups = groupsByName.values.toList()
+            ..sort((a, b) => compareSourceHealth(
+                  (tier: a.tier, sortMs: a.sortMs, order: order[a.name]!),
+                  (tier: b.tier, sortMs: b.sortMs, order: order[b.name]!),
+                ));
+          final best = groups.where((g) => g.tier.isPlayable).firstOrNull;
+          if (best != null) firstResultSource = best.name;
           return _SourceSheetView(
             keyword: _keyword,
-            groups: groupsByName.values.toList(),
+            groups: groups,
             firstResultSource: firstResultSource,
             onSourceSearch: _showCustomKeyword,
             onSourceAliasSearch: _showAliasPicker,
@@ -212,6 +312,10 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
                 _captchaFlow.start(_pluginFor(name), _keywordFor(name)),
             onOpenBrowser: _openInBrowser,
             onPlay: _openSearchItem,
+            onProbeVideo: widget.onProbeVideo,
+            onProbeAllVideo: widget.onProbeAllVideo,
+            onRetestAll: widget.onRetestAll,
+            onBatchDownload: widget.onBatchDownload,
             onClose: () => Navigator.of(context).pop(),
           );
         },

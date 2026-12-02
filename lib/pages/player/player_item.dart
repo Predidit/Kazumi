@@ -1035,7 +1035,7 @@ class _PlayerItemState extends State<PlayerItem>
     await playerController.setPlaybackSpeed(speed);
   }
 
-  /// Speed shown briefly in the middle of the video, in the app's
+  /// Speed shown briefly at the top centre of the video, in the app's
   /// colours (a dark card with light text in dark mode).
   final ValueNotifier<String?> _speedHint = ValueNotifier(null);
   Timer? _speedHintTimer;
@@ -1049,17 +1049,17 @@ class _PlayerItemState extends State<PlayerItem>
   }
 
   Widget _buildSpeedHint() {
-    return Observer(builder: (context) {
-      // Centred on the video; nudged up while the prebuffer card is shown
-      // there.
-      final y = playerController.playback.prebuffer.active ? -0.55 : 0.0;
+    return Builder(builder: (context) {
+      // Top centre, where the volume / brightness HUD appears.
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
-      return Positioned.fill(
+      return Positioned(
+        top: 25,
+        left: 0,
+        right: 0,
         child: IgnorePointer(
-          child: AnimatedAlign(
-            duration: const Duration(milliseconds: 150),
-            alignment: Alignment(0, y),
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ValueListenableBuilder<String?>(
               valueListenable: _speedHint,
               builder: (context, text, _) => AnimatedOpacity(

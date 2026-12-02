@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart' show kPrimaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'package:kazumi/bean/appbar/drag_to_move_bar.dart' show startWindowDrag;
 import 'package:kazumi/bean/appbar/window_caption_buttons.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:kazumi/services/platform/display_mode_service.dart';
@@ -63,6 +64,9 @@ class _DesktopWindowFrameState extends State<DesktopWindowFrame>
 
   Future<void> _syncFullScreen() async {
     final value = await windowManager.isFullScreen();
+    // Share what was observed, so pages (the player) can follow changes
+    // made here, e.g. leaving full screen by dragging the strip.
+    DisplayModeService.desktopFullScreen.value = value;
     if (mounted && value != _fullScreen) {
       setState(() {
         _fullScreen = value;
@@ -187,7 +191,7 @@ class _TitleStripState extends State<_TitleStrip> {
                 onPointerDown: _onPointerDown,
                 child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onPanStart: (_) => windowManager.startDragging(),
+                onPanStart: startWindowDrag,
                 child: Padding(
                   padding: const EdgeInsets.only(left: 12),
                   child: Row(

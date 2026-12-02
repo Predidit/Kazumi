@@ -597,6 +597,19 @@ class _InfoPageState extends State<InfoPage>
                             ),
                           ),
                         ),
+                        // The toolbar row above the card: drag the window
+                        // from anywhere there, not just the collapsed title.
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: MediaQuery.paddingOf(context).top +
+                              kToolbarHeight +
+                              topOffset,
+                          child: const dtb.DragToMoveArea(
+                            child: SizedBox.expand(),
+                          ),
+                        ),
                       ],
                     );
                   }),

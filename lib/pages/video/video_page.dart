@@ -34,6 +34,7 @@ import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/services/platform/display_mode_service.dart';
 
 class VideoPage extends StatefulWidget {
   const VideoPage({
@@ -88,6 +89,7 @@ class _VideoPageState extends State<VideoPage>
     super.initState();
     videoPageController.applyPlaybackArgs(widget.args);
     windowManager.addListener(this);
+    DisplayModeService.desktopFullScreen.addListener(_onDesktopFullScreen);
 
     tabController = TabController(length: 2, vsync: this);
 
@@ -251,6 +253,7 @@ class _VideoPageState extends State<VideoPage>
     try {
       windowManager.removeListener(this);
     } catch (_) {}
+    DisplayModeService.desktopFullScreen.removeListener(_onDesktopFullScreen);
     try {
       _syncChatSubscription?.cancel();
     } catch (_) {}
@@ -280,6 +283,16 @@ class _VideoPageState extends State<VideoPage>
   @override
   void onWindowLeaveFullScreen() {
     videoPageController.fullscreen.onDesktopFullscreenChanged(false);
+  }
+
+  // window_manager does not report every change (e.g. the title strip
+  // restoring the window to drag it), so also follow the shared notifier.
+  void _onDesktopFullScreen() {
+    if (!isDesktop()) return;
+    final value = DisplayModeService.desktopFullScreen.value;
+    if (value != videoPageController.isFullscreen) {
+      videoPageController.fullscreen.onDesktopFullscreenChanged(value);
+    }
   }
 
   void _toggleDebugConsole() {

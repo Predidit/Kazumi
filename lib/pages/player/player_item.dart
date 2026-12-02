@@ -1035,7 +1035,7 @@ class _PlayerItemState extends State<PlayerItem>
     await playerController.setPlaybackSpeed(speed);
   }
 
-  /// Speed shown briefly at the top left of the video, in the app's
+  /// Speed shown briefly in the middle of the video, in the app's
   /// colours (a dark card with light text in dark mode).
   final ValueNotifier<String?> _speedHint = ValueNotifier(null);
   Timer? _speedHintTimer;
@@ -1050,55 +1050,57 @@ class _PlayerItemState extends State<PlayerItem>
 
   Widget _buildSpeedHint() {
     return Observer(builder: (context) {
-      // Below the top control bar while it is shown.
-      final top = playerController.panel.showVideoController ? 64.0 : 16.0;
-      final colors = Theme.of(context).colorScheme;
-      return AnimatedPositioned(
-        duration: const Duration(milliseconds: 150),
-        top: top,
-        left: 16,
+      // Centred on the video; nudged up while the prebuffer card is shown
+      // there.
+      final y = playerController.playback.prebuffer.active ? -0.55 : 0.0;
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      return Positioned.fill(
         child: IgnorePointer(
-          child: ValueListenableBuilder<String?>(
-            valueListenable: _speedHint,
-            builder: (context, text, _) => AnimatedOpacity(
-              opacity: text == null ? 0 : 1,
-              duration: const Duration(milliseconds: 150),
-              child: text == null
-                  ? const SizedBox.shrink()
-                  : DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerHigh
-                            .withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: const [
-                          BoxShadow(blurRadius: 8, color: Color(0x33000000)),
-                        ],
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 8),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.speed_rounded,
-                                size: 18, color: colors.primary),
-                            const SizedBox(width: 8),
-                            Text(
-                              text,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleSmall
-                                  ?.copyWith(
-                                color: colors.onSurface,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures()
-                                ],
-                              ),
-                            ),
+          child: AnimatedAlign(
+            duration: const Duration(milliseconds: 150),
+            alignment: Alignment(0, y),
+            child: ValueListenableBuilder<String?>(
+              valueListenable: _speedHint,
+              builder: (context, text, _) => AnimatedOpacity(
+                opacity: text == null ? 0 : 1,
+                duration: const Duration(milliseconds: 150),
+                child: text == null
+                    ? const SizedBox.shrink()
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerHigh
+                              .withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: const [
+                            BoxShadow(
+                                blurRadius: 16, color: Color(0x33000000)),
                           ],
                         ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 28, vertical: 16),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.speed_rounded,
+                                  size: 36, color: colors.primary),
+                              const SizedBox(width: 16),
+                              Text(
+                                text,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontSize: 28,
+                                  color: colors.onSurface,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         ),

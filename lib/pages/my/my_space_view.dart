@@ -39,7 +39,8 @@ class MySpaceView extends StatelessWidget {
       return SingleChildScrollView(
         key: const PageStorageKey('my-space'),
         padding: EdgeInsets.fromLTRB(
-            inset, 12, inset, 32 + MediaQuery.paddingOf(context).bottom),
+            inset, 12 + MediaQuery.paddingOf(context).top,
+            inset, 32 + MediaQuery.paddingOf(context).bottom),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1120),

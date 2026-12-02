@@ -192,7 +192,8 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
                 ),
                 headerSliverBuilder: (context, innerBoxIsScrolled) => [
                   SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    padding: EdgeInsets.fromLTRB(
+                        inset, MediaQuery.paddingOf(context).top, inset, 0),
                     sliver: SliverToBoxAdapter(child: header),
                   ),
                 ],

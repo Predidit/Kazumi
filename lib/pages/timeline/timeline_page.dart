@@ -176,9 +176,9 @@ class _TimelinePageState extends State<TimelinePage> {
           ),
         );
         return Scaffold(
-          appBar: SysAppBar(
-            needTopOffset: false,
-            toolbarHeight: 72,
+          extendBodyBehindAppBar: true,
+          appBar: CapsuleAppBar(
+            context,
             title: narrowPortrait
                 ? _buildSeasonPicker(context, loading: loading, inAppBar: true)
                 : Text(
@@ -199,6 +199,7 @@ class _TimelinePageState extends State<TimelinePage> {
             ],
           ),
           body: SafeArea(
+            left: MediaQuery.orientationOf(context) == Orientation.portrait,
             top: false,
             bottom: false,
             child: LayoutBuilder(
@@ -210,6 +211,9 @@ class _TimelinePageState extends State<TimelinePage> {
                         scrollbars: false,
                       ),
                       headerSliverBuilder: (context, innerBoxIsScrolled) => [
+                        PinnedHeaderSliver(
+                          child: SizedBox(height: MediaQuery.paddingOf(context).top),
+                        ),
                         if (seasonHeader != null)
                           SliverToBoxAdapter(
                             child: Padding(
@@ -225,7 +229,6 @@ class _TimelinePageState extends State<TimelinePage> {
                             pinned: true,
                             delegate: _WeekHeaderDelegate(
                               height: weekHeight,
-                              color: theme.scaffoldBackgroundColor,
                               child: weekSelector,
                             ),
                           ),
@@ -457,12 +460,10 @@ class _TimelineScrollView extends StatelessWidget {
 class _WeekHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _WeekHeaderDelegate({
     required this.height,
-    required this.color,
     required this.child,
   });
 
   final double height;
-  final Color color;
   final Widget child;
 
   @override
@@ -474,11 +475,10 @@ class _WeekHeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   Widget build(
           BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      ColoredBox(color: color, child: child);
+      child;
 
   @override
   bool shouldRebuild(covariant _WeekHeaderDelegate oldDelegate) =>
       oldDelegate.height != height ||
-      oldDelegate.color != color ||
       oldDelegate.child != child;
 }

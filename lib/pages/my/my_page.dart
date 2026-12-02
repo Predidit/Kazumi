@@ -66,8 +66,9 @@ class _MyPageState extends State<MyPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: SysAppBar(
-        toolbarHeight: 72,
+      extendBodyBehindAppBar: true,
+      appBar: CapsuleAppBar(
+        context,
         title: Text(
           '我的',
           style: Theme.of(context)
@@ -75,7 +76,6 @@ class _MyPageState extends State<MyPage> {
               .headlineSmall
               ?.copyWith(fontWeight: FontWeight.w700),
         ),
-        needTopOffset: false,
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
@@ -86,6 +86,7 @@ class _MyPageState extends State<MyPage> {
         ],
       ),
       body: SafeArea(
+        left: MediaQuery.orientationOf(context) == Orientation.portrait,
         top: false,
         bottom: false,
         child: Observer(

@@ -108,9 +108,9 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: SysAppBar(
-        needTopOffset: false,
-        toolbarHeight: 72,
+      extendBodyBehindAppBar: true,
+      appBar: CapsuleAppBar(
+        context,
         title: Text(
           '追番',
           style: Theme.of(context)
@@ -134,6 +134,7 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
         ],
       ),
       body: SafeArea(
+        left: MediaQuery.orientationOf(context) == Orientation.portrait,
         top: false,
         bottom: false,
         child: Observer(

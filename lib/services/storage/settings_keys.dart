@@ -369,6 +369,12 @@ class SettingsKeys {
     180,
     group: SettingGroup.player,
   );
+  /// Source sheet layout: cards side by side (default) or the list.
+  static const sourceSheetCardView = SettingKey<bool>(
+    'sourceSheetCardView',
+    true,
+    group: SettingGroup.misc,
+  );
   static const showWindowButton = SettingKey<bool>(
     _SettingBoxKey.showWindowButton,
     false,
@@ -652,6 +658,7 @@ class SettingsKeys {
     lowMemoryMode,
     lowMemoryPolicy,
     prebufferSeconds,
+    sourceSheetCardView,
     showWindowButton,
     useDynamicColor,
     exitBehavior,

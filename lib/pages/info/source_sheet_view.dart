@@ -92,6 +92,7 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
   final _headerKeys = <String, GlobalKey>{};
   bool _autoExpansionHandled = false;
   bool _showUnavailable = false;
+  bool _cardView = GStorage.getSetting<bool>(SettingsKeys.sourceSheetCardView);
   static const _unavailableFoldKey = ValueKey('__unavailable_fold__');
 
   @override
@@ -216,6 +217,9 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
               child: CustomScrollView(
                 controller: _scrollController,
                 slivers: [
+                  if (_cardView)
+                    ..._buildCardSlivers(probeable, shown, hidden)
+                  else
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 24),
                     sliver: SliverList.builder(
@@ -442,6 +446,311 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
     );
   }
 
+  void _toggleCardView() {
+    setState(() => _cardView = !_cardView);
+    GStorage.putSetting(SettingsKeys.sourceSheetCardView, _cardView);
+  }
+
+  /// Opens a source in the list view, with all of its results shown.
+  void _openInList(String name) {
+    setState(() {
+      _cardView = false;
+      _autoExpansionHandled = true;
+      _display[name] = _SourceDisplay.expanded;
+    });
+    GStorage.putSetting(SettingsKeys.sourceSheetCardView, false);
+  }
+
+  static const _cardGrid = SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: 320,
+    mainAxisExtent: 212,
+    mainAxisSpacing: 12,
+    crossAxisSpacing: 12,
+  );
+
+  List<Widget> _buildCardSlivers(List<_SourceSearchGroup> probeable,
+      List<_SourceSearchGroup> shown, List<_SourceSearchGroup> hidden) {
+    const pad = EdgeInsets.symmetric(horizontal: 24);
+    return [
+      if (widget.onRetestAll != null ||
+          (widget.onProbeAllVideo != null && probeable.isNotEmpty))
+        SliverPadding(
+          padding: pad,
+          sliver: SliverToBoxAdapter(child: _buildProbeBar(probeable)),
+        ),
+      SliverPadding(
+        padding: pad,
+        sliver: SliverGrid.builder(
+          gridDelegate: _cardGrid,
+          itemCount: shown.length,
+          itemBuilder: (context, index) => KeyedSubtree(
+            key: ValueKey(shown[index].name),
+            child: _buildSourceCard(shown[index]),
+          ),
+        ),
+      ),
+      if (hidden.isNotEmpty)
+        SliverPadding(
+          padding: pad.copyWith(top: 12),
+          sliver:
+              SliverToBoxAdapter(child: _buildUnavailableFold(hidden)),
+        ),
+      if (hidden.isNotEmpty && _showUnavailable)
+        SliverPadding(
+          padding: pad,
+          sliver: SliverGrid.builder(
+            gridDelegate: _cardGrid,
+            itemCount: hidden.length,
+            itemBuilder: (context, index) => KeyedSubtree(
+              key: ValueKey(hidden[index].name),
+              child: Opacity(
+                opacity: 0.5,
+                child: ColorFiltered(
+                  colorFilter: const ColorFilter.matrix(<double>[
+                    0.2126, 0.7152, 0.0722, 0, 0, //
+                    0.2126, 0.7152, 0.0722, 0, 0, //
+                    0.2126, 0.7152, 0.0722, 0, 0, //
+                    0, 0, 0, 1, 0,
+                  ]),
+                  child: _buildSourceCard(hidden[index]),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  /// One source as a card: name, grade, speed, and its results to play.
+  Widget _buildSourceCard(_SourceSearchGroup group) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final small = theme.textTheme.labelSmall
+        ?.copyWith(color: colors.onSurfaceVariant);
+    final tabular = small?.copyWith(
+      fontFeatures: const [ui.FontFeature.tabularFigures()],
+    );
+    final video = group.video;
+    final tierColor = group.tier.color(colors);
+
+    final Widget videoLine;
+    if (video == null) {
+      videoLine = Text(group.canProbe ? '视频未测速' : '', style: small);
+    } else if (video.isRunning) {
+      videoLine = Row(children: [
+        SizedBox(
+          width: 11,
+          height: 11,
+          child: CircularProgressIndicator(
+              strokeWidth: 1.5, color: colors.primary),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text('测速：${video.stageLabel}…',
+              overflow: TextOverflow.ellipsis, style: small),
+        ),
+      ]);
+    } else if (video.stage == VideoProbeStage.failed) {
+      videoLine = Text('视频失败：${video.error ?? '未知原因'}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: small?.copyWith(color: colors.error));
+    } else {
+      videoLine = Text(
+        [
+          if (video.bytesPerSecond != null) formatSpeed(video.bytesPerSecond),
+          if (video.startupMs != null) '起播 ${formatLatency(video.startupMs)}',
+        ].join(' · '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: tabular?.copyWith(color: tierColor, fontWeight: FontWeight.w600),
+      );
+    }
+
+    final Widget body;
+    if (group.hasResults) {
+      final more = group.results.length - 2;
+      body = Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < group.results.length && i < 2; i++)
+            _buildCardResult(group, group.results[i]),
+          if (more > 0)
+            Align(
+              alignment: Alignment.centerRight,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => _openInList(group.name),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  child: Text('还有 $more 个结果',
+                      style: small?.copyWith(color: colors.primary)),
+                ),
+              ),
+            ),
+        ],
+      );
+    } else {
+      final (String label, String? action, VoidCallback? onAction) =
+          switch (group.status) {
+        PluginSearchStatus.pending => ('正在检索…', null, null),
+        PluginSearchStatus.captcha => (
+            '需要网站验证',
+            '进行验证',
+            () => widget.onVerify(group.name),
+          ),
+        PluginSearchStatus.error => (
+            '检索失败',
+            '重试',
+            () => widget.onRetry(group.name),
+          ),
+        _ => (
+            '没有找到匹配结果',
+            '修改检索词',
+            () => widget.onSourceSearch(group.name),
+          ),
+      };
+      body = Row(
+        children: [
+          if (group.isSearching) ...[
+            const LoadingIndicator(size: 16, semanticsLabel: '正在检索'),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(label,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: colors.onSurfaceVariant)),
+          ),
+          if (action != null)
+            TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              onPressed: onAction,
+              child: Text(action),
+            ),
+        ],
+      );
+    }
+
+    return Material(
+      color: colors.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 4, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                SourceStatusDot(tier: group.tier),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    group.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                _buildSourceMenu(group),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Row(
+                children: [
+                  if (group.tier != SourceTier.testing) ...[
+                    SourceTierBadge(tier: group.tier),
+                    const SizedBox(width: 8),
+                  ],
+                  const Spacer(),
+                  if (group.latencyMs != null) ...[
+                    Icon(Icons.network_check_rounded,
+                        size: 13, color: tierColor),
+                    const SizedBox(width: 3),
+                    Text(formatLatency(group.latencyMs), style: tabular),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Row(
+                children: [
+                  Expanded(child: videoLine),
+                  if (widget.onProbeVideo != null &&
+                      group.canProbe &&
+                      !(video?.isRunning ?? false))
+                    InkWell(
+                      onTap: () => widget.onProbeVideo!(group.name),
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 2),
+                        child: Text(video == null ? '测速' : '重测',
+                            style: small?.copyWith(color: colors.primary)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6, right: 10),
+                child: body,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCardResult(_SourceSearchGroup group, SearchItem result) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Semantics(
+        button: true,
+        label: '播放 ${result.name}，来源 ${group.name}',
+        excludeSemantics: true,
+        child: Material(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => widget.onPlay(group.name, result),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      result.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                  Icon(Icons.play_arrow_rounded,
+                      size: 20, color: colors.primary),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildProbeBar(List<_SourceSearchGroup> probeable) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -463,6 +772,14 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
                       : '已按视频下载速度排序 · 已测 $tested/${probeable.length}',
               style: theme.textTheme.labelMedium
                   ?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ),
+          IconButton(
+            tooltip: _cardView ? '切换为列表' : '切换为卡片',
+            onPressed: _toggleCardView,
+            icon: Icon(
+              _cardView ? Icons.view_list_rounded : Icons.grid_view_rounded,
+              size: 20,
             ),
           ),
           if (widget.onBatchDownload != null)

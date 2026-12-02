@@ -139,11 +139,7 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
     (label: '我的', icon: Icons.settings_outlined, selectedIcon: Icons.settings),
   ];
 
-  static const _railIndicatorSize = Size(56, 32);
-  static const _railIndicatorTop = 4.0;
-
-  Widget _destinationGroup(Axis axis, int selectedIndex) {
-    final vertical = axis == Axis.vertical;
+  Widget _bottomDestinations(int selectedIndex) {
     final count = _destinations.length;
     Widget buildGroup(Size size) {
       final radius = size.shortestSide / 2;
@@ -156,7 +152,7 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
           rounding: CornerRounding(radius: radius),
         ),
       );
-      final rtl = !vertical && Directionality.of(context) == TextDirection.rtl;
+      final rtl = Directionality.of(context) == TextDirection.rtl;
       final target = rtl ? count - 1 - selectedIndex : selectedIndex;
       return TweenAnimationBuilder<double>(
         tween: Tween(end: target.toDouble()),
@@ -167,7 +163,6 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
         builder: (context, position, child) {
           return CustomPaint(
             painter: _SelectionPainter(
-              axis,
               position,
               Theme.of(context).colorScheme.secondaryContainer,
               morph,
@@ -179,25 +174,18 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
           role: SemanticsRole.tabBar,
           container: true,
           explicitChildNodes: true,
-          child: Flex(
-            direction: axis,
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < count; i++)
-                if (vertical)
-                  _destination(i, selectedIndex, vertical: true)
-                else
-                  Expanded(
-                    child: _destination(i, selectedIndex, vertical: false),
-                  ),
+                Expanded(child: _bottomDestination(i, selectedIndex)),
             ],
           ),
         ),
       );
     }
 
-    if (vertical) return buildGroup(_railIndicatorSize);
     final height =
         40 +
         MediaQuery.textScalerOf(context).scale(12).clamp(16.0, double.infinity);
@@ -253,7 +241,7 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
               context,
               Padding(
                 padding: const EdgeInsets.all(4),
-                child: _destinationGroup(Axis.horizontal, selectedIndex),
+                child: _bottomDestinations(selectedIndex),
               ),
             ),
           ),
@@ -262,7 +250,7 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
     );
   }
 
-  Widget _destination(int index, int selectedIndex, {required bool vertical}) {
+  Widget _bottomDestination(int index, int selectedIndex) {
     final destination = _destinations[index];
     final selected = index == selectedIndex;
     final positionLabel = MaterialLocalizations.of(
@@ -277,46 +265,36 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
       color: foreground,
       size: 24,
     );
-    final content = Column(
-      mainAxisAlignment: vertical
-          ? MainAxisAlignment.start
-          : MainAxisAlignment.center,
-      children: [
-        if (vertical) const SizedBox(height: _railIndicatorTop),
-        if (vertical)
-          SizedBox.fromSize(
-            size: _railIndicatorSize,
-            child: Center(child: icon),
-          )
-        else
-          icon,
-        const SizedBox(height: 2.0),
-        Text(
+    final label = Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: ExcludeSemantics(
+        child: Text(
           destination.label,
-          semanticsLabel: '${destination.label}\n$positionLabel',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: vertical && selected ? colors.onSurface : foreground,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(color: foreground),
         ),
-        if (vertical) const SizedBox(height: 2),
-      ],
+      ),
+    );
+    final content = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [icon, label],
     );
     void select() => _selectDestination(index);
     return MergeSemantics(
       child: Semantics(
         role: SemanticsRole.tab,
         selected: selected,
+        label: '${destination.label}\n$positionLabel',
         child: Material(
           type: MaterialType.transparency,
-          child: vertical
-              ? _RailInkResponse(onTap: select, child: content)
-              : InkWell(
-                  customBorder: const StadiumBorder(),
-                  onTap: select,
-                  child: content,
-                ),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: select,
+            child: content,
+          ),
         ),
       ),
     );
@@ -338,35 +316,34 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
               ),
               child: _capsule(
                 context,
-                IntrinsicWidth(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
-                    ),
-                    child: Column(
-                      children: [
-                        FloatingActionButton(
-                          elevation: 0,
-                          heroTag: null,
-                          tooltip: '搜索',
-                          onPressed: () => context.pushNamed('/search/'),
-                          child: const Icon(Icons.search),
-                        ),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: SingleChildScrollView(
-                              child: _destinationGroup(
-                                Axis.vertical,
-                                selectedIndex,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                NavigationRail(
+                  backgroundColor: Colors.transparent,
+                  groupAlignment: 1,
+                  scrollable: true,
+                  labelType: NavigationRailLabelType.selected,
+                  leading: FloatingActionButton(
+                    elevation: 0,
+                    heroTag: null,
+                    tooltip: '搜索',
+                    onPressed: () => context.pushNamed('/search/'),
+                    child: const Icon(Icons.search),
                   ),
+                  destinations: [
+                    for (final destination in _destinations)
+                      NavigationRailDestination(
+                        icon: Semantics(
+                          role: SemanticsRole.tab,
+                          child: Icon(destination.icon),
+                        ),
+                        selectedIcon: Semantics(
+                          role: SemanticsRole.tab,
+                          child: Icon(destination.selectedIcon),
+                        ),
+                        label: Text(destination.label),
+                      ),
+                  ],
+                  selectedIndex: selectedIndex,
+                  onDestinationSelected: _selectDestination,
                 ),
               ),
             ),
@@ -378,30 +355,9 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
   }
 }
 
-// Keep the whole destination tappable, with Material rail feedback around the icon.
-class _RailInkResponse extends InkResponse {
-  const _RailInkResponse({required super.onTap, required super.child})
-    : super(
-        containedInkWell: true,
-        highlightShape: BoxShape.rectangle,
-        customBorder: const StadiumBorder(),
-      );
-
-  @override
-  RectCallback getRectCallback(RenderBox referenceBox) => () {
-    const size = _ScaffoldMenu._railIndicatorSize;
-    return Offset(
-          (referenceBox.size.width - size.width) / 2,
-          _ScaffoldMenu._railIndicatorTop,
-        ) &
-        size;
-  };
-}
-
 class _SelectionPainter extends CustomPainter {
-  const _SelectionPainter(this.axis, this.position, this.color, this.morph);
+  const _SelectionPainter(this.position, this.color, this.morph);
 
-  final Axis axis;
   final double position;
   final Color color;
 
@@ -411,14 +367,10 @@ class _SelectionPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final betweenItems = (position - position.round()).abs();
     final count = _ScaffoldMenu._destinations.length;
-    final center = axis == Axis.vertical
-        ? Offset(
-            size.width / 2,
-            size.height / count * position +
-                _ScaffoldMenu._railIndicatorTop +
-                _ScaffoldMenu._railIndicatorSize.height / 2,
-          )
-        : Offset(size.width / count * (position + .5), size.height / 2);
+    final center = Offset(
+      size.width / count * (position + .5),
+      size.height / 2,
+    );
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.drawPath(
@@ -430,7 +382,6 @@ class _SelectionPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SelectionPainter oldDelegate) =>
-      oldDelegate.axis != axis ||
       oldDelegate.position != position ||
       oldDelegate.color != color ||
       oldDelegate.morph != morph;

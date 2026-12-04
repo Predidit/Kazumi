@@ -68,6 +68,7 @@ void main() {
       final mediaPaths = <String>{};
       for (final record in records.values) {
         final episode = record.episodes[1]!;
+        expect(path.basename(episode.downloadDirectory), hasLength(32));
         expect(
           path.isWithin(path.join('new', record.key), episode.localM3u8Path),
           isTrue,

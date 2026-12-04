@@ -141,7 +141,7 @@ class DownloadEpisode {
     }
     return path.join(
       recordKey,
-      sha256.convert(utf8.encode(episodePageUrl)).toString(),
+      sha256.convert(utf8.encode(episodePageUrl)).toString().substring(0, 32),
     );
   }
 

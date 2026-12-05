@@ -1,7 +1,3 @@
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
-import 'package:kazumi/utils/constants.dart';
-
 enum SuperResolutionMode {
   off(
     storageValue: 1,
@@ -34,26 +30,5 @@ enum SuperResolutionMode {
       (mode) => mode.storageValue == value,
       orElse: () => SuperResolutionMode.off,
     );
-  }
-
-  /// On Android, returns no shaders until the VO reports its GPU context.
-  List<String> resolveShaders({required String? gpuContext}) {
-    final bool useCompute;
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.macOS || TargetPlatform.iOS:
-        useCompute = false;
-      case TargetPlatform.android:
-        if (gpuContext == null) return const <String>[];
-        useCompute = gpuContext == 'androidvk';
-      default:
-        useCompute = true;
-    }
-    return switch (this) {
-      SuperResolutionMode.efficiency =>
-        useCompute ? mpvAnime4KShadersLiteCompute : mpvAnime4KShadersLite,
-      SuperResolutionMode.quality =>
-        useCompute ? mpvAnime4KShadersCompute : mpvAnime4KShaders,
-      SuperResolutionMode.off => const <String>[],
-    };
   }
 }

@@ -1,6 +1,5 @@
 // ignore_for_file: library_private_types_in_public_api
 
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -34,7 +33,6 @@ final class _OwnedPlayer {
   _OwnedPlayer(this.player);
 
   final Player player;
-  String? gpuContext;
   Future<void>? _disposeFuture;
 
   Future<void> dispose() {
@@ -390,7 +388,7 @@ abstract class _PlayerPlaybackController with Store {
           if (!isCurrentPlayer(player)) {
             return await _discardIfNotCurrent(candidate);
           }
-          if (androidSdkVersion >= 33) {
+          if (androidSdkVersion >= 34) {
             videoRenderer = 'gpu-next';
           } else {
             videoRenderer = 'gpu';
@@ -442,24 +440,6 @@ abstract class _PlayerPlaybackController with Store {
             error: event);
       });
 
-      if (Platform.isAndroid) {
-        // current-gpu-context emits no change events; current-vo does.
-        // Must not await mpv commands here: replies use this event loop.
-        await pp.observeProperty('current-vo', (_) async {
-          if (!isCurrentPlayer(player)) return;
-          final gpuContext = await pp.getProperty(
-            'current-gpu-context',
-            waitForInitialization: false,
-          );
-          if (gpuContext.isEmpty || gpuContext == candidate.gpuContext) return;
-          candidate.gpuContext = gpuContext;
-          unawaited(setShader(superResolutionMode, player: player));
-        });
-        if (!isCurrentPlayer(player)) {
-          return await _discardIfNotCurrent(candidate);
-        }
-      }
-
       if (superResolutionMode != SuperResolutionMode.off) {
         await setShader(superResolutionMode, player: player);
         if (!isCurrentPlayer(player)) {
@@ -509,23 +489,35 @@ abstract class _PlayerPlaybackController with Store {
       if (!identical(mediaPlayer, currentPlayer)) {
         return;
       }
-      superResolutionMode = mode;
-      final shaders = mode.resolveShaders(
-        gpuContext: _ownedPlayer?.gpuContext,
-      );
-      if (shaders.isEmpty) {
-        await pp.command(['change-list', 'glsl-shaders', 'clr', '']);
-      } else {
-        await pp.command([
-          'change-list',
-          'glsl-shaders',
-          'set',
-          buildShadersAbsolutePath(
-            shaderAssetService.shadersDirectory.path,
-            shaders,
-          ),
-        ]);
+      final useCompute = Platform.isWindows || Platform.isLinux;
+      switch (mode) {
+        case SuperResolutionMode.efficiency:
+          await pp.command([
+            'change-list',
+            'glsl-shaders',
+            'set',
+            buildShadersAbsolutePath(
+              shaderAssetService.shadersDirectory.path,
+              useCompute ? mpvAnime4KShadersLiteCompute : mpvAnime4KShadersLite,
+            ),
+          ]);
+          break;
+        case SuperResolutionMode.quality:
+          await pp.command([
+            'change-list',
+            'glsl-shaders',
+            'set',
+            buildShadersAbsolutePath(
+              shaderAssetService.shadersDirectory.path,
+              useCompute ? mpvAnime4KShadersCompute : mpvAnime4KShaders,
+            ),
+          ]);
+          break;
+        case SuperResolutionMode.off:
+          await pp.command(['change-list', 'glsl-shaders', 'clr', '']);
+          break;
       }
+      superResolutionMode = mode;
     } catch (e) {
       KazumiLogger().w('PlayerController: failed to set shader', error: e);
     }

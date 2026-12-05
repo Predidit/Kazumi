@@ -93,7 +93,7 @@ class DownloadRecordCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          record.bangumiName,
+                          record.displayName,
                           style: textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w700),
                           maxLines: 2,

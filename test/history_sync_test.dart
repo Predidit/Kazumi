@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/bangumi/bangumi_tag.dart';
+import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/modules/history/history_sync.dart';
 import 'package:kazumi/services/sync/history_sync_service.dart';
@@ -26,6 +27,220 @@ void main() {
   });
 
   group('HistorySyncMerger', () {
+    History season(
+      String src,
+      String page,
+      int time,
+      int position, {
+      int version = 2,
+    }) {
+      final row = History(
+        _item(1),
+        1,
+        'sorani',
+        DateTime.fromMillisecondsSinceEpoch(time),
+        src,
+        'EP1',
+        episodePageUrl: page,
+        identityVersion: version,
+        sourceTitle: src,
+      );
+      row.progresses[row.progressKey(1, page)] = Progress(
+        1,
+        0,
+        position,
+        updatedAtMs: time,
+      );
+      return row;
+    }
+
+    HistorySyncSnapshot checkpoint(List<History> rows) =>
+        HistorySyncSnapshot.fromJson(
+          jsonDecode(
+                jsonEncode(HistorySyncSnapshot.fromHistories(rows).toJson()),
+              )
+              as Map<String, dynamic>,
+        );
+
+    test(
+      'two devices converge after independent upgrades, deletion and repeated imports',
+      () {
+        final legacyA = checkpoint([
+          season('season A', '/a', 100, 600000, version: 1),
+        ]);
+        final b = season('season B', '/b', 130, 180000);
+        final deviceA = legacyA.importInto(checkpoint([b]));
+        final aKey = deviceA.histories
+            .singleWhere((row) => row.lastSrc == 'season A')
+            .key;
+        final deleted = HistorySyncMerger.merge(
+          snapshot: deviceA,
+          events: [
+            HistorySyncEvent.deleteHistory(
+              deviceId: 'B',
+              seq: 1,
+              entityKey: aKey,
+              updatedAt: 200,
+            ),
+          ],
+        );
+        final offline = checkpoint([season('season B', '/b', 250, 210000)]);
+        final lateUpgrade = legacyA.importInto(offline);
+        for (final merged in [
+          lateUpgrade.importInto(deleted),
+          deleted.importInto(lateUpgrade),
+        ]) {
+          final restored = HistorySyncSnapshot.fromJson(merged.toJson());
+          final row = legacyA.importInto(restored).histories.single;
+          expect(row.lastSrc, 'season B');
+          expect(row.lastProgress!.progress.inMinutes, 3);
+          expect(row.lastProgress!.progress.inSeconds, 210);
+        }
+      },
+    );
+
+    test(
+      'clear and v1 deletion preserve subsequent watches in either checkpoint order',
+      () {
+        final before = season('s1', '/a', 100, 600);
+        final after = season('s2', '/b', 300, 800);
+        final watched = checkpoint([before, after]);
+        for (final event in [
+          HistorySyncEvent.clearAll(deviceId: 'B', seq: 1, updatedAt: 200),
+          HistorySyncEvent.deleteHistory(
+            deviceId: 'B',
+            seq: 2,
+            updatedAt: 200,
+            entityKey: History.getKey('sorani', _item(1)),
+          ),
+        ]) {
+          final barrier = HistorySyncMerger.merge(
+            snapshot: HistorySyncSnapshot.empty(),
+            events: [event],
+          );
+          for (final merged in [
+            watched.importInto(barrier),
+            barrier.importInto(watched),
+          ]) {
+            expect(merged.histories.map((h) => h.lastSrc), ['s2']);
+            expect(
+              merged.histories.single.lastProgress!.progress.inMilliseconds,
+              800,
+            );
+          }
+        }
+      },
+    );
+
+    test(
+      'a delete of unattributed old history leaves the identified season intact',
+      () {
+        final raw = season('s1', '/a', 300, 600, version: 1)
+          ..progresses[2] = Progress(2, 0, 200, updatedAtMs: 100);
+        final legacy = checkpoint([raw]);
+        final imported = legacy.importInto(HistorySyncSnapshot.empty());
+        final archive = imported.histories.singleWhere((h) => !h.usesPages);
+        final deleted = HistorySyncMerger.merge(
+          snapshot: imported,
+          events: [
+            HistorySyncEvent.deleteHistory(
+              deviceId: 'B',
+              seq: 1,
+              entityKey: archive.key,
+              updatedAt: 400,
+            ),
+          ],
+        );
+        final remaining = legacy.importInto(deleted).histories.single;
+        expect(remaining.lastProgress!.progress.inMilliseconds, 600);
+        expect(remaining.progresses, hasLength(1));
+      },
+    );
+
+    test(
+      'progress on reordered pages survives a checkpoint and stale peer replay',
+      () {
+        final history = season('s1', '/b', 300, 180);
+        history.progresses['page:/a'] = Progress(1, 0, 600, updatedAtMs: 100);
+        final existing = checkpoint([history]);
+        final older = checkpoint([season('s1', '/a', 90, 250)]);
+        final events = HistorySyncService.buildStateEventsFromHistories(
+          existing.histories,
+        );
+        final result = HistorySyncMerger.merge(snapshot: older, events: events);
+        for (final merged in [
+          result,
+          existing.importInto(older),
+          older.importInto(existing),
+        ]) {
+          expect(
+            merged
+                .histories
+                .single
+                .progresses['page:/a']!
+                .progress
+                .inMilliseconds,
+            600,
+          );
+          expect(
+            merged.histories.single.lastProgress!.progress.inMilliseconds,
+            180,
+          );
+        }
+      },
+    );
+
+    test('round trips separate offline sources at the same episode number', () {
+      final events = <HistorySyncEvent>[];
+      for (final (seq, source) in [
+        (1, DownloadRecord.keyFor(1, 'plugin', 'A')),
+        (2, DownloadRecord.keyFor(1, 'plugin', 'B')),
+      ]) {
+        final history = History(
+          _item(1),
+          1,
+          'plugin',
+          DateTime(2026),
+          source,
+          'EP1',
+          entryKind: HistoryEntryKind.offline,
+          episodePageUrl: '/$source/1',
+        );
+        final progress = HistorySyncEvent.upsertProgress(
+          deviceId: 'device',
+          seq: seq,
+          history: history,
+          episode: 1,
+          road: 0,
+          progressMs: seq * 1000,
+          updatedAt: seq,
+        );
+        events.add(HistorySyncEvent.fromJson(progress.toJson()));
+      }
+      final batch = HistorySyncMerger.merge(
+        snapshot: HistorySyncSnapshot.empty(),
+        events: events,
+      );
+      expect(
+        {
+          for (final h in batch.histories)
+            h.lastSrc: h.progresses[1]!.progress.inSeconds,
+        },
+        {
+          DownloadRecord.keyFor(1, 'plugin', 'A'): 1,
+          DownloadRecord.keyFor(1, 'plugin', 'B'): 2,
+        },
+      );
+      final streamed = HistorySyncStreamMerger(HistorySyncSnapshot.empty());
+      for (final event in events) {
+        streamed.add(event);
+      }
+      expect(
+        _canonicalSnapshot(streamed.snapshot()),
+        _canonicalSnapshot(batch),
+      );
+    });
+
     test('merges progress per episode instead of replacing whole history', () {
       final merged = HistorySyncMerger.merge(
         snapshot: HistorySyncSnapshot.empty(),

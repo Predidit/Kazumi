@@ -40,6 +40,9 @@ class HistoryPlaybackService {
     History history, {
     RuleCancelToken? cancelToken,
   }) async {
+    if (!history.usesPages && history.entryKind == HistoryEntryKind.online) {
+      return const HistoryPlaybackUnavailable('旧历史缺少剧集标识，请从番剧详情重新选集');
+    }
     if (HistoryEntryKind.normalize(history.entryKind) ==
         HistoryEntryKind.offline) {
       final args = _offlineArgs(history);
@@ -71,6 +74,7 @@ class HistoryPlaybackService {
     if (targetPlugin == null) {
       return null;
     }
+    final resumeFrom = history.resumeTarget;
     try {
       final roads = await targetPlugin.queryChapterRoads(
         history.lastSrc,
@@ -82,11 +86,10 @@ class HistoryPlaybackService {
       return OnlineVideoPlaybackArgs(
         bangumiItem: history.bangumiItem,
         plugin: targetPlugin,
-        title: history.bangumiItem.nameCn.isEmpty
-            ? history.bangumiItem.name
-            : history.bangumiItem.nameCn,
+        title: history.displayTitle,
         src: history.lastSrc,
         roads: roads,
+        resumeFrom: resumeFrom,
       );
     } catch (_) {
       KazumiLogger().w("QueryManager: failed to query roads");
@@ -95,47 +98,37 @@ class HistoryPlaybackService {
   }
 
   VideoPlaybackArgs? _offlineArgs(History history) {
-    final downloadedEpisodes = _downloadController.getCompletedEpisodes(
-      history.bangumiItem.id,
-      history.adapterName,
+    final candidates = _downloadController.records.where(
+      (record) =>
+          record.bangumiId == history.bangumiItem.id &&
+          record.pluginName == history.adapterName &&
+          (DownloadRecord.isSourceKey(history.lastSrc)
+              ? record.key == history.lastSrc
+              : record.sourceId == null),
     );
-    if (downloadedEpisodes.isEmpty) {
-      return null;
-    }
+    for (final record in candidates) {
+      for (final episode in record.completedEpisodes) {
+        final matches = history.episodePageUrl.isNotEmpty
+            ? episode.episodePageUrl == history.episodePageUrl
+            : record.sourceId == null &&
+                  episode.episodeNumber == history.lastWatchEpisode;
+        if (!matches ||
+            _downloadController.getLocalVideoPath(episode) == null) {
+          continue;
+        }
 
-    // The page url pins the exact episode; the number is the legacy fallback.
-    DownloadEpisode? targetEpisode;
-    DownloadEpisode? numberMatch;
-    for (final episode in downloadedEpisodes) {
-      if (history.episodePageUrl.isNotEmpty &&
-          episode.episodePageUrl == history.episodePageUrl) {
-        targetEpisode = episode;
-        break;
+        return OfflineVideoPlaybackArgs(
+          bangumiItem: history.bangumiItem,
+          pluginName: record.pluginName,
+          episodeNumber: episode.episodeNumber,
+          episodeId: episode.id,
+          recordKey: record.key,
+          sourceTitle: record.displayName,
+          road: episode.road,
+          downloadedEpisodes: record.completedEpisodes,
+        );
       }
-      if (episode.episodeNumber == history.lastWatchEpisode) {
-        numberMatch ??= episode;
-      }
     }
-    targetEpisode ??= numberMatch;
-    if (targetEpisode == null) {
-      return null;
-    }
-
-    final localPath = _downloadController.getLocalVideoPath(
-      history.bangumiItem.id,
-      history.adapterName,
-      targetEpisode.episodeNumber,
-    );
-    if (localPath == null) {
-      return null;
-    }
-
-    return OfflineVideoPlaybackArgs(
-      bangumiItem: history.bangumiItem,
-      pluginName: history.adapterName,
-      episodeNumber: targetEpisode.episodeNumber,
-      road: targetEpisode.road,
-      downloadedEpisodes: downloadedEpisodes,
-    );
+    return null;
   }
 }

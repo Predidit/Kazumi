@@ -6,7 +6,6 @@ import 'package:scrollview_observer/scrollview_observer.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/dialog/material_bottom_sheet.dart';
-import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/video/video_controller.dart';
@@ -36,29 +35,13 @@ class _DownloadEpisodeSheetState extends State<DownloadEpisodeSheet> {
   Road get currentRoadData => videoPageController.roadList[widget.road];
   int get episodeCount => currentRoadData.data.length;
 
-  Set<String> _collectDownloadedUrls() {
-    final record = downloadController.getRecord(
-      videoPageController.bangumiItem.id,
-      videoPageController.currentPlugin.name,
-    );
-    final downloadedUrls = <String>{};
-    if (record != null) {
-      for (final entry in record.episodes.entries) {
-        if (entry.value.status == DownloadStatus.completed ||
-            entry.value.status == DownloadStatus.downloading ||
-            entry.value.status == DownloadStatus.pending) {
-          if (entry.value.episodePageUrl.isNotEmpty) {
-            downloadedUrls.add(entry.value.episodePageUrl);
-          }
-        }
-      }
-    }
-    return downloadedUrls;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final downloadedUrls = _collectDownloadedUrls();
+    final downloadedUrls = downloadController.queuedPageUrls(
+      videoPageController.bangumiItem.id,
+      videoPageController.currentPlugin.name,
+      videoPageController.src,
+    );
     final selectableEpisodes = <int>[
       for (int i = 1; i <= episodeCount; i++)
         if (!downloadedUrls.contains(currentRoadData.data[i - 1])) i,
@@ -103,7 +86,7 @@ class _DownloadEpisodeSheetState extends State<DownloadEpisodeSheet> {
               MaterialBottomSheetHeader(
                 title: '下载选集',
                 description: downloadedCount > 0
-                    ? '$episodeCount 集 · 已下载 $downloadedCount 集'
+                    ? '$episodeCount 集 · 已添加 $downloadedCount 集'
                     : '共 $episodeCount 集',
                 onClose: () => Navigator.of(context).pop(),
               ),
@@ -203,34 +186,46 @@ class _DownloadEpisodeSheetState extends State<DownloadEpisodeSheet> {
     });
   }
 
-  void _startBatchDownload(BuildContext context) {
-    Navigator.pop(context);
-
+  Future<void> _startBatchDownload(BuildContext context) async {
     final plugin = videoPageController.currentPlugin;
     final bangumiItem = videoPageController.bangumiItem;
 
     final sortedEpisodes = _selectedEpisodes.toList()..sort();
 
-    for (final episodeNumber in sortedEpisodes) {
-      final episodePageUrl = currentRoadData.data[episodeNumber - 1];
-      final identifier = currentRoadData.identifier[episodeNumber - 1];
+    final sourceId = videoPageController.src;
+    final sourceTitle = videoPageController.title;
+    final road = widget.road;
+    final roadData = currentRoadData;
+    Navigator.pop(context);
+    var added = 0;
+    try {
+      for (final episodeNumber in sortedEpisodes) {
+        final episodePageUrl = roadData.data[episodeNumber - 1];
+        final identifier = roadData.identifier[episodeNumber - 1];
 
-      downloadController.startDownload(
-        bangumiId: bangumiItem.id,
-        bangumiName: bangumiItem.nameCn.isNotEmpty
-            ? bangumiItem.nameCn
-            : bangumiItem.name,
-        bangumiCover: bangumiItem.images['large'] ?? '',
-        pluginName: plugin.name,
-        episodeNumber: episodeNumber,
-        episodeName: identifier,
-        road: widget.road,
-        episodePageUrl: episodePageUrl,
-      );
+        final accepted = await downloadController.startDownload(
+          bangumiId: bangumiItem.id,
+          bangumiName: bangumiItem.nameCn.isNotEmpty
+              ? bangumiItem.nameCn
+              : bangumiItem.name,
+          bangumiCover: bangumiItem.images['large'] ?? '',
+          pluginName: plugin.name,
+          sourceId: sourceId,
+          sourceTitle: sourceTitle,
+          episodeNumber: episodeNumber,
+          episodeName: identifier,
+          road: road,
+          episodePageUrl: episodePageUrl,
+        );
+        if (accepted) added++;
+      }
+    } catch (error) {
+      KazumiDialog.showToast(message: '已添加 $added 集，其余集数添加失败');
+      return;
     }
 
     KazumiDialog.showToast(
-      message: '已添加 ${sortedEpisodes.length} 集到下载队列，可在下载管理中查看',
+      message: added == 0 ? '没有新集数可添加' : '已添加 $added 集到下载队列，可在下载管理中查看',
     );
   }
 }

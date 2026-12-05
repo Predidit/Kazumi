@@ -34,20 +34,24 @@ class _InsufficientStorageException implements Exception {
 
 class DownloadTask {
   final String recordKey;
-  final int episodeNumber;
+  final int episodeId;
   CancelToken cancelToken;
   bool isPaused;
 
   DownloadTask({
     required this.recordKey,
-    required this.episodeNumber,
+    required this.episodeId,
     CancelToken? cancelToken,
     this.isPaused = false,
   }) : cancelToken = cancelToken ?? CancelToken();
 }
 
 typedef ProgressCallback = void Function(
-    String recordKey, int episodeNumber, DownloadEpisode episode, double speed);
+      String recordKey,
+      int episodeId,
+      DownloadEpisode episode,
+      double speed,
+    );
 
 final _m3u8SegmentFileNamePattern = RegExp(r'^seg_\d+\.ts$');
 final _byteRangePattern =
@@ -124,7 +128,7 @@ class DownloadRequest {
   final String recordKey;
   final int bangumiId;
   final String pluginName;
-  final int episodeNumber;
+  final int episodeId;
   final String m3u8Url;
   final Map<String, String> httpHeaders;
   final bool adBlockerEnabled;
@@ -134,7 +138,7 @@ class DownloadRequest {
     required this.recordKey,
     required this.bangumiId,
     required this.pluginName,
-    required this.episodeNumber,
+    required this.episodeId,
     required this.m3u8Url,
     required this.httpHeaders,
     required this.adBlockerEnabled,
@@ -145,19 +149,19 @@ class DownloadRequest {
 abstract class IDownloadManager {
   ProgressCallback? onProgress;
 
-  bool isDownloading(String recordKey, int episodeNumber);
+  bool isDownloading(String recordKey, int episodeId);
   Future<void> enqueue(DownloadRequest request);
   Future<void> enqueuePriority(DownloadRequest request);
-  void pause(String recordKey, int episodeNumber);
+  void pause(String recordKey, int episodeId);
   Future<void> resume(DownloadRequest request);
-  void cancel(String recordKey, int episodeNumber);
+  void cancel(String recordKey, int episodeId);
   String? getLocalVideoPath(DownloadEpisode? episode);
   Future<void> deleteEpisodeFiles(
-      int bangumiId, String pluginName, int episodeNumber,
-      {DownloadEpisode? episode});
-  Future<void> deleteRecordFiles(int bangumiId, String pluginName,
-      {DownloadRecord? record});
-  double getSpeed(String recordKey, int episodeNumber);
+    DownloadRecord record,
+    DownloadEpisode episode,
+  );
+  Future<void> deleteRecordFiles(DownloadRecord record);
+  double getSpeed(String recordKey, int episodeId);
 }
 
 class _SpeedTracker {
@@ -255,23 +259,16 @@ class DownloadManager implements IDownloadManager {
   }
 
   @override
-  double getSpeed(String recordKey, int episodeNumber) {
-    final key = _taskKey(recordKey, episodeNumber);
+  double getSpeed(String recordKey, int episodeId) {
+    final key = _taskKey(recordKey, episodeId);
     return _speedTrackers[key]?.currentSpeed ?? 0.0;
   }
 
-  String _taskKey(String recordKey, int episodeNumber) =>
-      '${recordKey}_$episodeNumber';
+  String _taskKey(String recordKey, int episodeId) => '${recordKey}_$episodeId';
 
   @override
-  bool isDownloading(String recordKey, int episodeNumber) =>
-      _activeTasks.containsKey(_taskKey(recordKey, episodeNumber));
-
-  String _getEpisodeDir(String downloadBase, int bangumiId, String pluginName,
-      int episodeNumber) {
-    return path.join(
-        downloadBase, '${bangumiId}_$pluginName', '$episodeNumber');
-  }
+  bool isDownloading(String recordKey, int episodeId) =>
+      _activeTasks.containsKey(_taskKey(recordKey, episodeId));
 
   /// Resolves the episode directory (kept from a previous attempt if any),
   /// verifies it is writable, and persists it on the episode.
@@ -279,13 +276,15 @@ class DownloadManager implements IDownloadManager {
     DownloadEpisode episode,
     int bangumiId,
     String pluginName,
-    int episodeNumber,
+    String recordKey,
   ) async {
     final storedDir = episode.downloadDirectory.trim();
     final episodeDir = storedDir.isNotEmpty
         ? storedDir
-        : _getEpisodeDir(await _directoryService.getDownloadDirectory(),
-            bangumiId, pluginName, episodeNumber);
+        : path.join(
+            await _directoryService.getDownloadDirectory(),
+            episode.relativeDirectory(recordKey, bangumiId, pluginName),
+          );
     await ensureDirectoryWritable(episodeDir);
     episode.downloadDirectory = episodeDir;
     await _checkStorageSpace(episodeDir);
@@ -295,25 +294,32 @@ class DownloadManager implements IDownloadManager {
   /// Directory to remove for an episode: the recorded one, or the default
   /// location for episodes that never started downloading.
   Future<String> _episodeDirForDeletion(
-    DownloadEpisode? episode,
-    int bangumiId,
-    String pluginName,
-    int episodeNumber,
+    DownloadRecord record,
+    DownloadEpisode episode,
   ) async {
-    final storedDir = episode?.downloadDirectory.trim() ?? '';
+    final storedDir = episode.downloadDirectory.trim();
     if (storedDir.isNotEmpty) return storedDir;
-    return _getEpisodeDir(await getDefaultDownloadDirectory(), bangumiId,
-        pluginName, episodeNumber);
+    final base = record.sourceId == null
+        ? await getDefaultDownloadDirectory()
+        : await _directoryService.getDownloadDirectory();
+    return path.join(
+      base,
+      episode.relativeDirectory(
+        record.key,
+        record.bangumiId,
+        record.pluginName,
+      ),
+    );
   }
 
   @override
   Future<void> enqueue(DownloadRequest request) async {
-    final key = _taskKey(request.recordKey, request.episodeNumber);
+    final key = _taskKey(request.recordKey, request.episodeId);
     if (_activeTasks.containsKey(key)) return;
 
     final task = DownloadTask(
       recordKey: request.recordKey,
-      episodeNumber: request.episodeNumber,
+      episodeId: request.episodeId,
     );
 
     if (_runningCount < maxParallelEpisodes) {
@@ -337,18 +343,17 @@ class DownloadManager implements IDownloadManager {
 
   @override
   Future<void> enqueuePriority(DownloadRequest request) async {
-    final key = _taskKey(request.recordKey, request.episodeNumber);
+    final key = _taskKey(request.recordKey, request.episodeId);
 
     _queue.removeWhere(
       (r) =>
-          r.recordKey == request.recordKey &&
-          r.episodeNumber == request.episodeNumber,
+          r.recordKey == request.recordKey && r.episodeId == request.episodeId,
     );
     _activeTasks.remove(key);
 
     final task = DownloadTask(
       recordKey: request.recordKey,
-      episodeNumber: request.episodeNumber,
+      episodeId: request.episodeId,
     );
 
     // Start immediately, bypassing the parallel limit (priority download)
@@ -366,8 +371,8 @@ class DownloadManager implements IDownloadManager {
   }
 
   @override
-  void pause(String recordKey, int episodeNumber) {
-    final key = _taskKey(recordKey, episodeNumber);
+  void pause(String recordKey, int episodeId) {
+    final key = _taskKey(recordKey, episodeId);
     final task = _activeTasks[key];
     if (task != null) {
       task.isPaused = true;
@@ -377,12 +382,12 @@ class DownloadManager implements IDownloadManager {
 
   @override
   Future<void> resume(DownloadRequest request) async {
-    final key = _taskKey(request.recordKey, request.episodeNumber);
+    final key = _taskKey(request.recordKey, request.episodeId);
     _activeTasks.remove(key);
 
     final task = DownloadTask(
       recordKey: request.recordKey,
-      episodeNumber: request.episodeNumber,
+      episodeId: request.episodeId,
     );
     _activeTasks[key] = task;
 
@@ -403,8 +408,8 @@ class DownloadManager implements IDownloadManager {
   }
 
   @override
-  void cancel(String recordKey, int episodeNumber) {
-    final key = _taskKey(recordKey, episodeNumber);
+  void cancel(String recordKey, int episodeId) {
+    final key = _taskKey(recordKey, episodeId);
     final task = _activeTasks[key];
     if (task != null) {
       // The unwinding worker then leaves its episode paused, never active.
@@ -412,7 +417,7 @@ class DownloadManager implements IDownloadManager {
       task.cancelToken.cancel('cancelled');
       _activeTasks.remove(key);
       _queue.removeWhere(
-        (r) => r.recordKey == recordKey && r.episodeNumber == episodeNumber,
+        (r) => r.recordKey == recordKey && r.episodeId == episodeId,
       );
     }
   }
@@ -420,7 +425,7 @@ class DownloadManager implements IDownloadManager {
   void _processQueue() {
     while (_runningCount < maxParallelEpisodes && _queue.isNotEmpty) {
       final request = _queue.removeAt(0);
-      final key = _taskKey(request.recordKey, request.episodeNumber);
+      final key = _taskKey(request.recordKey, request.episodeId);
       final existingTask = _activeTasks[key];
       if (existingTask == null ||
           existingTask.isPaused ||
@@ -451,10 +456,14 @@ class DownloadManager implements IDownloadManager {
     required bool adBlockerEnabled,
     required DownloadEpisode episode,
   }) async {
-    final key = _taskKey(task.recordKey, task.episodeNumber);
+    final key = _taskKey(task.recordKey, task.episodeId);
     try {
       final episodeDir = await _prepareEpisodeDir(
-          episode, bangumiId, pluginName, task.episodeNumber);
+        episode,
+        bangumiId,
+        pluginName,
+        task.recordKey,
+      );
 
       episode.status = DownloadStatus.downloading;
       episode.networkM3u8Url = m3u8Url;
@@ -466,7 +475,7 @@ class DownloadManager implements IDownloadManager {
       } on _NotM3u8Exception {
         KazumiLogger().i(
           'DownloadManager: URL is not M3U8, falling back to direct file download '
-          'for episode ${task.episodeNumber}',
+          'for episode ${task.episodeId}',
         );
         await _runDirectFileDownload(
           task: task,
@@ -669,7 +678,7 @@ class DownloadManager implements IDownloadManager {
       _notifyProgress(task, episode);
 
       KazumiLogger().i(
-        'DownloadManager: episode ${task.episodeNumber} completed. '
+        'DownloadManager: episode ${task.episodeId} completed. '
         '${segments.length} segments, ${(episode.totalBytes / 1024 / 1024).toStringAsFixed(1)} MB',
       );
     } on _InsufficientStorageException catch (e) {
@@ -711,10 +720,14 @@ class DownloadManager implements IDownloadManager {
     required Map<String, String> httpHeaders,
     required DownloadEpisode episode,
   }) async {
-    final key = _taskKey(task.recordKey, task.episodeNumber);
+    final key = _taskKey(task.recordKey, task.episodeId);
     try {
       final episodeDir = await _prepareEpisodeDir(
-          episode, bangumiId, pluginName, task.episodeNumber);
+        episode,
+        bangumiId,
+        pluginName,
+        task.recordKey,
+      );
 
       final filePath = path.join(episodeDir, 'video.mp4');
       final tmpPath = '$filePath.tmp';
@@ -899,7 +912,7 @@ class DownloadManager implements IDownloadManager {
       _notifyProgress(task, episode);
 
       KazumiLogger().i(
-        'DownloadManager: episode ${task.episodeNumber} completed (direct download). '
+        'DownloadManager: episode ${task.episodeId} completed (direct download). '
         '${(episode.totalBytes / 1024 / 1024).toStringAsFixed(1)} MB',
       );
     } on _InsufficientStorageException catch (e) {
@@ -938,7 +951,7 @@ class DownloadManager implements IDownloadManager {
   }
 
   void _onTaskComplete(DownloadTask task) {
-    final key = _taskKey(task.recordKey, task.episodeNumber);
+    final key = _taskKey(task.recordKey, task.episodeId);
     // A retry may already own this key while the cancelled task is unwinding.
     if (_activeTasks[key] == null || identical(_activeTasks[key], task)) {
       _activeTasks.remove(key);
@@ -949,11 +962,11 @@ class DownloadManager implements IDownloadManager {
   }
 
   void _notifyProgress(DownloadTask task, DownloadEpisode episode) {
-    final key = _taskKey(task.recordKey, task.episodeNumber);
+    final key = _taskKey(task.recordKey, task.episodeId);
     // Cancelled or superseded tasks no longer own the episode.
     if (!identical(_activeTasks[key], task)) return;
     final speed = _speedTrackers[key]?.currentSpeed ?? 0.0;
-    onProgress?.call(task.recordKey, task.episodeNumber, episode, speed);
+    onProgress?.call(task.recordKey, task.episodeId, episode, speed);
   }
 
   Future<String> _fetchM3u8(
@@ -1044,33 +1057,22 @@ class DownloadManager implements IDownloadManager {
 
   @override
   Future<void> deleteEpisodeFiles(
-      int bangumiId, String pluginName, int episodeNumber,
-      {DownloadEpisode? episode}) async {
-    final dir = Directory(await _episodeDirForDeletion(
-        episode, bangumiId, pluginName, episodeNumber));
+    DownloadRecord record,
+    DownloadEpisode episode,
+  ) async {
+    final dir = Directory(await _episodeDirForDeletion(record, episode));
     if (await dir.exists()) {
       await dir.delete(recursive: true);
     }
   }
 
   @override
-  Future<void> deleteRecordFiles(int bangumiId, String pluginName,
-      {DownloadRecord? record}) async {
-    if (record == null) {
-      final dir = Directory(path.join(
-          await getDefaultDownloadDirectory(), '${bangumiId}_$pluginName'));
-      if (await dir.exists()) {
-        await dir.delete(recursive: true);
-      }
-      return;
-    }
-
+  Future<void> deleteRecordFiles(DownloadRecord record) async {
     // Episodes may live under different base directories, so delete each
     // episode directory individually.
     final parentDirs = <String>{};
     for (final entry in record.episodes.entries) {
-      final episodeDir = await _episodeDirForDeletion(
-          entry.value, bangumiId, pluginName, entry.key);
+      final episodeDir = await _episodeDirForDeletion(record, entry.value);
       final dir = Directory(episodeDir);
       if (await dir.exists()) {
         await dir.delete(recursive: true);

@@ -13,6 +13,7 @@ import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/media_error_widget.dart';
 import 'package:kazumi/modules/download/download_module.dart';
+import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/navigation.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/download/download_episode_sheet.dart';
@@ -60,7 +61,6 @@ class _VideoPageState extends State<VideoPage>
   bool _isExiting = false;
   HistoryController get historyController => widget.historyController;
   DownloadController get downloadController => widget.downloadController;
-  late bool playResume;
   bool showDebugLog = false;
   List<String> webviewLogLines = [];
   StreamSubscription<String>? _logSubscription;
@@ -88,7 +88,6 @@ class _VideoPageState extends State<VideoPage>
 
     tabController = TabController(length: 2, vsync: this);
 
-    playResume = GStorage.getSetting(SettingsKeys.playResume);
     disableAnimations =
         GStorage.getSetting(SettingsKeys.playerDisableAnimations);
     _pipModeListener = mobx.reaction<bool>(
@@ -115,10 +114,11 @@ class _VideoPageState extends State<VideoPage>
   }
 
   void _initializePlayback() {
-    if (videoPageController.isOfflineMode) {
-      _initOfflineMode();
+    final args = widget.args;
+    if (args is OnlineVideoPlaybackArgs) {
+      _initOnlineMode(args);
     } else {
-      _initOnlineMode();
+      _initOfflineMode();
     }
 
     _syncChatSubscription =
@@ -164,25 +164,19 @@ class _VideoPageState extends State<VideoPage>
     });
   }
 
-  void _initOnlineMode() {
-    videoPageController.historyOffset = 0;
-
-    var progress = historyController.lastWatching(
-        videoPageController.bangumiItem,
-        videoPageController.currentPlugin.name);
-    if (progress != null) {
-      if (videoPageController.roadList.length > progress.road) {
-        if (videoPageController.roadList[progress.road].data.length >=
-            progress.episode) {
-          videoPageController.resetEpisodeState(
-            episode: progress.episode,
-            road: progress.road,
-          );
-          if (playResume) {
-            videoPageController.historyOffset = progress.progress.inSeconds;
-          }
-        }
-      }
+  void _initOnlineMode(OnlineVideoPlaybackArgs args) {
+    final target = args.resumeFrom ??
+        historyController
+            .onlineHistory(args.bangumiItem, args.plugin.name, args.src)
+            ?.resumeTarget;
+    final match = target == null
+        ? null
+        : Road.locatePage(args.roads, target.page, target.road);
+    if (match != null) {
+      videoPageController.resetEpisodeState(
+        episode: match.episode,
+        road: match.road,
+      );
     }
     _revealCurrentEpisode();
 
@@ -198,12 +192,13 @@ class _VideoPageState extends State<VideoPage>
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!mounted) return;
+      if (target != null && match == null) {
+        videoPageController.requestEpisodeSelection();
         return;
       }
       changeEpisode(videoPageController.selectedEpisode.episode,
-          currentRoad: videoPageController.selectedEpisode.road,
-          offset: videoPageController.historyOffset);
+          currentRoad: videoPageController.selectedEpisode.road);
     });
   }
 
@@ -493,20 +488,14 @@ class _VideoPageState extends State<VideoPage>
         if (!videoPageController.isOfflineMode) {
           for (final record in downloadController.records) {
             if (record.bangumiId != videoPageController.bangumiItem.id ||
-                record.pluginName != videoPageController.currentPlugin.name) {
+              record.pluginName != videoPageController.currentPlugin.name ||
+              (record.sourceId != null &&
+                  record.sourceId != videoPageController.src)) {
               continue;
             }
             for (final episode in record.episodes.values) {
               if (episode.episodePageUrl.isNotEmpty) {
                 downloads[episode.episodePageUrl] = episode;
-              } else if (episode.road >= 0 &&
-                  episode.road < videoPageController.roadList.length) {
-                // Older records have no URL; only match within their own road.
-                final urls = videoPageController.roadList[episode.road].data;
-                if (episode.episodeNumber > 0 &&
-                    episode.episodeNumber <= urls.length) {
-                  downloads[urls[episode.episodeNumber - 1]] = episode;
-                }
               }
             }
           }
@@ -520,7 +509,8 @@ class _VideoPageState extends State<VideoPage>
           downloads: downloads,
           isOffline: videoPageController.isOfflineMode,
           onEpisodeSelected: (episode, road) {
-            if (episode == videoPageController.selectedEpisode.episode &&
+            if (videoPageController.errorMessage == null &&
+                episode == videoPageController.selectedEpisode.episode &&
                 road == videoPageController.selectedEpisode.road) {
               return;
             }

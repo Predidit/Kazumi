@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -6,6 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/modules/danmaku/danmaku_shield_sync.dart';
 import 'package:kazumi/repositories/danmaku_shield_repository.dart';
+import 'package:kazumi/modules/history/history_module.dart';
+import 'package:kazumi/modules/history/history_sync.dart';
+import 'package:kazumi/repositories/history_repository.dart';
+import 'package:kazumi/services/sync/history_sync_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/sync/danmaku_shield_sync_service.dart';
 import 'package:kazumi/services/sync/webdav.dart';
@@ -73,6 +78,115 @@ void main() {
     await expectLater(webDav.setEnabled(true), throwsException);
     expect(GStorage.getSetting(SettingsKeys.webDavEnable), isFalse);
   });
+
+  test(
+    'history v2 imports each upgrading device once and retries a failed MOVE',
+    () async {
+      const v1 = '/kazumiSync/history';
+      const v2 = '/kazumiSync/history-v2';
+      final client = _MemoryWebDavClient();
+      final item = HistorySyncCodec.bangumiItemFromJson({'id': 1, 'type': 2});
+      History oldWatch(String source, int time) => History(
+        item,
+        1,
+        'sorani',
+        DateTime.fromMillisecondsSinceEpoch(time),
+        source,
+        'EP1',
+        episodePageUrl: '/$source/1',
+      )..progresses[1] = Progress(1, 0, time, updatedAtMs: time);
+      const snapshotPath = '$v1/snapshot.json';
+      final firstSnapshot = jsonEncode(
+        HistorySyncSnapshot.fromHistories([oldWatch('A', 100)]).toJson(),
+      );
+      client.files[snapshotPath] = firstSnapshot;
+      await client.mkdir(v1);
+      await client.mkdir('$v1/changes');
+      final originalPaths = PathProviderPlatform.instance;
+      addTearDown(() => PathProviderPlatform.instance = originalPaths);
+      await GStorage.putSetting(SettingsKeys.webDavEnable, true);
+      await GStorage.putSetting(SettingsKeys.webDavEnableHistory, true);
+      Future<void> device(String id) async {
+        final root = await Directory(
+          '${directory.path}/$id',
+        ).create(recursive: true);
+        PathProviderPlatform.instance = _TestPaths(root.path);
+        await GStorage.histories.clear();
+        await GStorage.putSetting(SettingsKeys.historySyncDeviceId, id);
+        webDav.client = client;
+        webDav.webDavLocalTempDirectory = Directory('${root.path}/webdavTemp');
+      }
+
+      await device('device-a');
+      await webDav.syncHistory();
+      expect(GStorage.histories.values.single.lastSrc, 'A');
+      expect(client.files[snapshotPath], firstSnapshot);
+      final oldB = oldWatch('B', 200);
+      final events = [
+        HistorySyncEvent.upsertProgress(
+          deviceId: 'old-b',
+          seq: 1,
+          history: oldB,
+          episode: 1,
+          road: 0,
+          progressMs: 200,
+          updatedAt: 200,
+        ),
+        HistorySyncEvent.upsertWatchState(
+          deviceId: 'old-b',
+          seq: 2,
+          history: oldB,
+          episode: 1,
+          updatedAt: 200,
+        ),
+      ];
+      await device('device-b');
+      final oldLog = File(
+        '${webDav.webDavLocalTempDirectory.path}/history.local.jsonl',
+      );
+      await oldLog.parent.create(recursive: true);
+      await oldLog.writeAsString(HistorySyncCodec.eventsToJsonLines(events));
+      client.failRename = true;
+      await expectLater(webDav.syncHistory(), throwsStateError);
+      expect(
+        client.files.containsKey('$v2/checkpoints/device-b.json'),
+        isFalse,
+      );
+      client.failRename = false;
+      await webDav.syncHistory();
+      expect(
+        GStorage.histories.values.map((h) => h.lastSrc),
+        unorderedEquals(['A', 'B']),
+      );
+      final removed = GStorage.histories.values.singleWhere(
+        (h) => h.lastSrc == 'A',
+      );
+      await GStorage.putSetting(SettingsKeys.webDavEnableHistory, false);
+      await HistoryRepository().deleteHistory(removed);
+      await GStorage.putSetting(SettingsKeys.webDavEnableHistory, true);
+      await webDav.syncHistory();
+      await device('device-a');
+      await webDav.syncHistory();
+      expect(GStorage.histories.values.single.lastSrc, 'B');
+      final prior = client.files['$v2/checkpoints/device-a.json'];
+      // Force a checkpoint while its predecessor is still published.
+      final log = await HistorySyncService().localChangeLogFile();
+      await log.parent.create(recursive: true);
+      final pending = File(
+        '${log.parent.path}/history.local.pending.interrupted.jsonl',
+      );
+      await pending.writeAsString('');
+      client.failRename = true;
+      await expectLater(webDav.syncHistory(), throwsStateError);
+      expect(client.files['$v2/checkpoints/device-a.json'], prior);
+      expect(await pending.exists(), isTrue);
+      client.failRename = false;
+      await webDav.syncHistory();
+      expect(await pending.exists(), isFalse);
+      expect(GStorage.histories.values.single.lastSrc, 'B');
+      expect(client.files[snapshotPath], firstSnapshot);
+    },
+  );
 
   group('danmaku shield sync', () {
     late DanmakuShieldRepository repository;
@@ -244,18 +358,27 @@ void main() {
 
 class _MemoryWebDavClient implements webdav.Client {
   final files = <String, String>{};
+  final directories = <String>{};
+  bool failRename = false;
   bool failUpload = false;
   Future<void> Function()? beforeUpload;
 
   @override
-  Future<void> mkdir(String path, [CancelToken? cancelToken]) async {}
+  Future<void> mkdir(String path, [CancelToken? cancelToken]) async {
+    directories.add(path);
+  }
 
   @override
-  Future<List<webdav.File>> readDir(String path,
-      [CancelToken? cancelToken]) async {
+  Future<List<webdav.File>> readDir(
+    String path, [
+    CancelToken? cancelToken,
+  ]) async {
     return [
+      for (final dir in directories)
+        if (dir.substring(0, dir.lastIndexOf('/')) == path)
+          webdav.File(name: dir.substring(path.length + 1), isDir: true),
       for (final entry in files.entries)
-        if (entry.key.startsWith('$path/'))
+        if (entry.key.substring(0, entry.key.lastIndexOf('/')) == path)
           webdav.File(
               name: entry.key.substring(path.length + 1),
               isDir: false,
@@ -285,8 +408,13 @@ class _MemoryWebDavClient implements webdav.Client {
   }
 
   @override
-  Future<void> rename(String oldPath, String newPath, bool overwrite,
-      [CancelToken? cancelToken]) async {
+  Future<void> rename(
+    String oldPath,
+    String newPath,
+    bool overwrite, [
+    CancelToken? cancelToken,
+  ]) async {
+    if (failRename) throw StateError('MOVE interrupted');
     files[newPath] = files.remove(oldPath)!;
   }
 

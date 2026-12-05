@@ -33,6 +33,7 @@ final class _OwnedPlayer {
   _OwnedPlayer(this.player);
 
   final Player player;
+  String? videoRenderer;
   Future<void>? _disposeFuture;
 
   Future<void> dispose() {
@@ -376,31 +377,25 @@ abstract class _PlayerPlaybackController with Store {
         return await _discardIfNotCurrent(candidate);
       }
 
-      String? videoRenderer;
       if (Platform.isAndroid) {
         final String androidVideoRenderer =
             GStorage.getSetting(SettingsKeys.androidVideoRenderer);
 
         if (androidVideoRenderer == 'auto') {
-          // Android 14 及以上使用基于 Vulkan 的 MPV GPU-NEXT 视频输出，着色器性能更好
-          // GPU-NEXT 需要 Vulkan 1.2 支持
-          // 避免 Android 13 及以下设备上部分机型 Vulkan 支持不佳导致的黑屏问题
+          // gpu-next requires Vulkan 1.2; fall back to vo=gpu below Android 14.
           final int androidSdkVersion =
               await PlatformEnvironmentService.getAndroidSdkVersion();
           if (!isCurrentPlayer(player)) {
             return await _discardIfNotCurrent(candidate);
           }
-          if (androidSdkVersion >= 34) {
-            videoRenderer = 'gpu-next';
-          } else {
-            videoRenderer = 'gpu';
-          }
+          candidate.videoRenderer =
+              androidSdkVersion >= 34 ? 'gpu-next' : 'gpu';
         } else {
-          videoRenderer = androidVideoRenderer;
+          candidate.videoRenderer = androidVideoRenderer;
         }
       }
 
-      if (videoRenderer == 'mediacodec_embed') {
+      if (candidate.videoRenderer == 'mediacodec_embed') {
         hAenable = true;
         hardwareDecoder = 'mediacodec';
         superResolutionMode = SuperResolutionMode.off;
@@ -409,7 +404,7 @@ abstract class _PlayerPlaybackController with Store {
       videoController ??= VideoController(
         player,
         configuration: VideoControllerConfiguration(
-          vo: videoRenderer,
+          vo: candidate.videoRenderer,
           enableHardwareAcceleration: hAenable,
           enableAndroidSurfaceProducer: false,
           hwdec: hAenable ? hardwareDecoder : 'no',
@@ -491,32 +486,21 @@ abstract class _PlayerPlaybackController with Store {
       if (!identical(mediaPlayer, currentPlayer)) {
         return;
       }
-      switch (mode) {
-        case SuperResolutionMode.efficiency:
-          await pp.command([
-            'change-list',
-            'glsl-shaders',
-            'set',
-            buildShadersAbsolutePath(
-              shaderAssetService.shadersDirectory.path,
-              mpvAnime4KShadersLite,
-            ),
-          ]);
-          break;
-        case SuperResolutionMode.quality:
-          await pp.command([
-            'change-list',
-            'glsl-shaders',
-            'set',
-            buildShadersAbsolutePath(
-              shaderAssetService.shadersDirectory.path,
-              mpvAnime4KShaders,
-            ),
-          ]);
-          break;
-        case SuperResolutionMode.off:
-          await pp.command(['change-list', 'glsl-shaders', 'clr', '']);
-          break;
+      final shaders = mode.resolveShaders(
+        videoRenderer: _ownedPlayer?.videoRenderer,
+      );
+      if (shaders.isEmpty) {
+        await pp.command(['change-list', 'glsl-shaders', 'clr', '']);
+      } else {
+        await pp.command([
+          'change-list',
+          'glsl-shaders',
+          'set',
+          buildShadersAbsolutePath(
+            shaderAssetService.shadersDirectory.path,
+            shaders,
+          ),
+        ]);
       }
       superResolutionMode = mode;
     } catch (e) {

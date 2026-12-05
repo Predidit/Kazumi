@@ -1,3 +1,7 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:kazumi/utils/constants.dart';
+
 enum SuperResolutionMode {
   off(
     storageValue: 1,
@@ -30,5 +34,24 @@ enum SuperResolutionMode {
       (mode) => mode.storageValue == value,
       orElse: () => SuperResolutionMode.off,
     );
+  }
+
+  List<String> resolveShaders({
+    TargetPlatform? platform,
+    required String? videoRenderer,
+  }) {
+    final bool useLegacyGpu = switch (platform ?? defaultTargetPlatform) {
+      TargetPlatform.macOS || TargetPlatform.iOS => true,
+      TargetPlatform.android => videoRenderer == 'gpu',
+      _ => false,
+    };
+    return switch (this) {
+      SuperResolutionMode.efficiency => useLegacyGpu
+          ? mpvAnime4KShadersLiteLegacyGpu
+          : mpvAnime4KShadersLite,
+      SuperResolutionMode.quality =>
+        useLegacyGpu ? mpvAnime4KShadersLegacyGpu : mpvAnime4KShaders,
+      SuperResolutionMode.off => const <String>[],
+    };
   }
 }

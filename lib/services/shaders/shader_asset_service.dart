@@ -36,7 +36,6 @@ class ShaderAssetService {
           data.offsetInBytes,
           data.lengthInBytes,
         );
-        // Overwrite cached shaders when bundled assets change.
         if (await targetFile.exists()) {
           final existingBytes = await targetFile.readAsBytes();
           if (listEquals(existingBytes, bytes)) {

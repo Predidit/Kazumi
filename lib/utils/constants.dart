@@ -129,7 +129,27 @@ const Map<String, String> androidVideoRenderersList = {
   'mediacodec_embed': '功耗最低，不支持超分辨率',
 };
 
+/// 超分辨率滤镜
 const List<String> mpvAnime4KShaders = [
+  'Anime4K_Clamp_Highlights.glsl',
+  'Anime4K_Restore_CNN_VL.glsl',
+  'Anime4K_Upscale_CNN_x2_VL.glsl',
+  'Anime4K_AutoDownscalePre_x2.glsl',
+  'Anime4K_AutoDownscalePre_x4.glsl',
+  'Anime4K_Upscale_CNN_x2_M.glsl'
+];
+
+/// 超分辨率滤镜 (轻量)
+const List<String> mpvAnime4KShadersLite = [
+  'Anime4K_Clamp_Highlights.glsl',
+  'Anime4K_Restore_CNN_M.glsl',
+  'Anime4K_Upscale_CNN_x2_M.glsl',
+  'Anime4K_AutoDownscalePre_x2.glsl',
+  'Anime4K_AutoDownscalePre_x4.glsl',
+  'Anime4K_Upscale_CNN_x2_S.glsl'
+];
+
+const List<String> mpvAnime4KShadersCompute = [
   'Anime4K_Clamp_Highlights.glsl',
   'Anime4K_Restore_CNN_VL_Compute.glsl',
   'Anime4K_Upscale_CNN_x2_VL.glsl',
@@ -138,28 +158,9 @@ const List<String> mpvAnime4KShaders = [
   'Anime4K_Upscale_CNN_x2_M.glsl',
 ];
 
-const List<String> mpvAnime4KShadersLite = [
+const List<String> mpvAnime4KShadersLiteCompute = [
   'Anime4K_Clamp_Highlights.glsl',
   'Anime4K_Restore_CNN_M_Compute.glsl',
-  'Anime4K_Upscale_CNN_x2_M.glsl',
-  'Anime4K_AutoDownscalePre_x2.glsl',
-  'Anime4K_AutoDownscalePre_x4.glsl',
-  'Anime4K_Upscale_CNN_x2_S.glsl',
-];
-
-// Legacy fragment shaders for Android vo=gpu and macOS/iOS (no libplacebo compute hooks).
-const List<String> mpvAnime4KShadersLegacyGpu = [
-  'Anime4K_Clamp_Highlights.glsl',
-  'Anime4K_Restore_CNN_VL.glsl',
-  'Anime4K_Upscale_CNN_x2_VL.glsl',
-  'Anime4K_AutoDownscalePre_x2.glsl',
-  'Anime4K_AutoDownscalePre_x4.glsl',
-  'Anime4K_Upscale_CNN_x2_M.glsl',
-];
-
-const List<String> mpvAnime4KShadersLiteLegacyGpu = [
-  'Anime4K_Clamp_Highlights.glsl',
-  'Anime4K_Restore_CNN_M.glsl',
   'Anime4K_Upscale_CNN_x2_M.glsl',
   'Anime4K_AutoDownscalePre_x2.glsl',
   'Anime4K_AutoDownscalePre_x4.glsl',

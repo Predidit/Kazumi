@@ -36,21 +36,23 @@ enum SuperResolutionMode {
     );
   }
 
-  List<String> resolveShaders({
-    TargetPlatform? platform,
-    required String? videoRenderer,
-  }) {
-    final bool useLegacyGpu = switch (platform ?? defaultTargetPlatform) {
-      TargetPlatform.macOS || TargetPlatform.iOS => true,
-      TargetPlatform.android => videoRenderer == 'gpu',
-      _ => false,
-    };
+  /// On Android, returns no shaders until the VO reports its GPU context.
+  List<String> resolveShaders({required String? gpuContext}) {
+    final bool useCompute;
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.macOS || TargetPlatform.iOS:
+        useCompute = false;
+      case TargetPlatform.android:
+        if (gpuContext == null) return const <String>[];
+        useCompute = gpuContext == 'androidvk';
+      default:
+        useCompute = true;
+    }
     return switch (this) {
-      SuperResolutionMode.efficiency => useLegacyGpu
-          ? mpvAnime4KShadersLiteLegacyGpu
-          : mpvAnime4KShadersLite,
+      SuperResolutionMode.efficiency =>
+        useCompute ? mpvAnime4KShadersLiteCompute : mpvAnime4KShadersLite,
       SuperResolutionMode.quality =>
-        useLegacyGpu ? mpvAnime4KShadersLegacyGpu : mpvAnime4KShaders,
+        useCompute ? mpvAnime4KShadersCompute : mpvAnime4KShaders,
       SuperResolutionMode.off => const <String>[],
     };
   }

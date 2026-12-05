@@ -1,5 +1,6 @@
 // ignore_for_file: library_private_types_in_public_api
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -33,7 +34,7 @@ final class _OwnedPlayer {
   _OwnedPlayer(this.player);
 
   final Player player;
-  String? videoRenderer;
+  String? gpuContext;
   Future<void>? _disposeFuture;
 
   Future<void> dispose() {
@@ -377,25 +378,29 @@ abstract class _PlayerPlaybackController with Store {
         return await _discardIfNotCurrent(candidate);
       }
 
+      String? videoRenderer;
       if (Platform.isAndroid) {
         final String androidVideoRenderer =
             GStorage.getSetting(SettingsKeys.androidVideoRenderer);
 
         if (androidVideoRenderer == 'auto') {
-          // gpu-next requires Vulkan 1.2; fall back to vo=gpu below Android 14.
+          // Older Vulkan drivers may render gpu-next as a black screen.
           final int androidSdkVersion =
               await PlatformEnvironmentService.getAndroidSdkVersion();
           if (!isCurrentPlayer(player)) {
             return await _discardIfNotCurrent(candidate);
           }
-          candidate.videoRenderer =
-              androidSdkVersion >= 34 ? 'gpu-next' : 'gpu';
+          if (androidSdkVersion >= 33) {
+            videoRenderer = 'gpu-next';
+          } else {
+            videoRenderer = 'gpu';
+          }
         } else {
-          candidate.videoRenderer = androidVideoRenderer;
+          videoRenderer = androidVideoRenderer;
         }
       }
 
-      if (candidate.videoRenderer == 'mediacodec_embed') {
+      if (videoRenderer == 'mediacodec_embed') {
         hAenable = true;
         hardwareDecoder = 'mediacodec';
         superResolutionMode = SuperResolutionMode.off;
@@ -404,7 +409,7 @@ abstract class _PlayerPlaybackController with Store {
       videoController ??= VideoController(
         player,
         configuration: VideoControllerConfiguration(
-          vo: candidate.videoRenderer,
+          vo: videoRenderer,
           enableHardwareAcceleration: hAenable,
           enableAndroidSurfaceProducer: false,
           hwdec: hAenable ? hardwareDecoder : 'no',
@@ -436,6 +441,24 @@ abstract class _PlayerPlaybackController with Store {
         KazumiLogger().e('PlayerController: Player intent error ${videoUrl()}',
             error: event);
       });
+
+      if (Platform.isAndroid) {
+        // current-gpu-context emits no change events; current-vo does.
+        // Must not await mpv commands here: replies use this event loop.
+        await pp.observeProperty('current-vo', (_) async {
+          if (!isCurrentPlayer(player)) return;
+          final gpuContext = await pp.getProperty(
+            'current-gpu-context',
+            waitForInitialization: false,
+          );
+          if (gpuContext.isEmpty || gpuContext == candidate.gpuContext) return;
+          candidate.gpuContext = gpuContext;
+          unawaited(setShader(superResolutionMode, player: player));
+        });
+        if (!isCurrentPlayer(player)) {
+          return await _discardIfNotCurrent(candidate);
+        }
+      }
 
       if (superResolutionMode != SuperResolutionMode.off) {
         await setShader(superResolutionMode, player: player);
@@ -486,8 +509,9 @@ abstract class _PlayerPlaybackController with Store {
       if (!identical(mediaPlayer, currentPlayer)) {
         return;
       }
+      superResolutionMode = mode;
       final shaders = mode.resolveShaders(
-        videoRenderer: _ownedPlayer?.videoRenderer,
+        gpuContext: _ownedPlayer?.gpuContext,
       );
       if (shaders.isEmpty) {
         await pp.command(['change-list', 'glsl-shaders', 'clr', '']);
@@ -502,7 +526,6 @@ abstract class _PlayerPlaybackController with Store {
           ),
         ]);
       }
-      superResolutionMode = mode;
     } catch (e) {
       KazumiLogger().w('PlayerController: failed to set shader', error: e);
     }

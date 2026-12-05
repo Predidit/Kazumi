@@ -64,7 +64,7 @@ import app_links
     }
     
     // TODO: ADD VLC SUPPORT
-    // VLC can be downloaded from iOS App Store, but don't know how to build selectable app lists, while checking if it is installled.
+    // VLC can be downloaded from iOS App Store, but don't know how to build selectable app lists, while checking if it is installed.
     // VLC supports more video formats than AVPlayer but does not support referer while AVPlayer does
     private func openVideoWithReferer(url: String, referer: String) {
         guard let videoUrl = URL(string: url) else { return }

@@ -152,6 +152,8 @@ class History {
 
   Progress? get lastProgress =>
       progresses[progressKey(lastWatchEpisode, episodePageUrl)];
+  ({String page, int road}) get resumeTarget =>
+      (page: episodePageUrl, road: lastProgress?.road ?? -1);
   String get displayTitle => sourceTitle.isNotEmpty
       ? sourceTitle
       : (bangumiItem.nameCn.isEmpty ? bangumiItem.name : bangumiItem.nameCn);

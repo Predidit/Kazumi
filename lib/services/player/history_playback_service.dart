@@ -74,6 +74,7 @@ class HistoryPlaybackService {
     if (targetPlugin == null) {
       return null;
     }
+    final resumeFrom = history.resumeTarget;
     try {
       final roads = await targetPlugin.queryChapterRoads(
         history.lastSrc,
@@ -88,6 +89,7 @@ class HistoryPlaybackService {
         title: history.displayTitle,
         src: history.lastSrc,
         roads: roads,
+        resumeFrom: resumeFrom,
       );
     } catch (_) {
       KazumiLogger().w("QueryManager: failed to query roads");

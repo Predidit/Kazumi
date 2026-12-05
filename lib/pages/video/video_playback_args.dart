@@ -19,12 +19,14 @@ class OnlineVideoPlaybackArgs extends VideoPlaybackArgs {
     required this.title,
     required this.src,
     required this.roads,
+    this.resumeFrom,
   });
 
   final Plugin plugin;
   final String title;
   final String src;
   final List<Road> roads;
+  final ({String page, int road})? resumeFrom;
 }
 
 class OfflineVideoPlaybackArgs extends VideoPlaybackArgs {

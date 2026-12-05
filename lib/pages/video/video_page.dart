@@ -61,7 +61,6 @@ class _VideoPageState extends State<VideoPage>
   bool _isExiting = false;
   HistoryController get historyController => widget.historyController;
   DownloadController get downloadController => widget.downloadController;
-  late bool playResume;
   bool showDebugLog = false;
   List<String> webviewLogLines = [];
   StreamSubscription<String>? _logSubscription;
@@ -89,7 +88,6 @@ class _VideoPageState extends State<VideoPage>
 
     tabController = TabController(length: 2, vsync: this);
 
-    playResume = GStorage.getSetting(SettingsKeys.playResume);
     disableAnimations =
         GStorage.getSetting(SettingsKeys.playerDisableAnimations);
     _pipModeListener = mobx.reaction<bool>(
@@ -116,10 +114,11 @@ class _VideoPageState extends State<VideoPage>
   }
 
   void _initializePlayback() {
-    if (videoPageController.isOfflineMode) {
-      _initOfflineMode();
+    final args = widget.args;
+    if (args is OnlineVideoPlaybackArgs) {
+      _initOnlineMode(args);
     } else {
-      _initOnlineMode();
+      _initOfflineMode();
     }
 
     _syncChatSubscription =
@@ -165,30 +164,19 @@ class _VideoPageState extends State<VideoPage>
     });
   }
 
-  void _initOnlineMode() {
-    videoPageController.historyOffset = 0;
-
-    final history = historyController.onlineHistory(
-      videoPageController.bangumiItem,
-      videoPageController.currentPlugin.name,
-      videoPageController.src,
-    );
-    final progress = history?.lastProgress;
-    final match = history == null
+  void _initOnlineMode(OnlineVideoPlaybackArgs args) {
+    final target = args.resumeFrom ??
+        historyController
+            .onlineHistory(args.bangumiItem, args.plugin.name, args.src)
+            ?.resumeTarget;
+    final match = target == null
         ? null
-        : Road.locatePage(
-            videoPageController.roadList,
-            history.episodePageUrl,
-            progress?.road ?? -1,
-          );
+        : Road.locatePage(args.roads, target.page, target.road);
     if (match != null) {
       videoPageController.resetEpisodeState(
         episode: match.episode,
         road: match.road,
       );
-      if (playResume) {
-        videoPageController.historyOffset = progress?.progress.inSeconds ?? 0;
-      }
     }
     _revealCurrentEpisode();
 
@@ -205,13 +193,12 @@ class _VideoPageState extends State<VideoPage>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (history != null && match == null) {
+      if (target != null && match == null) {
         videoPageController.requestEpisodeSelection();
         return;
       }
       changeEpisode(videoPageController.selectedEpisode.episode,
-          currentRoad: videoPageController.selectedEpisode.road,
-          offset: videoPageController.historyOffset);
+          currentRoad: videoPageController.selectedEpisode.road);
     });
   }
 

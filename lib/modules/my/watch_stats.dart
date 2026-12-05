@@ -1,5 +1,6 @@
 import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
+import 'package:kazumi/modules/roads/source_entry.dart';
 
 final class WatchStats {
   const WatchStats({
@@ -30,15 +31,19 @@ final class WatchStats {
     required List<History> histories,
     required List<DownloadRecord> downloadRecords,
   }) {
-    // Deduplicate episodes across rules and online/offline histories.
-    final watchedEpisodes = <(int, int)>{};
+    final watchedEpisodes = <(int, String, Object)>{};
     final watchedBangumiIds = <int>{};
     for (final history in histories) {
       if (history.progresses.isEmpty) continue;
       final bangumiId = history.bangumiItem.id;
       watchedBangumiIds.add(bangumiId);
-      for (final episode in history.progresses.keys) {
-        watchedEpisodes.add((bangumiId, episode));
+      final group = !history.usesPages
+          ? ''
+          : history.entryKind == HistoryEntryKind.online
+          ? SourceEntry.key(bangumiId, history.adapterName, history.lastSrc)
+          : history.lastSrc;
+      for (final slot in history.progresses.keys) {
+        watchedEpisodes.add((bangumiId, group, slot));
       }
     }
 

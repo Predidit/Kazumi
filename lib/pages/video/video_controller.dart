@@ -175,8 +175,11 @@ abstract class _VideoPageController with Store implements Disposable {
     bangumiItem = args.bangumiItem;
     _offlineRecordKey = args.recordKey;
     _offlinePluginName = args.pluginName;
-    title =
-        bangumiItem.nameCn.isNotEmpty ? bangumiItem.nameCn : bangumiItem.name;
+    title = args.sourceTitle.isNotEmpty
+        ? args.sourceTitle
+        : (bangumiItem.nameCn.isNotEmpty
+              ? bangumiItem.nameCn
+              : bangumiItem.name);
     isOfflineMode = true;
     _loading = false;
 
@@ -272,11 +275,14 @@ abstract class _VideoPageController with Store implements Disposable {
               identity.episodeNumber,
               entryKind: identity.entryKind,
               source: identity.source,
+              episodePageUrl: identity.episodePageUrl,
             )
             ?.progress
             .inSeconds ??
         0;
   }
+
+  void requestEpisodeSelection() => _failLoading('找不到原来观看的剧集，请重新选集');
 
   void _setOnlineHistoryIdentity(EpisodeRef episode) {
     _playbackHistoryIdentity = PlaybackHistoryIdentity.online(
@@ -286,6 +292,7 @@ abstract class _VideoPageController with Store implements Disposable {
       episodeTitle: episode.displayTitle,
       road: episode.originalRoadIndex,
       onlineBangumiSrc: src,
+      sourceTitle: title,
       episodePageUrl: episode.pageUrl,
     );
   }
@@ -294,6 +301,7 @@ abstract class _VideoPageController with Store implements Disposable {
     _playbackHistoryIdentity = PlaybackHistoryIdentity.offline(
       bangumiItem: bangumiItem,
       pluginName: _offlinePluginName,
+      sourceTitle: title,
       recordKey: DownloadRecord.isSourceKey(_offlineRecordKey)
           ? _offlineRecordKey
           : '',
@@ -453,7 +461,7 @@ abstract class _VideoPageController with Store implements Disposable {
 
     await _resolveWithVideoSourceService(
       urlItem,
-      offset,
+      offset > 0 ? offset : getHistoryOffsetFor(_playbackHistoryIdentity!),
       resolvedEpisode: resolvedEpisode,
       session: session,
       playerController: playerController,

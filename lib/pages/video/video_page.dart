@@ -13,6 +13,7 @@ import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/media_error_widget.dart';
 import 'package:kazumi/modules/download/download_module.dart';
+import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/navigation.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/download/download_episode_sheet.dart';
@@ -167,21 +168,26 @@ class _VideoPageState extends State<VideoPage>
   void _initOnlineMode() {
     videoPageController.historyOffset = 0;
 
-    var progress = historyController.lastWatching(
-        videoPageController.bangumiItem,
-        videoPageController.currentPlugin.name);
-    if (progress != null) {
-      if (videoPageController.roadList.length > progress.road) {
-        if (videoPageController.roadList[progress.road].data.length >=
-            progress.episode) {
-          videoPageController.resetEpisodeState(
-            episode: progress.episode,
-            road: progress.road,
+    final history = historyController.onlineHistory(
+      videoPageController.bangumiItem,
+      videoPageController.currentPlugin.name,
+      videoPageController.src,
+    );
+    final progress = history?.lastProgress;
+    final match = history == null
+        ? null
+        : Road.locatePage(
+            videoPageController.roadList,
+            history.episodePageUrl,
+            progress?.road ?? -1,
           );
-          if (playResume) {
-            videoPageController.historyOffset = progress.progress.inSeconds;
-          }
-        }
+    if (match != null) {
+      videoPageController.resetEpisodeState(
+        episode: match.episode,
+        road: match.road,
+      );
+      if (playResume) {
+        videoPageController.historyOffset = progress?.progress.inSeconds ?? 0;
       }
     }
     _revealCurrentEpisode();
@@ -198,7 +204,9 @@ class _VideoPageState extends State<VideoPage>
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (!mounted) return;
+      if (history != null && match == null) {
+        videoPageController.requestEpisodeSelection();
         return;
       }
       changeEpisode(videoPageController.selectedEpisode.episode,
@@ -514,7 +522,8 @@ class _VideoPageState extends State<VideoPage>
           downloads: downloads,
           isOffline: videoPageController.isOfflineMode,
           onEpisodeSelected: (episode, road) {
-            if (episode == videoPageController.selectedEpisode.episode &&
+            if (videoPageController.errorMessage == null &&
+                episode == videoPageController.selectedEpisode.episode &&
                 road == videoPageController.selectedEpisode.road) {
               return;
             }

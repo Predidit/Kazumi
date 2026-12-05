@@ -1,5 +1,5 @@
 import 'package:hive_ce/hive.dart';
-import 'package:kazumi/modules/download/download_module.dart';
+import 'package:kazumi/modules/roads/source_entry.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 
 part 'history_module.g.dart';
@@ -23,6 +23,7 @@ class PlaybackHistoryIdentity {
     required this.episodeTitle,
     required this.road,
     required this.entryKind,
+    this.sourceTitle = '',
     this.source = '',
     this.episodePageUrl = '',
   });
@@ -34,9 +35,14 @@ class PlaybackHistoryIdentity {
   final int road;
   final String entryKind;
   final String source;
+  final String sourceTitle;
   final String episodePageUrl;
 
-  bool get canRecord => pluginName.isNotEmpty && episodeNumber > 0;
+  bool get canRecord =>
+      pluginName.isNotEmpty &&
+      episodeNumber > 0 &&
+      (entryKind == HistoryEntryKind.offline ||
+          (source.isNotEmpty && episodePageUrl.isNotEmpty));
 
   factory PlaybackHistoryIdentity.online({
     required BangumiItem bangumiItem,
@@ -46,6 +52,7 @@ class PlaybackHistoryIdentity {
     required int road,
     required String onlineBangumiSrc,
     required String episodePageUrl,
+    String sourceTitle = '',
   }) {
     return PlaybackHistoryIdentity(
       bangumiItem: bangumiItem,
@@ -56,6 +63,7 @@ class PlaybackHistoryIdentity {
       entryKind: HistoryEntryKind.online,
       source: onlineBangumiSrc,
       episodePageUrl: episodePageUrl,
+      sourceTitle: sourceTitle,
     );
   }
 
@@ -67,6 +75,7 @@ class PlaybackHistoryIdentity {
     required String episodeTitle,
     required int road,
     required String episodePageUrl,
+    String sourceTitle = '',
   }) {
     return PlaybackHistoryIdentity(
       bangumiItem: bangumiItem,
@@ -77,6 +86,7 @@ class PlaybackHistoryIdentity {
       entryKind: HistoryEntryKind.offline,
       source: recordKey,
       episodePageUrl: episodePageUrl,
+      sourceTitle: sourceTitle,
     );
   }
 }
@@ -84,7 +94,7 @@ class PlaybackHistoryIdentity {
 @HiveType(typeId: 1)
 class History {
   @HiveField(0)
-  Map<int, Progress> progresses = {};
+  Map<Object, Progress> progresses = {};
 
   @HiveField(1)
   int lastWatchEpisode;
@@ -110,8 +120,41 @@ class History {
   @HiveField(8, defaultValue: '')
   String episodePageUrl;
 
-  String get key =>
-      scopedKey(adapterName, bangumiItem, entryKind, source: lastSrc);
+  @HiveField(9, defaultValue: 1)
+  final int identityVersion;
+
+  @HiveField(10, defaultValue: '')
+  String sourceTitle;
+
+  // v1 combines seasons. Its last proven page migrates to a source entry;
+  // remaining numeric slots are kept together as an archive.
+  static const archivedIdentity = 0;
+  static const legacyIdentity = 1;
+  static const sourceIdentity = 2;
+
+  bool get usesPages => identityVersion >= History.sourceIdentity;
+  String get key => scopedKey(
+    adapterName,
+    bangumiItem,
+    entryKind,
+    source: lastSrc,
+    identityVersion: identityVersion,
+  );
+
+  Object progressKey(int number, String page) =>
+      usesPages && page.isNotEmpty ? 'page:$page' : number;
+
+  /// Numeric slots belong to old records or cached episodes without a page.
+  static String pageForSlot(Object slot) =>
+      slot is String && slot.startsWith('page:')
+      ? slot.substring('page:'.length)
+      : '';
+
+  Progress? get lastProgress =>
+      progresses[progressKey(lastWatchEpisode, episodePageUrl)];
+  String get displayTitle => sourceTitle.isNotEmpty
+      ? sourceTitle
+      : (bangumiItem.nameCn.isEmpty ? bangumiItem.name : bangumiItem.nameCn);
 
   History(
     this.bangumiItem,
@@ -120,9 +163,24 @@ class History {
     this.lastWatchTime,
     this.lastSrc,
     this.lastWatchEpisodeName, {
+    this.identityVersion = History.legacyIdentity,
+    this.sourceTitle = '',
     this.entryKind = HistoryEntryKind.online,
     this.episodePageUrl = '',
   });
+
+  History copy() => History(
+    bangumiItem,
+    lastWatchEpisode,
+    adapterName,
+    lastWatchTime,
+    lastSrc,
+    lastWatchEpisodeName,
+    entryKind: entryKind,
+    episodePageUrl: episodePageUrl,
+    identityVersion: identityVersion,
+    sourceTitle: sourceTitle,
+  )..progresses = Map.of(progresses);
 
   static String legacyKey(String n, BangumiItem s) => n + s.id.toString();
 
@@ -131,12 +189,22 @@ class History {
     BangumiItem s,
     String entryKind, {
     String source = '',
+    int identityVersion = History.legacyIdentity,
   }) {
+    if (identityVersion >= History.sourceIdentity) {
+      final group = entryKind == HistoryEntryKind.online
+          ? SourceEntry.key(s.id, n, source)
+          : (SourceEntry.isKey(source) ? source : SourceEntry.key(s.id, n, ''));
+      return 'v2::${HistoryEntryKind.normalize(entryKind)}::$group';
+    }
     final key = '${legacyKey(n, s)}::${HistoryEntryKind.normalize(entryKind)}';
-    return entryKind == HistoryEntryKind.offline &&
-            DownloadRecord.isSourceKey(source)
+    final oldKey =
+        entryKind == HistoryEntryKind.offline && SourceEntry.isKey(source)
         ? '$key::$source'
         : key;
+    return identityVersion == History.archivedIdentity
+        ? 'archive::$oldKey'
+        : oldKey;
   }
 
   static String getKey(

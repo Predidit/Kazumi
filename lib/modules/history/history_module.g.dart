@@ -25,13 +25,15 @@ class HistoryAdapter extends TypeAdapter<History> {
       fields[6] == null ? '' : fields[6] as String,
       entryKind: fields[7] == null ? 'online' : fields[7] as String,
       episodePageUrl: fields[8] == null ? '' : fields[8] as String,
-    )..progresses = (fields[0] as Map).cast<int, Progress>();
+      identityVersion: (fields[9] as num?)?.toInt() ?? 1,
+      sourceTitle: fields[10] as String? ?? '',
+    )..progresses = (fields[0] as Map).cast<Object, Progress>();
   }
 
   @override
   void write(BinaryWriter writer, History obj) {
     writer
-      ..writeByte(9)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.progresses)
       ..writeByte(1)
@@ -49,7 +51,11 @@ class HistoryAdapter extends TypeAdapter<History> {
       ..writeByte(7)
       ..write(obj.entryKind)
       ..writeByte(8)
-      ..write(obj.episodePageUrl);
+      ..write(obj.episodePageUrl)
+      ..writeByte(9)
+      ..write(obj.identityVersion)
+      ..writeByte(10)
+      ..write(obj.sourceTitle);
   }
 
   @override

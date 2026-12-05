@@ -134,61 +134,23 @@ class HistorySyncService {
   static List<HistorySyncEvent> buildStateEventsFromHistories(
     Iterable<History> histories,
   ) {
-    final events = <HistorySyncEvent>[];
-    for (final history in histories) {
-      history.entryKind = HistoryEntryKind.normalize(history.entryKind);
-      for (final progress in history.progresses.values) {
-        final updatedAt = progress.effectiveUpdatedAtMs(history.lastWatchTime);
-        events.add(
-          HistorySyncEvent(
-            eventId:
-                'local-state:${history.key}:${progress.episode}:${progress.road}',
-            deviceId: 'local-state',
-            seq: 0,
-            op: HistorySyncOp.upsertProgress,
-            updatedAt: updatedAt,
-            entityKey: history.key,
-            bangumiItem: history.bangumiItem,
-            adapterName: history.adapterName,
-            episode: progress.episode,
-            road: progress.road,
-            progressMs: progress.progress.inMilliseconds,
-            lastSrc: history.lastSrc,
-            lastWatchEpisodeName: history.lastWatchEpisodeName,
-            entryKind: history.entryKind,
-            episodePageUrl: history.episodePageUrl,
-          ),
-        );
-      }
-      events.add(
-        HistorySyncEvent(
-          eventId: 'local-state:${history.key}:watch-state',
-          deviceId: 'local-state',
-          seq: 0,
-          op: HistorySyncOp.upsertWatchState,
-          updatedAt: history.lastWatchTime.millisecondsSinceEpoch,
-          entityKey: history.key,
-          bangumiItem: history.bangumiItem,
-          adapterName: history.adapterName,
-          episode: history.lastWatchEpisode,
-          lastSrc: history.lastSrc,
-          lastWatchEpisodeName: history.lastWatchEpisodeName,
-          entryKind: history.entryKind,
-          episodePageUrl: history.episodePageUrl,
-          carriesWatchState: true,
-        ),
-      );
-    }
-    return events;
+    return histories
+        .expand((history) => HistorySyncEvent.fromHistory(history))
+        .toList();
   }
 
   Future<HistorySyncSnapshot> reconcileAndApplySnapshot(
     HistorySyncSnapshot snapshot,
   ) {
     return HistoryStorageCoordinator().run(() async {
-      final reconciled = HistorySyncMerger.merge(
+      final active = await localChangeLogFile();
+      final reconciled = await mergeEventFiles(
         snapshot: snapshot,
-        events: buildStateEventsFromHistories(GStorage.histories.values),
+        eventFiles: [if (await active.exists()) active],
+        tolerateMalformedLines: true,
+        inMemoryEvents: buildStateEventsFromHistories(
+          GStorage.histories.values,
+        ),
       );
       await _applySnapshotToLocal(reconciled);
       return reconciled;
@@ -403,7 +365,7 @@ class HistorySyncService {
 
   Future<File> localChangeLogFile() async {
     final directory = await _applicationSupportDirectoryProvider();
-    return File('${directory.path}/webdavTemp/history.local.jsonl');
+    return File('${directory.path}/webdavTemp/history-v2/history.local.jsonl');
   }
 
   Future<int> _nextSeq() async {
@@ -413,6 +375,16 @@ class HistorySyncService {
       await GStorage.putSetting(SettingsKeys.historySyncSequence, next);
       return next;
     });
+  }
+
+  Future<List<File>> legacyLogFiles() async {
+    final root = await _applicationSupportDirectoryProvider();
+    final directory = Directory('${root.path}/webdavTemp');
+    final active = File('${directory.path}/history.local.jsonl');
+    return [
+      ...await _pendingLocalLogFiles(directory),
+      if (await active.exists()) active,
+    ];
   }
 
   Future<void> appendSafely(Future<void> Function() append) async {

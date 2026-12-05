@@ -40,6 +40,9 @@ class HistoryPlaybackService {
     History history, {
     RuleCancelToken? cancelToken,
   }) async {
+    if (!history.usesPages && history.entryKind == HistoryEntryKind.online) {
+      return const HistoryPlaybackUnavailable('旧历史缺少剧集标识，请从番剧详情重新选集');
+    }
     if (HistoryEntryKind.normalize(history.entryKind) ==
         HistoryEntryKind.offline) {
       final args = _offlineArgs(history);
@@ -82,9 +85,7 @@ class HistoryPlaybackService {
       return OnlineVideoPlaybackArgs(
         bangumiItem: history.bangumiItem,
         plugin: targetPlugin,
-        title: history.bangumiItem.nameCn.isEmpty
-            ? history.bangumiItem.name
-            : history.bangumiItem.nameCn,
+        title: history.displayTitle,
         src: history.lastSrc,
         roads: roads,
       );
@@ -99,8 +100,9 @@ class HistoryPlaybackService {
       (record) =>
           record.bangumiId == history.bangumiItem.id &&
           record.pluginName == history.adapterName &&
-          (!DownloadRecord.isSourceKey(history.lastSrc) ||
-              record.key == history.lastSrc),
+          (DownloadRecord.isSourceKey(history.lastSrc)
+              ? record.key == history.lastSrc
+              : record.sourceId == null),
     );
     for (final record in candidates) {
       for (final episode in record.completedEpisodes) {
@@ -111,14 +113,15 @@ class HistoryPlaybackService {
         if (!matches ||
             _downloadController.getLocalVideoPath(episode) == null) {
           continue;
-    }
+        }
 
-    return OfflineVideoPlaybackArgs(
-      bangumiItem: history.bangumiItem,
+        return OfflineVideoPlaybackArgs(
+          bangumiItem: history.bangumiItem,
           pluginName: record.pluginName,
           episodeNumber: episode.episodeNumber,
           episodeId: episode.id,
           recordKey: record.key,
+          sourceTitle: record.displayName,
           road: episode.road,
           downloadedEpisodes: record.completedEpisodes,
         );

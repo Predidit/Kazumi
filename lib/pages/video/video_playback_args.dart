@@ -36,6 +36,7 @@ class OfflineVideoPlaybackArgs extends VideoPlaybackArgs {
     required this.downloadedEpisodes,
     required this.recordKey,
     required this.episodeId,
+    this.sourceTitle = '',
   });
 
   final String pluginName;
@@ -43,5 +44,6 @@ class OfflineVideoPlaybackArgs extends VideoPlaybackArgs {
   final int road;
   final String recordKey;
   final int episodeId;
+  final String sourceTitle;
   final List<DownloadEpisode> downloadedEpisodes;
 }

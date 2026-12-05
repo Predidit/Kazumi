@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:hive_ce/hive.dart';
 
+import 'package:kazumi/modules/roads/source_entry.dart';
 import 'package:path/path.dart' as path;
 
 part 'download_module.g.dart';
@@ -36,13 +37,11 @@ class DownloadRecord {
   String get key => keyFor(bangumiId, pluginName, sourceId);
   String get displayName => sourceTitle.isEmpty ? bangumiName : sourceTitle;
 
-  static final _sourceKeyPattern = RegExp(r'^source-[0-9a-f]{64}$');
-  static bool isSourceKey(String key) => _sourceKeyPattern.hasMatch(key);
+  static bool isSourceKey(String key) => SourceEntry.isKey(key);
 
   static String keyFor(int bangumiId, String pluginName, String? sourceId) {
     if (sourceId == null) return '${pluginName}_$bangumiId';
-    final identity = jsonEncode([bangumiId, pluginName, sourceId]);
-    return 'source-${sha256.convert(utf8.encode(identity))}';
+    return SourceEntry.key(bangumiId, pluginName, sourceId);
   }
 
   /// Different pages on different roads can have the same display number.

@@ -249,6 +249,7 @@ class _DownloadPageState extends State<DownloadPage> {
       arguments: OfflineVideoPlaybackArgs(
         bangumiItem: bangumiItem,
         pluginName: record.pluginName,
+        sourceTitle: record.displayName,
         recordKey: record.key,
         episodeId: episode.id,
         episodeNumber: episode.episodeNumber,

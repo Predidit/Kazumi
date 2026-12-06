@@ -3,6 +3,7 @@ import 'package:kazumi/bean/widget/connected_button_group.dart';
 import 'package:kazumi/bean/widget/content_section.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
+import 'package:kazumi/utils/constants.dart';
 
 typedef SuperResolutionSelection = (SuperResolutionMode, SuperResolutionShader);
 
@@ -33,6 +34,8 @@ class _SuperResolutionDialogState extends State<SuperResolutionDialog> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final buttonStyle = StateActionButton.styleOf(context);
+    final compact =
+        MediaQuery.sizeOf(context).height < LayoutBreakpoint.compact['height']!;
 
     return AlertDialog(
       constraints: const BoxConstraints(minWidth: 280, maxWidth: 440),
@@ -43,23 +46,26 @@ class _SuperResolutionDialogState extends State<SuperResolutionDialog> {
       clipBehavior: Clip.antiAlias,
       scrollable: true,
       iconPadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
-      icon: Center(
-        child: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: colors.primaryContainer,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Icon(
-            Icons.auto_awesome_rounded,
-            color: colors.onPrimaryContainer,
-            size: 28,
-          ),
-        ),
-      ),
-      titlePadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-      title: const Text('超分辨率', textAlign: TextAlign.center),
+      icon: compact
+          ? null
+          : Center(
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  color: colors.onPrimaryContainer,
+                  size: 28,
+                ),
+              ),
+            ),
+      titlePadding: EdgeInsets.fromLTRB(24, compact ? 24 : 16, 24, 0),
+      title:
+          Text('超分辨率', textAlign: compact ? TextAlign.start : TextAlign.center),
       titleTextStyle: theme.textTheme.headlineSmall?.copyWith(
         color: colors.onSurface,
         fontWeight: FontWeight.w600,

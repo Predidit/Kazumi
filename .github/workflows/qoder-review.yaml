@@ -1,0 +1,49 @@
+---
+name: "Qoder PR review"
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+      - labeled
+
+jobs:
+  qoder-review:
+    # The fork approval setting does not apply to pull_request_target, so first-time contributors need the qoder-review label.
+    if: >-
+      ${{ (github.event.action == 'labeled' && github.event.label.name == 'qoder-review') ||
+      (github.event.action != 'labeled' && ! github.event.pull_request.draft &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR","CONTRIBUTOR"]'), github.event.pull_request.author_association)) }}
+    runs-on: "ubuntu-latest"
+    concurrency:
+      group: qoder-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      # Keep this on the base branch: checking out the PR head here would load its .qoder config with secrets in scope.
+      - name: Clone base branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run Qoder code review
+        uses: QoderAI/qoder-action@v0
+        with:
+          qoder_personal_access_token: ${{ secrets.QODER_PERSONAL_ACCESS_TOKEN }}
+          flags: "--model ultimate"
+          prompt: |
+            /review-pr
+            REPO:${{ github.repository }} PR_NUMBER:${{ github.event.pull_request.number }}
+            OUTPUT_LANGUAGE: Chinese
+            NOTE: The local workspace is the base branch, not the PR merge commit. Read the PR changes only through the pull request diff.
+            PROJECT REVIEW RULES: these take precedence over the default review guidance, and violations count as issues that need attention.
+            1. Tests: this project does not use Flutter widget tests, so never ask for widget or UI tests. Only necessary unit tests for pure logic are wanted; tests beyond that are not needed.
+            2. Comments: code comments must be written in English and kept brief. Flag non-English comments and comments that are verbose or restate the code.
+            3. Reuse: shared UI components live under lib/bean and shared logic under lib/utils. Search both in the workspace before accepting new widgets or helpers, and flag code that duplicates what already exists there.
+            4. Scope and boundaries: a PR must serve one purpose and keep its logic converged in the place it belongs rather than scattered across files. Flag blurred module boundaries, dead code, debug leftovers and unrelated changes.

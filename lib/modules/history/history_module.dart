@@ -190,8 +190,8 @@ class History {
     String n,
     BangumiItem s,
     String entryKind, {
-    String source = '',
-    int identityVersion = History.legacyIdentity,
+    required String source,
+    required int identityVersion,
   }) {
     if (identityVersion >= History.sourceIdentity) {
       final group = entryKind == HistoryEntryKind.online
@@ -199,14 +199,8 @@ class History {
           : (SourceEntry.isKey(source) ? source : SourceEntry.key(s.id, n, ''));
       return 'v2::${HistoryEntryKind.normalize(entryKind)}::$group';
     }
-    final key = '${legacyKey(n, s)}::${HistoryEntryKind.normalize(entryKind)}';
-    final oldKey =
-        entryKind == HistoryEntryKind.offline && SourceEntry.isKey(source)
-        ? '$key::$source'
-        : key;
-    return identityVersion == History.archivedIdentity
-        ? 'archive::$oldKey'
-        : oldKey;
+    final key = getKey(n, s, entryKind: entryKind);
+    return identityVersion == History.archivedIdentity ? 'archive::$key' : key;
   }
 
   static String getKey(
@@ -214,7 +208,7 @@ class History {
     BangumiItem s, {
     String entryKind = HistoryEntryKind.online,
   }) {
-    return scopedKey(n, s, entryKind);
+    return '${legacyKey(n, s)}::${HistoryEntryKind.normalize(entryKind)}';
   }
 
   @override

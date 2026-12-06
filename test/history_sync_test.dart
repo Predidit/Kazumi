@@ -204,6 +204,7 @@ void main() {
           source,
           'EP1',
           entryKind: HistoryEntryKind.offline,
+          identityVersion: History.sourceIdentity,
           episodePageUrl: '/$source/1',
         );
         final progress = HistorySyncEvent.upsertProgress(
@@ -213,9 +214,12 @@ void main() {
           episode: 1,
           road: 0,
           progressMs: seq * 1000,
-          updatedAt: seq,
+          updatedAt: seq * 100,
         );
-        events.add(HistorySyncEvent.fromJson(progress.toJson()));
+        final json = progress.toJson();
+        expect(json['entrySource'], source);
+        expect(json.containsKey('downloadRecordKey'), isFalse);
+        events.add(HistorySyncEvent.fromJson(json));
       }
       final batch = HistorySyncMerger.merge(
         snapshot: HistorySyncSnapshot.empty(),
@@ -224,7 +228,7 @@ void main() {
       expect(
         {
           for (final h in batch.histories)
-            h.lastSrc: h.progresses[1]!.progress.inSeconds,
+            h.lastSrc: h.lastProgress!.progress.inSeconds,
         },
         {
           DownloadRecord.keyFor(1, 'plugin', 'A'): 1,
@@ -239,6 +243,27 @@ void main() {
         _canonicalSnapshot(streamed.snapshot()),
         _canonicalSnapshot(batch),
       );
+      // A main-branch offline deletion covered the whole item and rule.
+      final deletion = HistorySyncMerger.merge(
+        snapshot: HistorySyncSnapshot.empty(),
+        events: [
+          HistorySyncEvent.deleteHistory(
+            deviceId: 'old-device',
+            seq: 1,
+            entityKey: 'plugin1::offline',
+            updatedAt: 150,
+          ),
+        ],
+      );
+      for (final result in [
+        deletion.importInto(batch),
+        batch.importInto(deletion),
+      ]) {
+        expect(
+          result.histories.single.lastSrc,
+          DownloadRecord.keyFor(1, 'plugin', 'B'),
+        );
+      }
     });
 
     test('merges progress per episode instead of replacing whole history', () {

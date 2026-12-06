@@ -7,8 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/modules/danmaku/danmaku_shield_sync.dart';
 import 'package:kazumi/repositories/danmaku_shield_repository.dart';
-import 'package:kazumi/modules/history/history_module.dart';
-import 'package:kazumi/modules/history/history_sync.dart';
 import 'package:kazumi/repositories/history_repository.dart';
 import 'package:kazumi/services/sync/history_sync_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -85,20 +83,38 @@ void main() {
       const v1 = '/kazumiSync/history';
       const v2 = '/kazumiSync/history-v2';
       final client = _MemoryWebDavClient();
-      final item = HistorySyncCodec.bangumiItemFromJson({'id': 1, 'type': 2});
-      History oldWatch(String source, int time) => History(
-        item,
-        1,
-        'sorani',
-        DateTime.fromMillisecondsSinceEpoch(time),
-        source,
-        'EP1',
-        episodePageUrl: '/$source/1',
-      )..progresses[1] = Progress(1, 0, time, updatedAtMs: time);
+      // Keep v1 fixtures independent of the serializer used by current clients.
+      const item = {'id': 1, 'type': 2};
       const snapshotPath = '$v1/snapshot.json';
-      final firstSnapshot = jsonEncode(
-        HistorySyncSnapshot.fromHistories([oldWatch('A', 100)]).toJson(),
-      );
+      final firstSnapshot = jsonEncode({
+        'schemaVersion': 1,
+        'generatedAt': 100,
+        'histories': [
+          {
+            'bangumiItem': item,
+            'adapterName': 'sorani',
+            'entryKind': 'online',
+            'lastWatchTime': 100,
+            'lastWatchEpisode': 1,
+            'lastWatchEpisodeName': 'EP1',
+            'lastSrc': 'A',
+            'episodePageUrl': '/A/1',
+            'progresses': {
+              '1': {
+                'episode': 1,
+                'road': 0,
+                'progressMs': 100,
+                'updatedAtMs': 100,
+              },
+            },
+          },
+        ],
+        'itemVersions': {'sorani1::online': '0000000000000100|old-a:2'},
+        'progressVersions': {
+          'sorani1::online': {'1': '0000000000000100|old-a:1'},
+        },
+        'deletedVersions': {},
+      });
       client.files[snapshotPath] = firstSnapshot;
       await client.mkdir(v1);
       await client.mkdir('$v1/changes');
@@ -121,31 +137,41 @@ void main() {
       await webDav.syncHistory();
       expect(GStorage.histories.values.single.lastSrc, 'A');
       expect(client.files[snapshotPath], firstSnapshot);
-      final oldB = oldWatch('B', 200);
+      const baseEvent = {
+        'deviceId': 'old-b',
+        'updatedAt': 200,
+        'entityKey': 'sorani1::online',
+        'bangumiItem': item,
+        'adapterName': 'sorani',
+        'episode': 1,
+        'entryKind': 'online',
+        'episodePageUrl': '/B/1',
+      };
       final events = [
-        HistorySyncEvent.upsertProgress(
-          deviceId: 'old-b',
-          seq: 1,
-          history: oldB,
-          episode: 1,
-          road: 0,
-          progressMs: 200,
-          updatedAt: 200,
-        ),
-        HistorySyncEvent.upsertWatchState(
-          deviceId: 'old-b',
-          seq: 2,
-          history: oldB,
-          episode: 1,
-          updatedAt: 200,
-        ),
+        {
+          ...baseEvent,
+          'eventId': 'old-b:1',
+          'seq': 1,
+          'op': 'upsertProgress',
+          'road': 0,
+          'progressMs': 200,
+        },
+        {
+          ...baseEvent,
+          'eventId': 'old-b:2',
+          'seq': 2,
+          'op': 'upsertWatchState',
+          'lastSrc': 'B',
+          'lastWatchEpisodeName': 'EP1',
+          'carriesWatchState': true,
+        },
       ];
       await device('device-b');
       final oldLog = File(
         '${webDav.webDavLocalTempDirectory.path}/history.local.jsonl',
       );
       await oldLog.parent.create(recursive: true);
-      await oldLog.writeAsString(HistorySyncCodec.eventsToJsonLines(events));
+      await oldLog.writeAsString(events.map(jsonEncode).join('\n'));
       client.failRename = true;
       await expectLater(webDav.syncHistory(), throwsStateError);
       expect(
@@ -155,8 +181,11 @@ void main() {
       client.failRename = false;
       await webDav.syncHistory();
       expect(
-        GStorage.histories.values.map((h) => h.lastSrc),
-        unorderedEquals(['A', 'B']),
+        {
+          for (final h in GStorage.histories.values)
+            h.lastSrc: h.lastProgress!.progress.inMilliseconds,
+        },
+        {'A': 100, 'B': 200},
       );
       final removed = GStorage.histories.values.singleWhere(
         (h) => h.lastSrc == 'A',

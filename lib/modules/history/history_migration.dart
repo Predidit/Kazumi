@@ -23,7 +23,6 @@ Iterable<History> migrateHistory(History old) sync* {
       entryKind: old.entryKind,
       episodePageUrl: old.episodePageUrl,
       identityVersion: History.sourceIdentity,
-      sourceTitle: old.sourceTitle,
     );
     scoped.progresses[scoped.progressKey(known.episode, old.episodePageUrl)] =
         known;

@@ -3,7 +3,6 @@ import 'dart:math';
 
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/bangumi/bangumi_tag.dart';
-import 'package:kazumi/modules/roads/source_entry.dart';
 import 'package:kazumi/modules/history/history_migration.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 
@@ -59,7 +58,6 @@ class HistorySyncEvent {
     this.road,
     this.progressMs,
     this.lastSrc,
-    this.downloadRecordKey,
     this.lastWatchEpisodeName,
     this.entryKind,
     this.episodePageUrl,
@@ -86,9 +84,7 @@ class HistorySyncEvent {
   final int? road;
   final int? progressMs;
   final String? lastSrc;
-  // A progress-only event needs its download group without carrying watch state.
-  final String? downloadRecordKey;
-  String get source => entrySource ?? downloadRecordKey ?? lastSrc ?? '';
+  String get source => entrySource ?? lastSrc ?? '';
   final String? lastWatchEpisodeName;
   final String? entryKind;
   final String? episodePageUrl;
@@ -123,11 +119,6 @@ class HistorySyncEvent {
       episode: episode,
       road: road,
       progressMs: progressMs,
-      downloadRecordKey:
-          history.entryKind == HistoryEntryKind.offline &&
-              SourceEntry.isKey(history.lastSrc)
-          ? history.lastSrc
-          : null,
       entryKind: history.entryKind,
       episodePageUrl: history.episodePageUrl,
     );
@@ -271,7 +262,6 @@ class HistorySyncEvent {
       road: (json['road'] as num?)?.toInt(),
       progressMs: (json['progressMs'] as num?)?.toInt(),
       lastSrc: json['lastSrc'] as String?,
-      downloadRecordKey: json['downloadRecordKey'] as String?,
       lastWatchEpisodeName: json['lastWatchEpisodeName'] as String?,
       entryKind: json['entryKind'] as String?,
       episodePageUrl: json['episodePageUrl'] as String?,
@@ -299,7 +289,6 @@ class HistorySyncEvent {
       if (road != null) 'road': road,
       if (progressMs != null) 'progressMs': progressMs,
       if (lastSrc != null) 'lastSrc': lastSrc,
-      if (downloadRecordKey != null) 'downloadRecordKey': downloadRecordKey,
       if (lastWatchEpisodeName != null)
         'lastWatchEpisodeName': lastWatchEpisodeName,
       if (entryKind != null) 'entryKind': entryKind,
@@ -580,12 +569,8 @@ class HistorySyncState {
       identityVersion: event.identityVersion,
     );
     final legacyEntityKey = History.legacyKey(adapterName, bangumiItem);
-    final oldKey = History.scopedKey(
-      adapterName,
-      bangumiItem,
-      entryKind,
-      source: event.source,
-    );
+    final oldKey = History.getKey(adapterName, bangumiItem,
+        entryKind: entryKind);
     final deletedVersion = _newerVersion(
       deletedVersions[entityKey],
       _newerVersion(
@@ -659,12 +644,8 @@ class HistorySyncState {
       identityVersion: event.identityVersion,
     );
     final legacyEntityKey = History.legacyKey(adapterName, bangumiItem);
-    final oldKey = History.scopedKey(
-      adapterName,
-      bangumiItem,
-      entryKind,
-      source: event.source,
-    );
+    final oldKey = History.getKey(adapterName, bangumiItem,
+        entryKind: entryKind);
     final deletedVersion = _newerVersion(
       deletedVersions[entityKey],
       _newerVersion(
@@ -736,11 +717,10 @@ class HistorySyncState {
     // to all matching migrated rows, regardless of checkpoint arrival order.
     for (final history in histories.values.toList()) {
       if (history.identityVersion == History.legacyIdentity) continue;
-      final oldKey = History.scopedKey(
+      final oldKey = History.getKey(
         history.adapterName,
         history.bangumiItem,
-        history.entryKind,
-        source: history.lastSrc,
+        entryKind: history.entryKind,
       );
       final oldestKey = History.legacyKey(
         history.adapterName,

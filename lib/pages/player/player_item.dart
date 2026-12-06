@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:kazumi/pages/player/player_item_panel.dart';
 import 'package:kazumi/pages/player/player_keyboard_shortcuts.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
+import 'package:kazumi/pages/player/super_resolution_dialog.dart';
 import 'package:kazumi/pages/player/player_panel_hold.dart';
 import 'package:kazumi/pages/player/player_pointer_interaction.dart';
 import 'package:kazumi/pages/player/player_gesture_detector.dart';
@@ -853,11 +854,11 @@ class _PlayerItemState extends State<PlayerItem>
     _screenshotFeedbackController.forward(from: 0);
   }
 
-  Future<void> handleSuperResolutionChange(SuperResolutionMode mode) async {
+  Future<void> showSuperResolutionDialog() async {
     if (!mounted) return;
 
     // The mediacodec_embed renderer cannot apply super-resolution shaders.
-    if (Platform.isAndroid && mode != SuperResolutionMode.off) {
+    if (Platform.isAndroid) {
       final String androidVideoRenderer =
           GStorage.getSetting(SettingsKeys.androidVideoRenderer);
 
@@ -881,78 +882,25 @@ class _PlayerItemState extends State<PlayerItem>
       }
     }
 
-    final bool requiresPerformanceWarning = mode == SuperResolutionMode.quality;
-    final bool warningDisabled = GStorage.getSetting(
-      SettingsKeys.disableSuperResolutionWarning,
+    final selection = await KazumiDialog.show<SuperResolutionSelection>(
+      builder: (context) => SuperResolutionDialog(
+        mode: playerController.playback.superResolutionMode,
+        shader: SuperResolutionShader.fromStorageValue(
+          GStorage.getSetting(SettingsKeys.superResolutionShader),
+        ),
+      ),
     );
-
-    if (requiresPerformanceWarning && !warningDisabled) {
-      bool confirmed = false;
-
-      await KazumiDialog.show(builder: (context) {
-        bool dontAskAgain = false;
-
-        return StatefulBuilder(builder: (context, setState) {
-          return AlertDialog(
-            title: const Text('性能提示'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('启用超分辨率（质量档）可能会造成设备卡顿，是否继续？'),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Checkbox(
-                      value: dontAskAgain,
-                      onChanged: (value) =>
-                          setState(() => dontAskAgain = value ?? false),
-                    ),
-                    const Text('下次不再询问'),
-                  ],
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () async {
-                  if (dontAskAgain) {
-                    await GStorage.putSetting(
-                      SettingsKeys.disableSuperResolutionWarning,
-                      true,
-                    );
-                  }
-                  if (!context.mounted) return;
-                  KazumiDialog.dismiss(context: context);
-                },
-                child: const Text('取消'),
-              ),
-              TextButton(
-                onPressed: () async {
-                  confirmed = true;
-                  if (dontAskAgain) {
-                    await GStorage.putSetting(
-                      SettingsKeys.disableSuperResolutionWarning,
-                      true,
-                    );
-                  }
-                  if (!context.mounted) return;
-                  KazumiDialog.dismiss(context: context);
-                },
-                child: const Text('确认'),
-              ),
-            ],
-          );
-        });
-      });
-
-      if (confirmed && mounted) {
-        playerController.setShader(mode);
-      }
-    } else {
-      playerController.setShader(mode);
-    }
+    if (selection == null || !mounted) return;
+    final (mode, shader) = selection;
+    await GStorage.putSetting<int>(
+      SettingsKeys.defaultSuperResolutionMode,
+      mode.storageValue,
+    );
+    await GStorage.putSetting<int>(
+      SettingsKeys.superResolutionShader,
+      shader.storageValue,
+    );
+    await playerController.setShader(mode);
   }
 
   void handleFullscreen() {
@@ -1535,8 +1483,8 @@ class _PlayerItemState extends State<PlayerItem>
                             handleProgressBarDragStart:
                                 handleProgressBarDragStart,
                             handleProgressBarDragEnd: handleProgressBarDragEnd,
-                            handleSuperResolutionChange:
-                                handleSuperResolutionChange,
+                            showSuperResolutionDialog:
+                                showSuperResolutionDialog,
                             onNextEpisode: () => handlePreNextEpisode('next'),
                             panelVisibilityController:
                                 _panelVisibilityController,

@@ -11,7 +11,6 @@ import 'package:kazumi/bean/widget/play_pause_icon.dart';
 import 'package:kazumi/pages/player/player_adjustment_hud.dart';
 import 'package:kazumi/pages/player/danmaku_destination_sheet.dart';
 import 'package:kazumi/pages/player/controller/player_aspect_ratio.dart';
-import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/pages/player/player_panel_hold.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
@@ -47,7 +46,7 @@ class PlayerItemPanel extends StatefulWidget {
     required this.onNextEpisode,
     required this.handleProgressBarDragStart,
     required this.handleProgressBarDragEnd,
-    required this.handleSuperResolutionChange,
+    required this.showSuperResolutionDialog,
     required this.panelVisibilityController,
     this.onToggleSidePanel,
     required this.keyboardFocus,
@@ -74,8 +73,7 @@ class PlayerItemPanel extends StatefulWidget {
   final VoidCallback showScreenshotCandidates;
   final VoidCallback handleProgressBarDragStart;
   final void Function(bool cancelled) handleProgressBarDragEnd;
-  final Future<void> Function(SuperResolutionMode mode)
-      handleSuperResolutionChange;
+  final VoidCallback showSuperResolutionDialog;
   final AnimationController panelVisibilityController;
   final FocusNode keyboardFocus;
   final PlayerPanelHold Function() acquirePlayerPanelHold;
@@ -637,14 +635,6 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
         onSelected: widget.setPlaybackSpeed,
       );
 
-  List<Widget> get _superResolutionItems => _choiceItems(
-        SuperResolutionMode.values,
-        label: (value) => value.label,
-        selected: (value) =>
-            value == playerController.playback.superResolutionMode,
-        onSelected: widget.handleSuperResolutionChange,
-      );
-
   Widget _menuButton(
           {required Widget child,
           required List<Widget> items,
@@ -706,9 +696,9 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
           ] else
             const Spacer(),
         ],
-        _menuButton(
+        TextButton(
+          onPressed: widget.showSuperResolutionDialog,
           child: const Text('超分辨率', style: TextStyle(color: Colors.white)),
-          items: _superResolutionItems,
         ),
         _menuButton(
           child: Text(
@@ -906,9 +896,10 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
                         child: const Text('视频比例')),
                     SubmenuButton(
                         menuChildren: _speedItems, child: const Text('倍速')),
-                    SubmenuButton(
-                        menuChildren: _superResolutionItems,
-                        child: const Text('超分辨率')),
+                    KazumiMenuItem(
+                      onPressed: widget.showSuperResolutionDialog,
+                      label: '超分辨率',
+                    ),
                     _syncPlayMenuItem,
                   ],
                   KazumiMenuItem(

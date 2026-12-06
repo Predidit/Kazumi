@@ -489,7 +489,9 @@ abstract class _PlayerPlaybackController with Store {
       if (!identical(mediaPlayer, currentPlayer)) {
         return;
       }
-      final useCompute = Platform.isWindows || Platform.isLinux;
+      final useCompute = SuperResolutionShader.fromStorageValue(
+              GStorage.getSetting(SettingsKeys.superResolutionShader)) ==
+          SuperResolutionShader.compute;
       switch (mode) {
         case SuperResolutionMode.efficiency:
           await pp.command([

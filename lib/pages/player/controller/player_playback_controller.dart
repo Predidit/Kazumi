@@ -382,9 +382,7 @@ abstract class _PlayerPlaybackController with Store {
             GStorage.getSetting(SettingsKeys.androidVideoRenderer);
 
         if (androidVideoRenderer == 'auto') {
-          // Android 14 及以上使用基于 Vulkan 的 MPV GPU-NEXT 视频输出，着色器性能更好
-          // GPU-NEXT 需要 Vulkan 1.2 支持
-          // 避免 Android 13 及以下设备上部分机型 Vulkan 支持不佳导致的黑屏问题
+          // Older Vulkan drivers may render gpu-next as a black screen.
           final int androidSdkVersion =
               await PlatformEnvironmentService.getAndroidSdkVersion();
           if (!isCurrentPlayer(player)) {
@@ -491,6 +489,9 @@ abstract class _PlayerPlaybackController with Store {
       if (!identical(mediaPlayer, currentPlayer)) {
         return;
       }
+      final useCompute = SuperResolutionShader.fromStorageValue(
+              GStorage.getSetting(SettingsKeys.superResolutionShader)) ==
+          SuperResolutionShader.compute;
       switch (mode) {
         case SuperResolutionMode.efficiency:
           await pp.command([
@@ -499,7 +500,7 @@ abstract class _PlayerPlaybackController with Store {
             'set',
             buildShadersAbsolutePath(
               shaderAssetService.shadersDirectory.path,
-              mpvAnime4KShadersLite,
+              useCompute ? mpvAnime4KShadersLiteCompute : mpvAnime4KShadersLite,
             ),
           ]);
           break;
@@ -510,7 +511,7 @@ abstract class _PlayerPlaybackController with Store {
             'set',
             buildShadersAbsolutePath(
               shaderAssetService.shadersDirectory.path,
-              mpvAnime4KShaders,
+              useCompute ? mpvAnime4KShadersCompute : mpvAnime4KShaders,
             ),
           ]);
           break;

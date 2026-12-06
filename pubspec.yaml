@@ -97,12 +97,12 @@ dependencies:
   media_kit:
     git:
       url: https://github.com/Predidit/media-kit.git
-      ref: 484639aca5ffc754a65876c22f01dbb070225732
+      ref: 7b5dd6cd72cf7f98def6ad8a71f67f9817b296be
       path: ./media_kit
   media_kit_video:
     git:
       url: https://github.com/Predidit/media-kit.git
-      ref: 484639aca5ffc754a65876c22f01dbb070225732
+      ref: 7b5dd6cd72cf7f98def6ad8a71f67f9817b296be
       path: ./media_kit_video
   macos_secure_bookmarks: ^0.2.1
 

@@ -4,6 +4,7 @@ import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/modules/collect/collect_layout.dart';
+import 'package:kazumi/services/platform/tray_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
 
@@ -19,9 +20,15 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
   late String defaultPage;
   late CollectLayout _defaultCollectLayout;
   bool _savingCollectLayout = false;
-  static const _exitBehaviorTitles = ['退出 Kazumi', '最小化至托盘', '每次都询问'];
-  int _exitBehavior = GStorage.getSetting(SettingsKeys.exitBehavior)
-      .clamp(0, _exitBehaviorTitles.length - 1);
+  static final _exitBehaviorOptions = {
+    0: '退出 Kazumi',
+    if (TrayService.isSupported) 1: '最小化至托盘',
+    2: '每次都询问',
+  };
+  int _exitBehavior = switch (GStorage.getSetting(SettingsKeys.exitBehavior)) {
+    final value when _exitBehaviorOptions.containsKey(value) => value,
+    _ => SettingsKeys.exitBehavior.defaultValue,
+  };
 
   static const Map<String, String> defaultPageMap = {
     '/tab/popular/': '推荐',
@@ -110,10 +117,7 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
                   title: const Text('关闭窗口时'),
                   description: const Text('设置点击窗口关闭按钮后的行为'),
                   value: _exitBehavior,
-                  options: {
-                    for (var i = 0; i < _exitBehaviorTitles.length; i++)
-                      i: _exitBehaviorTitles[i],
-                  },
+                  options: _exitBehaviorOptions,
                   onChanged: (value) {
                     setState(() => _exitBehavior = value);
                     GStorage.putSetting(SettingsKeys.exitBehavior, value);

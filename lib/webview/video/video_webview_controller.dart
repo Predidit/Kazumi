@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:kazumi/webview/video/impl/video_webview_android_impl.dart';
@@ -11,6 +12,7 @@ import 'package:kazumi/services/platform/webview_feature_service.dart';
 import 'package:kazumi/services/video_source/video_source_format.dart';
 import 'package:kazumi/utils/m3u8_parser.dart';
 import 'package:kazumi/utils/media.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
 
 typedef VideoParserEvent = ({
@@ -84,9 +86,10 @@ abstract class VideoWebviewController<T> {
       notifyVideoSourceResolved(url, format: format);
       return;
     }
-    final file =
-        File(path.join(await getPlayerTempPath(), 'kazumi_sniffed.m3u8'));
-    await file.writeAsString(M3u8Parser.absolutizeUris(body, url));
+    final playlist = M3u8Parser.absolutizeUris(body, url);
+    final name = 'kazumi_${md5.convert(utf8.encode(playlist))}.m3u8';
+    final file = File(path.join(await getPlayerTempPath(), name));
+    await file.writeAsString(playlist);
     logEventController.add('Loading $method playlist body from $url');
     notifyVideoSourceResolved(file.path, format: VideoSourceFormat.hls);
   }

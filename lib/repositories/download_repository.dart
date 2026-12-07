@@ -1,6 +1,7 @@
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/utils/episode_url.dart';
 
 abstract class IDownloadRepository {
   /// Emits when a record or an episode status is persisted. Progress ticks stay
@@ -247,8 +248,9 @@ class DownloadRepository implements IDownloadRepository {
     if (episodePageUrl.isEmpty) return null;
     final record = getRecordByBangumiId(bangumiId, pluginName);
     if (record == null) return null;
+    final urlKey = episodeUrlKey(episodePageUrl);
     for (final episode in record.episodes.values) {
-      if (episode.episodePageUrl == episodePageUrl) {
+      if (episodeUrlKey(episode.episodePageUrl) == urlKey) {
         return episode;
       }
     }

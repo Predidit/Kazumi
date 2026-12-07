@@ -7,6 +7,7 @@ import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart'
     show RuleCancelToken;
+import 'package:kazumi/utils/episode_url.dart';
 
 sealed class HistoryPlaybackResult {
   const HistoryPlaybackResult();
@@ -106,9 +107,10 @@ class HistoryPlaybackService {
     // The page url pins the exact episode; the number is the legacy fallback.
     DownloadEpisode? targetEpisode;
     DownloadEpisode? numberMatch;
+    final historyUrlKey = episodeUrlKey(history.episodePageUrl);
     for (final episode in downloadedEpisodes) {
       if (history.episodePageUrl.isNotEmpty &&
-          episode.episodePageUrl == history.episodePageUrl) {
+          episodeUrlKey(episode.episodePageUrl) == historyUrlKey) {
         targetEpisode = episode;
         break;
       }

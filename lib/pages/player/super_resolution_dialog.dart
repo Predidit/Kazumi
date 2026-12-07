@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/widget/connected_button_group.dart';
 import 'package:kazumi/bean/widget/content_section.dart';
@@ -25,20 +27,76 @@ class _SuperResolutionDialogState extends State<SuperResolutionDialog> {
   late SuperResolutionMode _mode = widget.mode;
   late SuperResolutionShader _shader = widget.shader;
 
-  bool get _showWarning =>
-      _mode == SuperResolutionMode.quality &&
-      widget.mode != SuperResolutionMode.quality;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final buttonStyle = StateActionButton.styleOf(context);
-    final compact =
-        MediaQuery.sizeOf(context).height < LayoutBreakpoint.compact['height']!;
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.height < LayoutBreakpoint.compact['height']!;
+    final sideBySide = compact &&
+        size.width >= LayoutBreakpoint.compact['width']! &&
+        SuperResolutionShader.selectable;
+
+    final modeGroup = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _GroupHeader(
+          title: '档位',
+          entries: [
+            for (final mode in SuperResolutionMode.values)
+              if (mode.description != null) (mode.label, mode.description!),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ConnectedButtonGroup<SuperResolutionMode>(
+          color: colors.surfaceContainerHighest,
+          segments: [
+            for (final mode in SuperResolutionMode.values)
+              ButtonSegment(value: mode, label: Text(mode.label)),
+          ],
+          selected: _mode,
+          onSelected: (mode) => setState(() => _mode = mode),
+        ),
+        _SelectionWarning(
+          visible: _mode == SuperResolutionMode.quality,
+          message: '图形性能不足时可能卡顿',
+        ),
+      ],
+    );
+    final shaderGroup = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _GroupHeader(
+          title: '着色器',
+          entries: [
+            for (final shader in SuperResolutionShader.values)
+              (shader.label, shader.description),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ConnectedButtonGroup<SuperResolutionShader>(
+          color: colors.surfaceContainerHighest,
+          segments: [
+            for (final shader in SuperResolutionShader.values)
+              ButtonSegment(value: shader, label: Text(shader.label)),
+          ],
+          selected: _shader,
+          onSelected: (shader) => setState(() => _shader = shader),
+        ),
+        _SelectionWarning(
+          visible:
+              Platform.isAndroid && _shader == SuperResolutionShader.compute,
+          message: '仅较新的 Android 设备支持',
+        ),
+      ],
+    );
 
     return AlertDialog(
-      constraints: const BoxConstraints(minWidth: 280, maxWidth: 440),
+      constraints:
+          BoxConstraints(minWidth: 280, maxWidth: sideBySide ? 560 : 440),
       insetPadding: const EdgeInsets.all(24),
       backgroundColor: colors.surfaceContainerHigh,
       surfaceTintColor: Colors.transparent,
@@ -72,78 +130,27 @@ class _SuperResolutionDialogState extends State<SuperResolutionDialog> {
       ),
       contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
       content: SizedBox(
-        width: 392,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _GroupHeader(
-              title: '档位',
-              entries: [
-                for (final mode in SuperResolutionMode.values)
-                  if (mode.description != null) (mode.label, mode.description!),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ConnectedButtonGroup<SuperResolutionMode>(
-              color: colors.surfaceContainerHighest,
-              segments: [
-                for (final mode in SuperResolutionMode.values)
-                  ButtonSegment(value: mode, label: Text(mode.label)),
-              ],
-              selected: _mode,
-              onSelected: (mode) => setState(() => _mode = mode),
-            ),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeInOutCubic,
-              alignment: Alignment.topCenter,
-              child: _showWarning
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          Icon(
-                            Icons.warning_amber_rounded,
-                            size: 16,
-                            color: colors.onSurfaceVariant,
-                          ),
-                          Expanded(
-                            child: Text(
-                              '图形性能不足时可能卡顿',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            if (SuperResolutionShader.selectable) ...[
-              const SizedBox(height: 20),
-              _GroupHeader(
-                title: '着色器',
-                entries: [
-                  for (final shader in SuperResolutionShader.values)
-                    (shader.label, shader.description),
+        width: sideBySide ? 512 : 392,
+        child: sideBySide
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 24,
+                children: [
+                  Expanded(child: modeGroup),
+                  Expanded(child: shaderGroup),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  modeGroup,
+                  if (SuperResolutionShader.selectable) ...[
+                    const SizedBox(height: 20),
+                    shaderGroup,
+                  ],
                 ],
               ),
-              const SizedBox(height: 8),
-              ConnectedButtonGroup<SuperResolutionShader>(
-                color: colors.surfaceContainerHighest,
-                segments: [
-                  for (final shader in SuperResolutionShader.values)
-                    ButtonSegment(value: shader, label: Text(shader.label)),
-                ],
-                selected: _shader,
-                onSelected: (shader) => setState(() => _shader = shader),
-              ),
-            ],
-          ],
-        ),
       ),
       actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
       actionsOverflowButtonSpacing: 8,
@@ -160,6 +167,47 @@ class _SuperResolutionDialogState extends State<SuperResolutionDialog> {
           child: const Text('应用'),
         ),
       ],
+    );
+  }
+}
+
+class _SelectionWarning extends StatelessWidget {
+  const _SelectionWarning({required this.visible, required this.message});
+
+  final bool visible;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeInOutCubic,
+      alignment: Alignment.topCenter,
+      child: visible
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 16,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  Expanded(
+                    child: Text(
+                      message,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : const SizedBox.shrink(),
     );
   }
 }

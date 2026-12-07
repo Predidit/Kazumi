@@ -9,6 +9,9 @@ import 'package:kazumi/webview/video/impl/video_webview_linux_impl.dart';
 import 'package:kazumi/webview/video/impl/video_webview_apple_impl.dart';
 import 'package:kazumi/services/platform/webview_feature_service.dart';
 import 'package:kazumi/services/video_source/video_source_format.dart';
+import 'package:kazumi/utils/m3u8_parser.dart';
+import 'package:kazumi/utils/media.dart';
+import 'package:path/path.dart' as path;
 
 typedef VideoParserEvent = ({
   String url,
@@ -66,6 +69,26 @@ abstract class VideoWebviewController<T> {
       offset: offset,
       format: format,
     ));
+  }
+
+  /// Playlists fetched by non-GET requests cannot be replayed by URL, so they
+  /// are played from a local copy of [body].
+  @protected
+  Future<void> notifySniffedSource(
+    String url, {
+    String? method,
+    String? body,
+    VideoSourceFormat format = VideoSourceFormat.auto,
+  }) async {
+    if (method == null || body == null || method.toUpperCase() == 'GET') {
+      notifyVideoSourceResolved(url, format: format);
+      return;
+    }
+    final file =
+        File(path.join(await getPlayerTempPath(), 'kazumi_sniffed.m3u8'));
+    await file.writeAsString(M3u8Parser.absolutizeUris(body, url));
+    logEventController.add('Loading $method playlist body from $url');
+    notifyVideoSourceResolved(file.path, format: VideoSourceFormat.hls);
   }
 
   void disposeEventControllers() {

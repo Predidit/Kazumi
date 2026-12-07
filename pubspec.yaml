@@ -89,7 +89,7 @@ dependencies:
   webview_windows:
     git:
       url: https://github.com/Predidit/flutter-webview-windows.git
-      ref: 2b3306d2bfb9f22cbb328743b60e547cf50f0c3c
+      ref: 742668be8b0ff3c6990431d5cd89c4fd521b598c
   desktop_webview_window:
     git:
       url: https://github.com/Predidit/linux_webview_window.git

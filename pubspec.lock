@@ -1875,8 +1875,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "2b3306d2bfb9f22cbb328743b60e547cf50f0c3c"
-      resolved-ref: "2b3306d2bfb9f22cbb328743b60e547cf50f0c3c"
+      ref: "742668be8b0ff3c6990431d5cd89c4fd521b598c"
+      resolved-ref: "742668be8b0ff3c6990431d5cd89c4fd521b598c"
       url: "https://github.com/Predidit/flutter-webview-windows.git"
     source: git
     version: "0.4.0"

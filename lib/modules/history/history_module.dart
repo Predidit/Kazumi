@@ -1,5 +1,6 @@
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/modules/roads/source_entry.dart';
+import 'package:kazumi/utils/episode_url.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 
 part 'history_module.g.dart';
@@ -142,7 +143,9 @@ class History {
   );
 
   Object progressKey(int number, String page) =>
-      usesPages && page.isNotEmpty ? 'page:$page' : number;
+      usesPages && page.isNotEmpty ? pageSlot(page) : number;
+
+  static String pageSlot(String page) => 'page:${episodeUrlKey(page)}';
 
   /// Numeric slots belong to old records or cached episodes without a page.
   static String pageForSlot(Object slot) =>

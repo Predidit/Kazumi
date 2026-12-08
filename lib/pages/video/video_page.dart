@@ -32,6 +32,7 @@ import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/utils/episode_url.dart';
 
 class VideoPage extends StatefulWidget {
   const VideoPage({
@@ -495,7 +496,7 @@ class _VideoPageState extends State<VideoPage>
             }
             for (final episode in record.episodes.values) {
               if (episode.episodePageUrl.isNotEmpty) {
-                downloads[episode.episodePageUrl] = episode;
+                downloads[episodeUrlKey(episode.episodePageUrl)] = episode;
               }
             }
           }

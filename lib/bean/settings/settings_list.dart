@@ -82,19 +82,25 @@ class SettingsRadioSection<T> extends StatelessWidget {
     required this.onChanged,
     required this.tiles,
     this.title,
+    this.bottomInfo,
   });
 
   final T? groupValue;
   final ValueChanged<T?> onChanged;
   final List<Widget> tiles;
   final Widget? title;
+  final Widget? bottomInfo;
 
   @override
   Widget build(BuildContext context) {
     return RadioGroup<T>(
       groupValue: groupValue,
       onChanged: onChanged,
-      child: SettingsSection(title: title, tiles: tiles),
+      child: SettingsSection(
+        title: title,
+        tiles: tiles,
+        bottomInfo: bottomInfo,
+      ),
     );
   }
 }

@@ -63,8 +63,10 @@ class VideoWebviewWindowsImpl
       isVideoSourceLoaded = true;
       videoLoadingEventController.add(false);
       logEventController.add('Loading m3u8 source: $url');
-      notifyVideoSourceResolved(
+      notifySniffedSource(
         url,
+        method: data['method'],
+        body: data['responseBody'],
         format: VideoSourceFormat.hls,
       );
     }));

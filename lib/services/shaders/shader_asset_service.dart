@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart' show rootBundle, AssetManifest;
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:path/path.dart' as path;
@@ -28,16 +29,22 @@ class ShaderAssetService {
     for (var filePath in shaderFiles) {
       final fileName = filePath.split('/').last;
       final targetFile = File(path.join(shadersDirectory.path, fileName));
-      if (await targetFile.exists()) {
-        KazumiLogger()
-            .i('ShaderManager: GLSL Shader exists, skip: ${targetFile.path}');
-        continue;
-      }
 
       try {
         final data = await rootBundle.load(filePath);
-        final List<int> bytes = data.buffer.asUint8List();
-        await targetFile.writeAsBytes(bytes);
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        if (await targetFile.exists()) {
+          final existingBytes = await targetFile.readAsBytes();
+          if (listEquals(existingBytes, bytes)) {
+            KazumiLogger().i(
+                'ShaderManager: GLSL Shader up-to-date, skip: ${targetFile.path}');
+            continue;
+          }
+        }
+        await targetFile.writeAsBytes(bytes, flush: true);
         copiedFilesCount++;
         KazumiLogger().i('ShaderManager: Copy: ${targetFile.path}');
       } catch (e) {

@@ -91,14 +91,14 @@ void main() {
       );
     });
 
-    test('去除多余尾斜杠', () {
+    test('保留尾斜杠', () {
       expect(
         normalizeEpisodeUrl(baseUrl, '/play/123/'),
-        'https://www.example.com/play/123',
+        'https://www.example.com/play/123/',
       );
       expect(
-        normalizeEpisodeUrl(baseUrl, 'https://www.example.com/play/123///'),
-        'https://www.example.com/play/123',
+        normalizeEpisodeUrl(baseUrl, '/post/123/?p=2'),
+        'https://www.example.com/post/123/?p=2',
       );
     });
 

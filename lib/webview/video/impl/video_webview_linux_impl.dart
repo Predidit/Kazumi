@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:kazumi/webview/video/video_webview_controller.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/network/proxy_utils.dart';
@@ -88,6 +89,20 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
 
   Future<void> initJSBridge(bool useLegacyParser) async {
     webviewController!.addOnWebMessageReceivedCallback((message) async {
+      if (message.startsWith('playlistMessage:')) {
+        final data = jsonDecode(message.substring('playlistMessage:'.length));
+        final String url = data['url'];
+        logEventController.add('Callback received: [playlist] $url');
+        if (url.contains('http') && !isVideoSourceLoaded) {
+          logEventController.add('Loading video source: $url');
+          isIframeLoaded = true;
+          isVideoSourceLoaded = true;
+          videoLoadingEventController.add(false);
+          unloadPage();
+          notifySniffedSource(url, method: data['method'], body: data['body']);
+        }
+        return;
+      }
       if (message.contains('iframeMessage:')) {
         String messageItem =
             Uri.encodeFull(message.replaceFirst('iframeMessage:', ''));
@@ -184,13 +199,29 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
   """;
 
   static const String blobScript = """
+    const _fetchMethods = new WeakMap();
+    const _fetch = window.fetch;
+    if (_fetch) {
+        window.fetch = function (input, init) {
+            const method = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+            return _fetch.apply(window, arguments).then((response) => {
+                _fetchMethods.set(response, method);
+                return response;
+            });
+        };
+    }
+
+    function postPlaylist(url, method, body) {
+        window.webkit.messageHandlers.msgToNative.postMessage('playlistMessage:' + JSON.stringify({ url: String(url), method: String(method), body: body }));
+    }
+
     const _r_text = window.Response.prototype.text;
     window.Response.prototype.text = function () {
         return new Promise((resolve, reject) => {
             _r_text.call(this).then((text) => {
                 resolve(text);
                 if (text.trim().startsWith("#EXTM3U")) {
-                    window.webkit.messageHandlers.msgToNative.postMessage('videoMessage:' + this.url);
+                    postPlaylist(this.url, _fetchMethods.get(this) || 'GET', text);
                 }
             }).catch(reject);
         });
@@ -202,7 +233,7 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
             try {
                 let content = this.responseText;
                 if (content.trim().startsWith("#EXTM3U")) {
-                    window.webkit.messageHandlers.msgToNative.postMessage('videoMessage:' + args[1]);
+                    postPlaylist(args[1], args[0], content);
                 };
             } catch { }
         });

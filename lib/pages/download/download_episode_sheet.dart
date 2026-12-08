@@ -9,6 +9,7 @@ import 'package:kazumi/bean/dialog/material_bottom_sheet.dart';
 import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/video/video_controller.dart';
+import 'package:kazumi/utils/episode_url.dart';
 
 class DownloadEpisodeSheet extends StatefulWidget {
   final int road;
@@ -37,14 +38,14 @@ class _DownloadEpisodeSheetState extends State<DownloadEpisodeSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final downloadedUrls = downloadController.queuedPageUrls(
+    final queuedKeys = downloadController.queuedPageKeys(
       videoPageController.bangumiItem.id,
       videoPageController.currentPlugin.name,
       videoPageController.src,
     );
     final selectableEpisodes = <int>[
       for (int i = 1; i <= episodeCount; i++)
-        if (!downloadedUrls.contains(currentRoadData.data[i - 1])) i,
+        if (!queuedKeys.contains(episodeUrlKey(currentRoadData.data[i - 1]))) i,
     ];
     final downloadedCount = episodeCount - selectableEpisodes.length;
     final allSelected = selectableEpisodes.isNotEmpty &&
@@ -107,7 +108,8 @@ class _DownloadEpisodeSheetState extends State<DownloadEpisodeSheet> {
                     itemBuilder: (context, index) {
                       final episodeNumber = index + 1;
                       final episodeUrl = currentRoadData.data[index];
-                      final isDownloaded = downloadedUrls.contains(episodeUrl);
+                      final isDownloaded =
+                          queuedKeys.contains(episodeUrlKey(episodeUrl));
                       final isSelected =
                           _selectedEpisodes.contains(episodeNumber);
                       return _EpisodeTile(

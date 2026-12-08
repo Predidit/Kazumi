@@ -190,6 +190,38 @@ void main() {
       },
     );
 
+    test('slash variants from two devices update the same episode progress', () {
+      final older = season('s1', '/play/1?p=2', 100, 180000);
+      final newer = season('s1', '/play/1/?p=2', 200, 600000);
+      final events = [
+        HistorySyncEvent.upsertProgress(
+          deviceId: 'B',
+          seq: 1,
+          history: newer,
+          episode: 1,
+          road: 0,
+          progressMs: 600000,
+          updatedAt: 200,
+        ),
+        HistorySyncEvent.upsertWatchState(
+          deviceId: 'B',
+          seq: 2,
+          history: newer,
+          episode: 1,
+          updatedAt: 200,
+        ),
+      ];
+      final merged = HistorySyncMerger.merge(
+        snapshot: checkpoint([older]),
+        events: events,
+      );
+      final restored =
+          HistorySyncSnapshot.fromJson(merged.toJson()).histories.single;
+      expect(restored.episodePageUrl, '/play/1/?p=2');
+      expect(restored.progresses.keys, ['page:/play/1?p=2']);
+      expect(restored.lastProgress!.progress.inSeconds, 600);
+    });
+
     test('round trips separate offline sources at the same episode number', () {
       final events = <HistorySyncEvent>[];
       for (final (seq, source) in [

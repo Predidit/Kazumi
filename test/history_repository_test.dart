@@ -220,10 +220,11 @@ void main() {
       await watch('season1', '/a', 1, 600);
       await watch('season2', '/b', 1, 180);
       await watch('season1', '/inserted', 1, 8);
-      await watch('season1', '/a', 2, 610);
+      await watch('season1', '/a/', 2, 610);
       final second = repository.getHistory('sorani', item, source: 'season2')!;
       expect(second.lastProgress!.progress.inSeconds, 180);
       final first = repository.getHistory('sorani', item, source: 'season1')!;
+      expect(first.episodePageUrl, '/a/');
       expect(first.progresses.length, 2);
       final roads = [
         Road(
@@ -251,7 +252,7 @@ void main() {
           DateTime.fromMillisecondsSinceEpoch(300),
           '/season2',
           'EP2',
-          episodePageUrl: '/season2/ep2',
+          episodePageUrl: '/season2/ep2/',
         )..progresses = {
             1: Progress(1, 0, 100, updatedAtMs: 100),
             2: Progress(2, 0, 200, updatedAtMs: 300),
@@ -265,6 +266,7 @@ void main() {
         await migrateHistoryBox(historiesBox);
         expect(historiesBox.length, 2);
         final scoped = historiesBox.values.singleWhere((h) => h.usesPages);
+        expect(scoped.episodePageUrl, '/season2/ep2/');
         expect(scoped.progresses.keys, ['page:/season2/ep2']);
         final legacy = historiesBox.values.singleWhere((h) => !h.usesPages);
         expect(legacy.progresses.keys, [1]);

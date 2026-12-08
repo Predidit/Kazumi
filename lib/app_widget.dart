@@ -196,7 +196,7 @@ class _AppWidgetState extends State<AppWidget>
     try {
       var action = switch (GStorage.getSetting(SettingsKeys.exitBehavior)) {
         0 => ExitDialogAction.exit,
-        1 => ExitDialogAction.minimizeToTray,
+        1 when TrayService.isSupported => ExitDialogAction.minimizeToTray,
         _ => null,
       };
       if (action == null) {

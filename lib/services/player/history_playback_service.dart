@@ -7,6 +7,7 @@ import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart'
     show RuleCancelToken;
+import 'package:kazumi/utils/episode_url.dart';
 
 sealed class HistoryPlaybackResult {
   const HistoryPlaybackResult();
@@ -106,10 +107,12 @@ class HistoryPlaybackService {
               ? record.key == history.lastSrc
               : record.sourceId == null),
     );
+    final pageKey = episodeUrlKey(history.episodePageUrl);
     for (final record in candidates) {
       for (final episode in record.completedEpisodes) {
         final matches = history.episodePageUrl.isNotEmpty
-            ? episode.episodePageUrl == history.episodePageUrl
+            ? episode.episodePageUrl.isNotEmpty &&
+                  episodeUrlKey(episode.episodePageUrl) == pageKey
             : record.sourceId == null &&
                   episode.episodeNumber == history.lastWatchEpisode;
         if (!matches ||

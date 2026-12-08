@@ -76,7 +76,7 @@ class HistorySyncEvent {
   Object get progressKey =>
       identityVersion >= History.sourceIdentity &&
           (episodePageUrl ?? '').isNotEmpty
-      ? 'page:$episodePageUrl'
+      ? History.pageSlot(episodePageUrl!)
       : episode!;
   final BangumiItem? bangumiItem;
   final String? adapterName;

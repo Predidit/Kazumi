@@ -13,6 +13,7 @@ import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/pages/video/episode_range_strip.dart';
 import 'package:kazumi/pages/video/episode_road_picker.dart';
 import 'package:kazumi/pages/video/player_panel_layout.dart';
+import 'package:kazumi/utils/episode_url.dart';
 
 enum _EpisodeViewMode { grid, list }
 
@@ -35,6 +36,8 @@ class EpisodeSelectionPanel extends StatefulWidget {
   final int selectedEpisode;
   final void Function(int episode, int road) onEpisodeSelected;
   final ValueChanged<int>? onDownload;
+
+  /// Keyed by [episodeUrlKey].
   final Map<String, DownloadEpisode> downloads;
   final bool isOffline;
 
@@ -460,7 +463,7 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
             height: tileHeight,
             selected: selected,
             isOffline: widget.isOffline,
-            download: widget.downloads[road.data[episode - 1]],
+            download: widget.downloads[episodeUrlKey(road.data[episode - 1])],
             onTap: () => widget.onEpisodeSelected(episode, _visibleRoad),
           );
         },
@@ -483,8 +486,9 @@ class EpisodeSelectionPanelState extends State<EpisodeSelectionPanel>
         final name = _episodeLabel(road, episode);
         final selected = _visibleRoad == widget.selectedRoad &&
             episode == widget.selectedEpisode;
-        final download =
-            widget.isOffline ? null : widget.downloads[road.data[episode - 1]];
+        final download = widget.isOffline
+            ? null
+            : widget.downloads[episodeUrlKey(road.data[episode - 1])];
         final status = download?.status;
         final downloadLabel = _downloadStatusLabel(status, download);
 

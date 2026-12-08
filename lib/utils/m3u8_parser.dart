@@ -93,6 +93,28 @@ class M3u8Parser {
     return '$basePath$relativeUrl';
   }
 
+  /// Resolves relative URIs in [content] against [baseUrl].
+  static String absolutizeUris(String content, String baseUrl) {
+    final base = Uri.parse(baseUrl);
+    String resolve(String reference) {
+      final uri = Uri.tryParse(reference);
+      if (uri == null || uri.hasScheme) return reference;
+      return base.resolveUri(uri).toString();
+    }
+
+    return content.split('\n').map((line) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty) return line;
+      if (!trimmed.startsWith('#')) {
+        return line.replaceFirst(trimmed, resolve(trimmed));
+      }
+      return line.replaceAllMapped(
+        RegExp(r'URI="([^"]*)"'),
+        (match) => 'URI="${resolve(match[1]!)}"',
+      );
+    }).join('\n');
+  }
+
   static M3u8MasterPlaylist parseMasterPlaylist(
       String content, String baseUrl) {
     final lines = content.split('\n').map((l) => l.trim()).toList();

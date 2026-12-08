@@ -1,3 +1,5 @@
+import 'package:kazumi/utils/episode_url.dart';
+
 class Road {
   String name;
   List<String> data;
@@ -10,6 +12,7 @@ class Road {
     int preferredRoad,
   ) {
     if (page.isEmpty) return null;
+    final key = episodeUrlKey(page);
     final matches = <({int road, int episode})>[];
     for (var road = 0; road < roads.length; road++) {
       final items = roads[road];
@@ -18,7 +21,9 @@ class Road {
         i < items.data.length && i < items.identifier.length;
         i++
       ) {
-        if (items.data[i] == page) matches.add((road: road, episode: i + 1));
+        if (items.data[i].isNotEmpty && episodeUrlKey(items.data[i]) == key) {
+          matches.add((road: road, episode: i + 1));
+        }
       }
     }
     final preferred = matches.where((match) => match.road == preferredRoad);

@@ -8,12 +8,14 @@ import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/repositories/download_repository.dart';
 import 'package:kazumi/services/download/background_download_service.dart';
 import 'package:kazumi/services/download/download_manager.dart';
+import 'package:kazumi/utils/episode_url.dart';
 import 'package:kazumi/utils/format.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/video_source/services.dart';
 import 'package:kazumi/request/apis/danmaku_api.dart';
 import 'package:mobx/mobx.dart';
+import 'package:path/path.dart' as path;
 
 import 'package:kazumi/utils/async_serial_queue.dart';
 
@@ -358,27 +360,27 @@ abstract class _DownloadController with Store {
     return null;
   }
 
-  /// Legacy records have no source ID. Only an exact page match can establish
+  /// Legacy records have no source ID. Only a matching episode page establishes
   /// that an episode from one of those records has already been queued.
-  Set<String> queuedPageUrls(
+  Set<String> queuedPageKeys(
     int bangumiId,
     String pluginName,
     String sourceId,
   ) {
-    final urls = <String>{};
+    final keys = <String>{};
     for (final source in <String?>[sourceId, null]) {
       final record = _repository.getRecord(
         DownloadRecord.keyFor(bangumiId, pluginName, source),
       );
       if (record != null) {
-        urls.addAll(
-          record.episodes.values
-              .map((episode) => episode.episodePageUrl)
-              .where((url) => url.isNotEmpty),
-        );
+        for (final episode in record.episodes.values) {
+          if (episode.episodePageUrl.isNotEmpty) {
+            keys.add(episodeUrlKey(episode.episodePageUrl));
+          }
+        }
       }
     }
-    return urls;
+    return keys;
   }
 
   String? getLocalVideoPath(DownloadEpisode episode) =>
@@ -491,11 +493,11 @@ abstract class _DownloadController with Store {
   }) => _admissions.run(() async {
     if (episodePageUrl.isEmpty) return false;
     final recordKey = DownloadRecord.keyFor(bangumiId, pluginName, sourceId);
-    if (queuedPageUrls(
+    if (queuedPageKeys(
       bangumiId,
       pluginName,
       sourceId,
-    ).contains(episodePageUrl)) {
+    ).contains(episodeUrlKey(episodePageUrl))) {
       return false;
     }
 
@@ -649,7 +651,8 @@ abstract class _DownloadController with Store {
 
       if (freshEpisode.status != DownloadStatus.resolving) return;
 
-      freshEpisode.networkM3u8Url = m3u8Url;
+      // Local sniffed playlists are single-use, so retries resolve again.
+      freshEpisode.networkM3u8Url = path.isAbsolute(m3u8Url) ? '' : m3u8Url;
       freshEpisode.status = DownloadStatus.downloading;
       await _repository.updateEpisode(
         request.recordKey,

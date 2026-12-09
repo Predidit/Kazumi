@@ -5,6 +5,7 @@ import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/network/proxy_utils.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/video_source/video_source_format.dart';
+import 'package:kazumi/webview/video/webview_auth_helper.dart';
 
 class VideoWebviewWindowsImpl
     extends VideoWebviewController<WebviewController> {
@@ -43,15 +44,26 @@ class VideoWebviewWindowsImpl
     }
   }
 
+  HeadlessScriptID? _authScriptId;
+
   @override
-  Future<void> loadUrl(String url, bool useLegacyParser,
-      {int offset = 0}) async {
+  Future<void> loadUrl(
+    String url,
+    bool useLegacyParser, {
+    int offset = 0,
+    Map<String, String> headers = const <String, String>{},
+  }) async {
     await unloadPage();
     count = 0;
     this.offset = offset;
     isIframeLoaded = false;
     isVideoSourceLoaded = false;
     videoLoadingEventController.add(true);
+    final authScript = buildAuthInjectionScript(headers, pageUrl: url);
+    if (authScript.isNotEmpty) {
+      _authScriptId = await headlessWebview!
+          .addScriptToExecuteOnDocumentCreated(authScript);
+    }
     subscriptions.add(headlessWebview!.onM3USourceLoaded.listen((data) {
       if (headlessWebview == null) return;
       String url = data['url'] ?? '';
@@ -88,6 +100,13 @@ class VideoWebviewWindowsImpl
 
   @override
   Future<void> unloadPage() async {
+    final scriptId = _authScriptId;
+    _authScriptId = null;
+    if (scriptId != null) {
+      await headlessWebview
+          ?.removeScriptToExecuteOnDocumentCreated(scriptId)
+          .catchError((_) {});
+    }
     for (final s in subscriptions) {
       try {
         s.cancel();
@@ -99,6 +118,7 @@ class VideoWebviewWindowsImpl
 
   @override
   Future<void> dispose() async {
+    _authScriptId = null;
     for (final s in subscriptions) {
       try {
         s.cancel();

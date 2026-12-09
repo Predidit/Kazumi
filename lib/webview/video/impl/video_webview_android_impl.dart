@@ -8,6 +8,7 @@ import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     as android_webview;
 import 'package:kazumi/utils/media.dart';
 import 'package:kazumi/utils/http_headers.dart';
+import 'package:kazumi/webview/video/webview_auth_helper.dart';
 
 class VideoWebviewAndroidImpl
     extends VideoWebviewController<PlatformInAppWebViewController> {
@@ -48,8 +49,12 @@ class VideoWebviewAndroidImpl
   }
 
   @override
-  Future<void> loadUrl(String url, bool useLegacyParser,
-      {int offset = 0}) async {
+  Future<void> loadUrl(
+    String url,
+    bool useLegacyParser, {
+    int offset = 0,
+    Map<String, String> headers = const <String, String>{},
+  }) async {
     await unloadPage();
     if (!hasInjectedScripts) {
       addJavaScriptHandlers(useLegacyParser);
@@ -63,7 +68,9 @@ class VideoWebviewAndroidImpl
     shouldInjectIframeRedirect = true;
     videoLoadingEventController.add(true);
 
-    await webviewController?.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
+    await webviewController?.loadUrl(
+      urlRequest: await buildAuthedUrlRequest(webviewController, url, headers),
+    );
   }
 
   void addJavaScriptHandlers(bool useLegacyParser) {

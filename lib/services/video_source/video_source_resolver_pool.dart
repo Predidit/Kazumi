@@ -112,6 +112,7 @@ class VideoSourceResolverLease {
     required bool useLegacyParser,
     int offset = 0,
     Duration timeout = const Duration(seconds: 30),
+    Map<String, String> headers = const <String, String>{},
   }) async {
     if (_isCancelled) {
       throw const VideoSourceCancelledException();
@@ -121,6 +122,7 @@ class VideoSourceResolverLease {
       useLegacyParser: useLegacyParser,
       offset: offset,
       timeout: timeout,
+      headers: headers,
     );
   }
 
@@ -147,12 +149,14 @@ class _VideoSourceResolverWorker {
     required bool useLegacyParser,
     int offset = 0,
     Duration timeout = const Duration(seconds: 30),
+    Map<String, String> headers = const <String, String>{},
   }) {
     return _service.resolve(
       episodeUrl,
       useLegacyParser: useLegacyParser,
       offset: offset,
       timeout: timeout,
+      headers: headers,
     );
   }
 

@@ -6,6 +6,7 @@ import 'package:kazumi/services/network/proxy_utils.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:desktop_webview_window/desktop_webview_window.dart';
 import 'package:kazumi/utils/media.dart';
+import 'package:kazumi/webview/video/webview_auth_helper.dart';
 
 class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
   bool bridgeInited = false;
@@ -33,6 +34,9 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
         ],
       ),
     );
+    webviewController!.isNavigating
+      ..removeListener(_onAuthNav)
+      ..addListener(_onAuthNav);
     bridgeInited = false;
     initEventController.add(true);
   }
@@ -59,13 +63,26 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
     bridgeInited = true;
   }
 
+  String _pendingAuthScript = '';
+
+  void _onAuthNav() {
+    if (webviewController?.isNavigating.value == false &&
+        _pendingAuthScript.isNotEmpty) {
+      unawaited(webviewController!
+          .evaluateJavaScript(_pendingAuthScript)
+          .catchError((_) => null));
+    }
+  }
+
   @override
   Future<void> loadUrl(String url, bool useLegacyParser,
-      {int offset = 0}) async {
+      {int offset = 0,
+      Map<String, String> headers = const <String, String>{}}) async {
     await unloadPage();
     if (!bridgeInited) {
       await initBridge(useLegacyParser);
     }
+    _pendingAuthScript = buildAuthInjectionScript(headers, pageUrl: url);
     count = 0;
     this.offset = offset;
     isIframeLoaded = false;
@@ -76,11 +93,14 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
 
   @override
   Future<void> unloadPage() async {
+    _pendingAuthScript = '';
     await redirect2Blank();
   }
 
   @override
   Future<void> dispose() async {
+    webviewController?.isNavigating.removeListener(_onAuthNav);
+    _pendingAuthScript = '';
     webviewController?.close();
     webviewController = null;
     bridgeInited = false;

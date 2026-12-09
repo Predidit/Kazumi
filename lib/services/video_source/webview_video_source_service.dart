@@ -27,6 +27,7 @@ class WebViewVideoSourceService implements IVideoSourceService {
     required bool useLegacyParser,
     int offset = 0,
     Duration timeout = const Duration(seconds: 15),
+    Map<String, String> headers = const <String, String>{},
   }) async {
     final resolveTail = _resolveTail;
     if (resolveTail == null) {
@@ -44,6 +45,7 @@ class WebViewVideoSourceService implements IVideoSourceService {
         useLegacyParser: useLegacyParser,
         offset: offset,
         timeout: timeout,
+        headers: headers,
       ),
     );
 
@@ -57,6 +59,7 @@ class WebViewVideoSourceService implements IVideoSourceService {
     required bool useLegacyParser,
     required int offset,
     required Duration timeout,
+    required Map<String, String> headers,
   }) async {
     request.throwIfNotCurrent(_activeRequest);
 
@@ -79,6 +82,7 @@ class WebViewVideoSourceService implements IVideoSourceService {
         episodeUrl,
         useLegacyParser,
         offset: offset,
+        headers: headers,
       );
 
       request.throwIfNotCurrent(_activeRequest);

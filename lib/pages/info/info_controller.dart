@@ -6,6 +6,7 @@ import 'package:kazumi/modules/bangumi/bangumi_review.dart';
 import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
+import 'package:kazumi/services/storage/storage.dart';
 import 'package:mobx/mobx.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/modules/comments/comment_item.dart';
@@ -287,6 +288,11 @@ abstract class _InfoController with Store {
     );
     await collectController.updateLocalCollect(bangumiItem);
     await fillInterestUserProfileIfNeeded();
+    await GStorage.appendCollectChange(
+      bangumiId: bangumiItem.id,
+      action: 2,
+      type: localType,
+    );
     _removeCurrentUserFromPublicComments();
     await refreshBangumiCommentsSilently(bangumiItem.id);
     await refreshBangumiInfoByID(bangumiItem.id);

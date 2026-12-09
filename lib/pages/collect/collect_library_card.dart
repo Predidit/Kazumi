@@ -26,7 +26,7 @@ class _CollectPosterCard extends StatelessWidget {
       (scaler.scale(11) * 1.4).ceilToDouble();
   static bool _stackCompactActions(double width, TextScaler scaler,
           {required bool showRating, required bool showStatus}) =>
-      (showRating && scaler.scale(12) * 2.5 > width - 56) ||
+      (showRating && scaler.scale(12) * 8 > width - 56) ||
       (showStatus && scaler.scale(11) * 2 > width - 56);
   static double _compactActionsHeight(double width, TextScaler scaler,
       {required bool showRating, required bool showStatus}) {
@@ -62,7 +62,7 @@ class _CollectPosterCard extends StatelessWidget {
     final title = CollectLibraryQuery.titleOf(entry);
     final year = DateTime.tryParse(item.airDate)?.year;
     final type = CollectType.fromValue(entry.type);
-    final hasRating = showRating && item.ratingScore > 0;
+    final rating = showRating ? collectRatingLabel(item) : null;
     final showDetails = showStatus || showRating;
 
     Widget detailLine(String value, {bool status = false}) => SizedBox(
@@ -103,8 +103,7 @@ class _CollectPosterCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (showRating)
-                    detailLine(
-                        hasRating ? item.ratingScore.toStringAsFixed(1) : ''),
+                    detailLine(rating ?? ''),
                   if (showStatus) ...[
                     if (showRating) const SizedBox(height: 2),
                     detailLine(type.label, status: true),
@@ -112,7 +111,7 @@ class _CollectPosterCard extends StatelessWidget {
                 ],
               )
             : detailLine([
-                if (hasRating) '${item.ratingScore.toStringAsFixed(1)} 分',
+                if (rating != null) rating,
                 if (showStatus) type.label,
               ].join(' · ')),
       );
@@ -188,7 +187,7 @@ class _CollectPosterCard extends StatelessWidget {
             title,
             type.label,
             if (year != null) '$year 年',
-            if (hasRating) '${item.ratingScore.toStringAsFixed(1)} 分',
+            if (rating != null) rating,
           ].join('，'),
           child: InkWell(
             onTap: onOpen,
@@ -232,10 +231,10 @@ class _CollectListTile extends StatelessWidget {
     final item = entry.bangumiItem;
     final title = CollectLibraryQuery.titleOf(entry);
     final airDate = DateTime.tryParse(item.airDate);
+    final rating = showRating ? collectRatingLabel(item) : null;
     final metadata = [
       if (airDate != null) '${airDate.year} 年',
-      if (showRating && item.ratingScore > 0)
-        '${item.ratingScore.toStringAsFixed(1)} 分',
+      if (rating != null) rating,
     ];
 
     return TonalCard(

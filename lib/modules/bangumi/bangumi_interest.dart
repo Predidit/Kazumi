@@ -33,6 +33,17 @@ class BangumiInterest {
 
   bool get hasUserProfile => user != null;
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'rate': rate,
+        'type': type,
+        'comment': comment,
+        'tags': tags,
+        'epStatus': epStatus,
+        'volStatus': volStatus,
+        'updatedAt': updatedAt,
+      };
+
   bool get hasReviewContent => rate > 0 || comment.trim().isNotEmpty;
 
   BangumiInterest copyWithUser({User? user}) {

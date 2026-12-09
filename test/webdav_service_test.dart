@@ -213,6 +213,17 @@ void main() {
       await webDav.syncHistory();
       expect(await pending.exists(), isFalse);
       expect(GStorage.histories.values.single.lastSrc, 'B');
+
+      await GStorage.putSetting(SettingsKeys.webDavEnableHistory, false);
+      await HistoryRepository().clearAllHistories();
+      await GStorage.putSetting(SettingsKeys.webDavEnableHistory, true);
+      await webDav.syncHistory();
+      // A newly upgraded device still sees the original v1 snapshot.
+      for (final id in ['device-c', 'device-b']) {
+        await device(id);
+        await webDav.syncHistory();
+        expect(GStorage.histories.values, isEmpty);
+      }
       expect(client.files[snapshotPath], firstSnapshot);
     },
   );

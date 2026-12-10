@@ -11,6 +11,7 @@ import 'package:kazumi/services/platform/app_exit.dart';
 import 'package:kazumi/services/platform/msix_path_provider.dart';
 import 'package:kazumi/services/update/update_download_source.dart';
 import 'package:kazumi/services/update/update_downloader.dart';
+import 'package:kazumi/services/update/windows_portable_update.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -300,7 +301,20 @@ class AutoUpdater {
         },
       );
 
-      _showDownloadCompleteDialog(downloadPath, updateInfo);
+      if (updateInfo.recommendedInstallationType ==
+              InstallationType.windowsPortable &&
+          currentPackageFamilyName() == null) {
+        try {
+          await prepareWindowsPortableUpdate(downloadPath, expectedHash);
+          await AppExit.quit();
+        } catch (e) {
+          KazumiLogger().e('Update: portable update failed', error: e);
+          _showDownloadCompleteDialog(downloadPath, updateInfo,
+              installError: '自动更新失败：$e');
+        }
+      } else {
+        _showDownloadCompleteDialog(downloadPath, updateInfo);
+      }
     }, onError: (e, stackTrace) {
       final errorMessage = getUpdateDownloadErrorMessage(e);
 
@@ -329,7 +343,8 @@ class AutoUpdater {
   final ValueNotifier<double> _downloadProgress = ValueNotifier(0.0);
   final _downloadDialogs = KazumiDialogController();
 
-  void _showDownloadCompleteDialog(String filePath, UpdateInfo updateInfo) {
+  void _showDownloadCompleteDialog(String filePath, UpdateInfo updateInfo,
+      {String? installError}) {
     final isZip = updateInfo.recommendedInstallationType ==
         InstallationType.windowsPortable;
     final portableDir = isZip && currentPackageFamilyName() == null
@@ -358,6 +373,7 @@ class AutoUpdater {
                 ],
               ),
               const SizedBox(height: 12),
+              if (installError != null) Text(installError),
               Text(
                 isZip
                     ? (portableDir == null

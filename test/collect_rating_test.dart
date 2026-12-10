@@ -8,77 +8,143 @@ import 'package:kazumi/bean/card/bangumi_rating_chart.dart';
 import 'package:kazumi/modules/bangumi/bangumi_collection.dart';
 import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
-import 'package:kazumi/modules/bangumi/sync_priority.dart';
-import 'package:kazumi/modules/collect/collect_change_module.dart';
 import 'package:kazumi/modules/collect/collect_layout.dart';
 import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/modules/collect/collect_rating.dart';
-import 'package:kazumi/modules/collect/collect_sync_merger.dart';
+import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:kazumi/modules/collect/collect_type.dart';
 import 'package:kazumi/pages/collect/collect_library_view.dart';
 
 void main() {
-  test('personal rating takes priority even without a community rating', () {
-    final item = _item(rate: 6, average: 0);
-    expect(collectRatingLabel(item), '我的评分 6 分');
+  final interests = BangumiInterestStore.instance;
+  Future<void> save(int rate) =>
+      interests.put(1, _interest(rate), session: interests.session);
+  late Directory directory;
+  setUpAll(() async {
+    directory = await Directory.systemTemp.createTemp('kazumi_rating_');
+    Hive.init(directory.path);
+    Hive.registerAdapter(BangumiItemAdapter(), override: true);
+    interests.initialize(await Hive.openBox<Map>('bangumiInterests'));
+  });
+  setUp(() => interests.clear());
+  tearDownAll(() async {
+    await Hive.close();
+    await directory.delete(recursive: true);
+  });
+  test('personal score overrides missing average', () async {
+    final item = _item(average: 0);
+    await save(6);
+    expect(
+      collectRatingLabel(item, interest: interests.get(item.id)),
+      '我的评分 6 分',
+    );
     expect(item.ratingScore, 0);
   });
 
-  test('invalid or missing personal ratings fall back to the average', () {
+  test('invalid personal scores fall back to average', () {
     for (final rate in [null, 0, -1, 11]) {
-      expect(collectRatingLabel(_item(rate: rate)), '平均分 8.2 分');
-      expect(collectRatingLabel(_item(rate: rate, average: 0)), isNull);
+      final interest = rate == null ? null : _interest(rate);
+      expect(collectRatingLabel(_item(), interest: interest), '平均分 8.2 分');
+      expect(collectRatingLabel(_item(average: 0), interest: interest), isNull);
     }
   });
 
   test('remote collections keep personal and community ratings', () {
-    final remote = _remoteReview({'type': 2}).toBangumiItem();
-    expect(remote.personalRating, 6);
+    final remote = BangumiCollection.fromJson({
+      'subject_id': 1,
+      'type': 2,
+      'rate': 6,
+      'updated_at': '2026-12-10T00:00:00Z',
+      'subject': {'id': 1, 'name': 'Example', 'score': 8.2},
+    }).toBangumiItem();
+    expect(remote.interest!.personalRating, 6);
     expect(remote.ratingScore, 8.2);
-    expect(collectRatingLabel(remote), '我的评分 6 分');
+    expect(collectRatingLabel(remote, interest: remote.interest), '我的评分 6 分');
   });
 
-  group('Hive persistence', () {
-    late Directory directory;
-    setUp(() async {
-      directory = await Directory.systemTemp.createTemp('kazumi_rating_');
-      Hive.init(directory.path);
-      Hive.registerAdapter(BangumiItemAdapter(), override: true);
-    });
-    tearDown(() async {
-      await Hive.close();
-      await directory.delete(recursive: true);
-    });
+  test('ratings survive subject replacement and reopening', () async {
+    var subjects = await Hive.openBox<BangumiItem>('subjects');
+    await subjects.put(1, _item());
+    await save(6);
+    await subjects.put(1, _item(average: 7)..interest = _interest(9));
+    await subjects.close();
+    await Hive.box<Map>('bangumiInterests').close();
+    interests.initialize(await Hive.openBox<Map>('bangumiInterests'));
+    subjects = await Hive.openBox<BangumiItem>('subjects');
+    expect(subjects.get(1)!.interest, isNull);
+    expect(interests.get(1)!.personalRating, 6);
+    expect(subjects.get(1)!.ratingScore, 7);
+    await subjects.close();
+  });
 
-    test('ratings and clearing survive reopening', () async {
-      var box = await Hive.openBox<BangumiItem>('ratings');
-      for (final rate in [6, 0]) {
-        final item = box.get(1) ?? _item();
-        item.interest = _interest(rate);
-        await box.put(1, item);
-        await box.close();
-        box = await Hive.openBox<BangumiItem>('ratings');
-        final restored = box.get(1)!;
-        expect(restored.personalRating, rate == 0 ? isNull : rate);
-        expect(restored.ratingScore, 8.2);
-        expect(restored.interest!.comment, 'Example review');
-        expect(
-          collectRatingLabel(restored),
-          rate == 0 ? '平均分 8.2 分' : '我的评分 6 分',
-        );
-      }
-    });
+  test('only a different account clears reviews', () async {
+    await interests.setAccount('first-user');
+    await save(6);
+    await interests.setAccount('first-user');
+    expect(interests.get(1)!.rate, 6);
+    await interests.setAccount('second-user');
+    expect(interests.get(1), isNull);
+  });
 
-    test('legacy entries load without a personal rating', () async {
-      Hive.registerAdapter<BangumiItem>(_LegacyItemAdapter(), override: true);
-      var box = await Hive.openBox<BangumiItem>('legacy');
-      await box.put(1, _item());
-      await box.close();
-      Hive.registerAdapter<BangumiItem>(BangumiItemAdapter(), override: true);
-      box = await Hive.openBox<BangumiItem>('legacy');
-      expect(box.get(1)!.personalRating, isNull);
-      expect(collectRatingLabel(box.get(1)!), '平均分 8.2 分');
-    });
+  test('comment and tag updates leave other subjects unchanged', () async {
+    await interests.put(2, _interest(9), session: interests.session);
+    for (final change in [
+      {'comment': 'Changed review'},
+      {
+        'tags': ['Changed tag'],
+      },
+      {'rate': 0, 'comment': '', 'tags': <String>[]},
+    ]) {
+      final remote = BangumiInterest.fromJson({
+        ..._interest(6).toJson(),
+        ...change,
+      });
+      await interests.put(1, remote, session: interests.session);
+      expect(interests.get(1)!.toJson(), remote.toJson());
+      expect(interests.get(2)!.rate, 9);
+    }
+  });
+
+  test('late fetches cannot overwrite a newer submitted rating', () async {
+    await save(6);
+    final revision = interests.revision(1);
+    await save(9);
+    await interests.put(
+      1,
+      _interest(6),
+      session: interests.session,
+      expectedRevision: revision,
+    );
+    expect(interests.get(1)!.rate, 9);
+  });
+
+  test('queued old writes cannot repopulate a cleared account', () async {
+    final session = interests.session;
+    final write = interests.put(1, _interest(6), session: session);
+    final clearing = interests.clear();
+    final late = interests.put(1, _interest(9), session: session);
+    await Future.wait([write, clearing, late]);
+    expect(interests.get(1), isNull);
+    await interests.put(1, _interest(9), session: session);
+    expect(interests.get(1), isNull);
+    await save(5);
+    expect(interests.get(1)!.rate, 5);
+  });
+
+  test('unchanged reviews do not notify again', () async {
+    await save(6);
+    var changes = 0;
+    void onChange() => changes++;
+    interests.addListener(onChange);
+    try {
+      final same = BangumiInterest.fromJson(interests.get(1)!.toJson());
+      await interests.put(1, same, session: interests.session);
+      expect(changes, 0);
+      await interests.put(1, null, session: interests.session);
+      expect(changes, 1);
+    } finally {
+      interests.removeListener(onChange);
+    }
   });
 
   for (final layout in CollectLayout.values) {
@@ -92,10 +158,11 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         final item = _item();
         for (final rate in [0, 6, 9, 0]) {
-          item.interest = _interest(rate);
+          await tester.runAsync(() => save(rate));
           await _showCollection(tester, item, layout: layout);
           expect(tester.takeException(), isNull);
-          expect(find.text(collectRatingLabel(item)!), findsOneWidget);
+          final expected = rate == 0 ? '平均分 8.2 分' : '我的评分 $rate 分';
+          expect(find.text(expected), findsOneWidget);
           if (rate > 0) expect(find.textContaining('8.2'), findsNothing);
         }
         await _showCollection(tester, item, layout: layout, showRating: false);
@@ -105,6 +172,16 @@ void main() {
     }
   }
 
+  testWidgets('clearing account refreshes the collection', (tester) async {
+    await tester.runAsync(() => save(6));
+    await _showCollection(tester, _item(), layout: CollectLayout.list);
+    expect(find.textContaining('我的评分 6'), findsOneWidget);
+    await tester.runAsync(interests.clear);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('我的评分'), findsNothing);
+    expect(find.textContaining('平均分 8.2'), findsOneWidget);
+  });
+
   for (final (votes, counts) in [
     (100, List.filled(10, 10)),
     (0, <int>[]),
@@ -112,7 +189,8 @@ void main() {
     (0, List.filled(10, 0)),
   ]) {
     testWidgets('chart: $votes votes, counts $counts', (tester) async {
-      final item = _item(rate: 6)..votes = votes;
+      final item = _item()..votes = votes;
+      await tester.runAsync(() => save(6));
       item.votesCount = counts;
       await tester.pumpWidget(
         MaterialApp(
@@ -142,131 +220,6 @@ void main() {
       expect(find.text('6★'), findsOneWidget);
     });
   }
-
-  for (final change in [
-    {'comment': 'Changed review'},
-    {
-      'tags': ['Changed tag'],
-    },
-    {'rate': 9},
-    {'rate': 0, 'comment': '', 'tags': <String>[]},
-    {'ep_status': 3},
-  ]) {
-    test('sync detects interest changes: $change', () {
-      final local = CollectedBangumi(_item(rate: 6), DateTime(2026), 1);
-      final plan = _reviewPlan(local, change);
-      expect(plan.totalOperations, 1);
-      final mutation = plan.conflictLocalUpdates.single;
-      final interest = _remoteReview(change).interest!;
-      expect(mutation.changeAction, 2);
-      expect(mutation.collectible.type, local.type);
-      expect(mutation.collectible.time, local.time);
-      expect(mutation.interest!.toJson(), interest.toJson());
-      expect(mutation.collectible.bangumiItem.votesCount, hasLength(10));
-      expect(local.bangumiItem.interest!.comment, 'Example review');
-      expect(local.bangumiItem.personalRating, 6);
-    });
-  }
-
-  test('unchanged review content does not create another update', () {
-    final local = CollectedBangumi(_item(rate: 6), DateTime(2026), 1);
-    final plan = _reviewPlan(local, {});
-    expect(plan.totalOperations, 0);
-  });
-
-  for (final priority in BangumiSyncPriority.values) {
-    test('review and status changes are planned once: ${priority.name}', () {
-      final local = CollectedBangumi(_item(rate: 6), DateTime(2026), 1);
-      final plan = _reviewPlan(local, {
-        'rate': 9,
-        'type': 2,
-      }, priority: priority);
-      final mutation = plan.conflictLocalUpdates.single;
-      expect(mutation.changeAction, 2);
-      expect(
-        (mutation.interest ?? mutation.collectible.bangumiItem.interest)!.rate,
-        9,
-      );
-      expect(
-        mutation.collectible.type,
-        priority == BangumiSyncPriority.localFirst ? 1 : 4,
-      );
-      expect(
-        plan.conflictUploads,
-        priority == BangumiSyncPriority.localFirst ? hasLength(1) : isEmpty,
-      );
-    });
-  }
-
-  test('review updates propagate to WebDAV with the same status', () {
-    final local = CollectedBangumi(_item(rate: 6), DateTime(2026), 1);
-    final remote = CollectedBangumi(_item(rate: 6), DateTime(2026), 1);
-    final plan = _reviewPlan(local, {'comment': 'Changed review'});
-    final mutation = plan.conflictLocalUpdates.single;
-    mutation.collectible.bangumiItem.interest = mutation.interest;
-    final result = CollectSyncMerger.mergeWebDav(
-      localCollectibles: [mutation.collectible],
-      localChanges: [CollectedBangumiChange(1, 1, mutation.changeAction, 1, 1)],
-      remoteCollectibles: [remote],
-      remoteChanges: [],
-    );
-    expect(result.collectibles.single.type, 1);
-    expect(
-      result.collectibles.single.bangumiItem.interest!.comment,
-      'Changed review',
-    );
-    expect(result.changes, hasLength(1));
-  });
-}
-
-BangumiCollectiblesMergePlan _reviewPlan(
-  CollectedBangumi local,
-  Map<String, dynamic> changes, {
-  BangumiSyncPriority priority = BangumiSyncPriority.localFirst,
-}) => CollectSyncMerger.planBangumi(
-  localCollectibles: [local],
-  remoteCollections: [_remoteReview(changes)],
-  priority: priority,
-);
-
-BangumiCollection _remoteReview(Map<String, dynamic> changes) =>
-    BangumiCollection.fromJson({
-      'subject_id': 1,
-      'type': 3,
-      'rate': 6,
-      'comment': 'Example review',
-      'tags': ['Example'],
-      'updated_at': '2026-12-10T00:00:00Z',
-      'subject': {'id': 1, 'name': 'Example', 'score': 8.2},
-      ...changes,
-    });
-
-class _LegacyItemAdapter extends BangumiItemAdapter {
-  @override
-  void write(BinaryWriter writer, BangumiItem item) {
-    final fields = [
-      item.id,
-      item.type,
-      item.name,
-      item.nameCn,
-      item.summary,
-      item.airDate,
-      item.airWeekday,
-      item.rank,
-      item.images,
-      item.tags,
-      item.alias,
-      item.ratingScore,
-      item.votes,
-      item.votesCount,
-      item.info,
-    ];
-    writer.writeByte(fields.length);
-    for (var i = 0; i < fields.length; i++) {
-      writer.writeByte(i);
-      writer.write(fields[i]);
-    }
-  }
 }
 
 BangumiInterest _interest(int rate) => BangumiInterest.mergeLocalSubmission(
@@ -275,7 +228,7 @@ BangumiInterest _interest(int rate) => BangumiInterest.mergeLocalSubmission(
   tags: ['Example'],
 );
 
-BangumiItem _item({int? rate, double average = 8.2}) => BangumiItem(
+BangumiItem _item({double average = 8.2}) => BangumiItem(
   id: 1,
   type: 2,
   name: 'Example',
@@ -291,7 +244,6 @@ BangumiItem _item({int? rate, double average = 8.2}) => BangumiItem(
   votes: 100,
   votesCount: List.filled(10, 10),
   info: '',
-  interest: rate == null ? null : _interest(rate),
 );
 
 Future<void> _showCollection(

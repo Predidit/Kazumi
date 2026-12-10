@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:window_manager/window_manager.dart';
@@ -186,12 +187,16 @@ class _InfoPageState extends State<InfoPage>
       return;
     }
     final editing =
-        infoController.bangumiItem.interest?.hasReviewContent ?? false;
+        infoController.interest?.hasReviewContent ?? false;
+    final session = BangumiInterestStore.instance.session;
     final submitted = await showRatingReviewDialog(
       context,
       bangumiItem: infoController.bangumiItem,
-      onSubmit: (review) =>
-          infoController.rateBangumi(review, localType: localType),
+      interest: infoController.interest,
+      onSubmit: (review) async {
+        if (session != BangumiInterestStore.instance.session) return false;
+        return infoController.rateBangumi(review, localType: localType);
+      },
     );
     if (submitted == true && mounted) {
       setState(() {});
@@ -245,7 +250,7 @@ class _InfoPageState extends State<InfoPage>
   }
 
   Future<void> onCommentsTabSelected() async {
-    final interest = infoController.bangumiItem.interest;
+    final interest = infoController.interest;
     final token =
         GStorage.getSetting(SettingsKeys.bangumiAccessToken).toString().trim();
     if (interest != null && token.isNotEmpty) {
@@ -328,7 +333,12 @@ class _InfoPageState extends State<InfoPage>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: BangumiInterestStore.instance,
+        builder: (context, _) => _buildPage(context),
+      );
+
+  Widget _buildPage(BuildContext context) {
     final showWindowButton = DesktopWindowConfig.showWindowButton;
     final topOffset = Platform.isMacOS && showWindowButton ? 22.0 : 0.0;
     return Scaffold(
@@ -443,6 +453,7 @@ class _InfoPageState extends State<InfoPage>
           return InfoTabView(
             tabController: infoTabController,
             bangumiItem: infoController.bangumiItem,
+            interest: infoController.interest,
             commentsQueryTimeout: commentsQueryTimeout,
             commentsHasLoaded: commentsHasLoaded,
             charactersQueryTimeout: charactersQueryTimeout,

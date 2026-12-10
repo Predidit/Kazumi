@@ -31,6 +31,8 @@ class BangumiInterest {
     this.user,
   });
 
+  int? get personalRating => rate >= 1 && rate <= 10 ? rate : null;
+
   bool get hasUserProfile => user != null;
 
   Map<String, dynamic> toJson() => {

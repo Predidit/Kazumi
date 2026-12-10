@@ -41,15 +41,6 @@ class BangumiItem {
   final List<String> metaTags;
   BangumiInterest? interest;
 
-  // Account profiles are fetched separately rather than stored with reviews.
-  @HiveField(15)
-  Map<String, dynamic>? get storedInterest => interest?.toJson();
-
-  int? get personalRating {
-    final rate = interest?.rate ?? 0;
-    return rate >= 1 && rate <= 10 ? rate : null;
-  }
-
   BangumiItem({
     required this.id,
     required this.type,
@@ -67,11 +58,8 @@ class BangumiItem {
     required this.votesCount,
     required this.info,
     this.metaTags = const [],
-    BangumiInterest? interest,
-    Map<String, dynamic>? storedInterest,
-  }) : interest = storedInterest == null
-            ? interest
-            : BangumiInterest.fromJson(storedInterest);
+    this.interest,
+  });
 
   factory BangumiItem.fromJson(Map<String, dynamic> json) {
     List<String> parseBangumiAliases(Map<String, dynamic> jsonData) {

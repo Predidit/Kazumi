@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:flutter/services.dart';
 import 'package:kazumi/bean/card/network_img_layer.dart';
 import 'package:kazumi/bean/widget/connected_button_group.dart';
@@ -147,7 +148,12 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: BangumiInterestStore.instance,
+        builder: (context, _) => _buildLibrary(context),
+      );
+
+  Widget _buildLibrary(BuildContext context) {
     final query = CollectLibraryQuery(widget.entries, _query);
     final platform = Theme.of(context).platform;
     final mobile =

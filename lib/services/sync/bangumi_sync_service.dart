@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:kazumi/modules/collect/collect_sync_merger.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -46,6 +47,11 @@ class BangumiSyncService extends ChangeNotifier {
         await _connectConfiguredToken();
       }
       await GStorage.putSetting(SettingsKeys.bangumiSyncEnable, enabled);
+      if (!enabled) {
+        await BangumiInterestStore.instance.clear();
+        _verifiedToken = null;
+        _username = '';
+      }
       notifyListeners();
     });
   }
@@ -69,6 +75,7 @@ class BangumiSyncService extends ChangeNotifier {
     try {
       final token = _configuredToken;
       final name = await _validateToken(token);
+      await BangumiInterestStore.instance.setAccount(name);
       _verifiedToken = token;
       _username = name;
     } catch (e) {
@@ -92,6 +99,7 @@ class BangumiSyncService extends ChangeNotifier {
       try {
         final name = await _validateToken(token);
         await GStorage.putSetting(SettingsKeys.bangumiAccessToken, token);
+        await BangumiInterestStore.instance.setAccount(name);
         _verifiedToken = token;
         _username = name;
         _lastError = null;
@@ -142,9 +150,6 @@ class BangumiSyncService extends ChangeNotifier {
   }
 
   Future<void> _applyLocalMutation(BangumiLocalMutation mutation) async {
-    if (mutation.interest != null) {
-      mutation.collectible.bangumiItem.interest = mutation.interest;
-    }
     await GStorage.putCollectible(mutation.collectible);
     // Remote changes must also reach WebDAV's incremental change log.
     await GStorage.appendCollectChange(
@@ -169,12 +174,20 @@ class BangumiSyncService extends ChangeNotifier {
           GStorage.getSetting(SettingsKeys.bangumiSyncPriority),
         );
 
+        final interests = BangumiInterestStore.instance;
+        final session = interests.session;
+        final revisions = interests.revisions;
         final remoteCollection = await BangumiApi.getBangumiCollectibles(
           username: username,
           limit: 50,
           onProgress: onProgress,
         );
 
+        for (final remote in remoteCollection) {
+          await interests.put(remote.bangumiId, remote.interest,
+              session: session,
+              expectedRevision: revisions[remote.bangumiId] ?? 0);
+        }
         final mergePlan = CollectSyncMerger.planBangumi(
           localCollectibles: GStorage.collectibles.values.toList(),
           remoteCollections: remoteCollection,

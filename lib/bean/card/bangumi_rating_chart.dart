@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 
@@ -15,9 +16,14 @@ class _BangumiRatingChartState extends State<BangumiRatingChart> {
   int touchedIndex = -1;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: BangumiInterestStore.instance,
+        builder: (context, _) => _buildChart(context),
+      );
+
+  Widget _buildChart(BuildContext context) {
     final item = widget.bangumiItem;
-    final personal = item.personalRating;
+    final personal = BangumiInterestStore.instance.get(item.id)?.personalRating;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final counts = List.generate(

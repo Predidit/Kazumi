@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:path_provider/path_provider.dart';
@@ -159,6 +160,9 @@ class GStorage {
     shieldList = await _openBoxSafe<String>('shieldList');
     searchHistory = await _openBoxSafe<SearchHistory>('searchHistory');
     downloads = await _openBoxSafe<DownloadRecord>('downloads');
+    BangumiInterestStore.instance.initialize(
+      await _openBoxSafe<Map>('bangumiInterests'),
+    );
     if (Platform.isIOS) {
       await rebaseIosDownloadPaths(downloads);
     }

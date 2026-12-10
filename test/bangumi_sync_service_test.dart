@@ -12,6 +12,8 @@ import 'package:kazumi/request/clients/bangumi_client.dart';
 import 'package:kazumi/request/core/dio_factory.dart';
 import 'package:kazumi/request/core/network_exception.dart';
 import 'package:kazumi/services/storage/storage.dart';
+import 'package:kazumi/services/storage/bangumi_interest_store.dart';
+import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 import 'package:kazumi/services/sync/bangumi_sync_service.dart';
 import 'package:logger/logger.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -37,6 +39,7 @@ void main() {
     await GStorage.putSetting(SettingsKeys.bangumiSyncEnable, true);
     await GStorage.putSetting(SettingsKeys.enableBangumiProxy, false);
     await GStorage.collectibles.clear();
+    await BangumiInterestStore.instance.clear();
     DioFactory.reset();
     adapter = _BangumiAdapter();
     DioFactory.bangumiDio.httpClientAdapter.close();
@@ -53,6 +56,28 @@ void main() {
     expect(directory.uri.pathSegments.where((part) => part.isNotEmpty).last,
         startsWith('kazumi_bangumi_test_'));
     await directory.delete(recursive: true);
+  });
+
+  test('disabling sync clears personal data and connection state', () async {
+    await bangumi.ping();
+    final interests = BangumiInterestStore.instance;
+    await interests.put(1, BangumiInterest.fromJson({'id': 1, 'rate': 6}),
+        session: interests.session);
+    await bangumi.setEnabled(false);
+    expect(interests.get(1), isNull);
+    expect(bangumi.initialized, isFalse);
+    expect(GStorage.getSetting(SettingsKeys.bangumiSyncEnable), isFalse);
+  });
+
+  test('changing the validated account clears previous personal data', () async {
+    await bangumi.ping();
+    final interests = BangumiInterestStore.instance;
+    await interests.put(1, BangumiInterest.fromJson({'id': 1, 'rate': 6}),
+        session: interests.session);
+    adapter.respond = (_) async => _user('replacement-user');
+    await bangumi.saveToken('replacement-token');
+    expect(interests.get(1), isNull);
+    expect(bangumi.username, 'replacement-user');
   });
 
   test('startup connection failure preserves enabled preference and can retry',

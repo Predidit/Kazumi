@@ -62,7 +62,7 @@ class _CollectPosterCard extends StatelessWidget {
     final title = CollectLibraryQuery.titleOf(entry);
     final year = DateTime.tryParse(item.airDate)?.year;
     final type = CollectType.fromValue(entry.type);
-    final rating = showRating ? collectRatingLabel(item) : null;
+    final rating = showRating ? collectRatingLabel(item, interest: BangumiInterestStore.instance.get(item.id)) : null;
     final showDetails = showStatus || showRating;
 
     Widget detailLine(String value, {bool status = false}) => SizedBox(
@@ -231,7 +231,7 @@ class _CollectListTile extends StatelessWidget {
     final item = entry.bangumiItem;
     final title = CollectLibraryQuery.titleOf(entry);
     final airDate = DateTime.tryParse(item.airDate);
-    final rating = showRating ? collectRatingLabel(item) : null;
+    final rating = showRating ? collectRatingLabel(item, interest: BangumiInterestStore.instance.get(item.id)) : null;
     final metadata = [
       if (airDate != null) '${airDate.year} 年',
       if (rating != null) rating,

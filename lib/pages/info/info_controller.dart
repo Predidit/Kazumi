@@ -8,6 +8,7 @@ import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:mobx/mobx.dart';
+import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/modules/comments/comment_item.dart';
 import 'package:kazumi/modules/characters/character_item.dart';
@@ -56,6 +57,16 @@ abstract class _InfoController with Store {
   int _relationRequestGeneration = 0;
 
   bool _isFillingInterestUserProfile = false;
+  User? _interestUser;
+  int? _profileSession;
+
+  BangumiInterest? get interest => BangumiInterestStore.instance
+      .get(bangumiItem.id)
+      ?.copyWithUser(
+        user: _profileSession == BangumiInterestStore.instance.session
+            ? _interestUser
+            : null,
+      );
 
   int _commentsOffset = 0;
 
@@ -65,7 +76,7 @@ abstract class _InfoController with Store {
   }
 
   Future<bool> fillInterestUserProfileIfNeeded() async {
-    final interest = bangumiItem.interest;
+    final interest = this.interest;
     if (interest == null || interest.hasUserProfile) {
       return false;
     }
@@ -73,13 +84,14 @@ abstract class _InfoController with Store {
       return false;
     }
     _isFillingInterestUserProfile = true;
+    final session = BangumiInterestStore.instance.session;
     try {
       final user = await BangumiApi.getCurrentUser();
-      if (user == null) {
+      if (user == null || session != BangumiInterestStore.instance.session) {
         return false;
       }
-      bangumiItem.interest = interest.copyWithUser(user: user);
-      await collectController.updateLocalCollect(bangumiItem);
+      _interestUser = user;
+      _profileSession = session;
       return true;
     } catch (e) {
       KazumiLogger()
@@ -91,7 +103,7 @@ abstract class _InfoController with Store {
   }
 
   void _removeCurrentUserFromPublicComments() {
-    final interest = bangumiItem.interest;
+    final interest = this.interest;
     if (interest == null) return;
     final userId = interest.user?.id;
     if (userId == null) return;
@@ -112,6 +124,9 @@ abstract class _InfoController with Store {
   }
 
   Future<void> _updateBangumiInfoByID(int id, {required String type}) async {
+    final interests = BangumiInterestStore.instance;
+    final session = interests.session;
+    final revision = interests.revision(id);
     final value = await BangumiApi.getBangumiInfoByID(id);
     if (value == null) {
       return;
@@ -128,16 +143,10 @@ abstract class _InfoController with Store {
       bangumiItem.ratingScore = value.ratingScore;
       bangumiItem.votes = value.votes;
       bangumiItem.votesCount = value.votesCount;
-      final incomingInterest = value.interest;
-      final previousInterest = bangumiItem.interest;
-      if (incomingInterest == null) {
-        bangumiItem.interest = null;
-      } else if (previousInterest == null || !previousInterest.hasUserProfile) {
-        bangumiItem.interest = incomingInterest;
-      } else {
-        bangumiItem.interest =
-            incomingInterest.copyWithUser(user: previousInterest.user);
-      }
+    }
+    if (GStorage.getSetting(SettingsKeys.bangumiSyncEnable)) {
+      await interests.put(id, value.interest,
+          session: session, expectedRevision: revision);
     }
     await collectController.updateLocalCollect(bangumiItem);
   }
@@ -269,30 +278,32 @@ abstract class _InfoController with Store {
       requestGeneration == _relationRequestGeneration &&
       bangumiItem.id == subjectId;
 
-  Future<bool> rateBangumi(BangumiReview review,
-      {required int localType}) async {
+  Future<bool> rateBangumi(
+    BangumiReview review, {
+    required int localType,
+  }) async {
+    final interests = BangumiInterestStore.instance;
+    final session = interests.session;
+    final subjectId = bangumiItem.id;
     final updated = await BangumiApi.addOrUpdateBangumiEvaluationBySubjectID(
-      bangumiItem.id,
+      subjectId,
       localType,
       comment: review.comment,
       rate: review.score,
       tags: review.tags,
     );
-    if (!updated) return false;
+    if (!updated || session != interests.session) return false;
 
-    bangumiItem.interest = BangumiInterest.mergeLocalSubmission(
-      previous: bangumiItem.interest,
+    final reviewInterest = BangumiInterest.mergeLocalSubmission(
+      previous: interests.get(subjectId),
       rate: review.score,
       comment: review.comment,
       tags: review.tags,
     );
-    await collectController.updateLocalCollect(bangumiItem);
+    await interests.put(subjectId, reviewInterest, session: session);
+    if (bangumiItem.id != subjectId) return true;
     await fillInterestUserProfileIfNeeded();
-    await GStorage.appendCollectChange(
-      bangumiId: bangumiItem.id,
-      action: 2,
-      type: localType,
-    );
+    if (session != interests.session || bangumiItem.id != subjectId) return true;
     _removeCurrentUserFromPublicComments();
     await refreshBangumiCommentsSilently(bangumiItem.id);
     await refreshBangumiInfoByID(bangumiItem.id);

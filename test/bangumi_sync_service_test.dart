@@ -60,22 +60,20 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  test('disabling sync clears personal data and connection state', () async {
+  test('disabling sync clears personal data but keeps the validated account', () async {
     await bangumi.ping();
     final interests = BangumiInterestStore.instance;
-    await interests.put(1, BangumiInterest.fromJson({'id': 1, 'rate': 6}),
-        session: interests.session);
+    await interests.begin(1).commit({1: BangumiInterest.fromJson({'id': 1, 'rate': 6})});
     await bangumi.setEnabled(false);
     expect(interests.get(1), isNull);
-    expect(bangumi.initialized, isFalse);
+    expect(bangumi.initialized, isTrue);
     expect(GStorage.getSetting(SettingsKeys.bangumiSyncEnable), isFalse);
   });
 
   test('changing the validated account clears previous personal data', () async {
     await bangumi.ping();
     final interests = BangumiInterestStore.instance;
-    await interests.put(1, BangumiInterest.fromJson({'id': 1, 'rate': 6}),
-        session: interests.session);
+    await interests.begin(1).commit({1: BangumiInterest.fromJson({'id': 1, 'rate': 6})});
     adapter.respond = (_) async => _user('replacement-user');
     await bangumi.saveToken('replacement-token');
     expect(interests.get(1), isNull);
@@ -92,11 +90,7 @@ void main() {
         'images': {'large': ''},
         'rating': {'score': 8.2},
       };
-      await interests.put(
-        1,
-        BangumiInterest.fromJson({'id': 1, 'rate': 5}),
-        session: interests.session,
-      );
+      await interests.begin(1).commit({1: BangumiInterest.fromJson({'id': 1, 'rate': 5})});
       await GStorage.putCollectible(
         CollectedBangumi(BangumiItem.fromJson(subject), DateTime(2026), 1),
       );

@@ -30,7 +30,7 @@ class _CollectPosterCard extends StatelessWidget {
       (showStatus && scaler.scale(11) * 2 > width - 56);
   static double _compactActionsHeight(double width, TextScaler scaler,
       {required bool showRating, required bool showStatus}) {
-    final detailsHeight = (showRating ? _detailsHeight(scaler) : 0.0) +
+    final detailsHeight = (showRating ? _detailsHeight(scaler) * 2 : 0.0) +
         (showStatus ? _statusHeight(scaler) : 0.0) +
         (showRating && showStatus ? 2.0 : 0.0);
     return _stackCompactActions(width, scaler,
@@ -65,11 +65,11 @@ class _CollectPosterCard extends StatelessWidget {
     final rating = showRating ? collectRatingLabel(item, interest: BangumiInterestStore.instance.get(item.id)) : null;
     final showDetails = showStatus || showRating;
 
-    Widget detailLine(String value, {bool status = false}) => SizedBox(
-          height: status ? _statusHeight(scaler) : _detailsHeight(scaler),
+    Widget detailLine(String value, {bool status = false, int maxLines = 1}) => SizedBox(
+          height: (status ? _statusHeight(scaler) : _detailsHeight(scaler)) * maxLines,
           child: Text(
             value,
-            maxLines: 1,
+            maxLines: maxLines,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               fontSize: status ? 11 : 12,
@@ -103,7 +103,7 @@ class _CollectPosterCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (showRating)
-                    detailLine(rating ?? ''),
+                    detailLine(rating ?? '', maxLines: 2),
                   if (showStatus) ...[
                     if (showRating) const SizedBox(height: 2),
                     detailLine(type.label, status: true),

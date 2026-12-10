@@ -358,13 +358,14 @@ class BangumiApi {
     }
   }
 
-  static Future<BangumiItem?> getBangumiInfoByID(int id) async {
+  static Future<BangumiItem?> getBangumiInfoByID(int id, {bool personal = false}) async {
     try {
       final jsonData = await _client.get(
         ApiEndpoints.formatUrl(
             ApiEndpoints.bangumiAPINextDomain +
                 ApiEndpoints.bangumiInfoByIDNext,
             [id]),
+        requiresAuth: personal,
       );
       return BangumiItem.fromJson(jsonData);
     } catch (e) {

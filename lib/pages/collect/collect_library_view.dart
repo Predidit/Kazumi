@@ -148,12 +148,7 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: BangumiInterestStore.instance,
-        builder: (context, _) => _buildLibrary(context),
-      );
-
-  Widget _buildLibrary(BuildContext context) {
+  Widget build(BuildContext context) {
     final query = CollectLibraryQuery(widget.entries, _query);
     final platform = Theme.of(context).platform;
     final mobile =
@@ -346,7 +341,7 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
 
   Widget _results(CollectLibraryQuery query, CollectType? type,
       {required double inset, required double contentWidth}) {
-    return Builder(builder: (context) {
+    return ListenableBuilder(listenable: BangumiInterestStore.instance, builder: (context, _) {
       final entries = query.results(type, _sort);
       return ScrollbarTheme(
         data: ScrollbarTheme.of(context).copyWith(crossAxisMargin: 0),

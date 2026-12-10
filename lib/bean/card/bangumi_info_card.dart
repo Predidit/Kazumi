@@ -14,11 +14,13 @@ class BangumiInfoCardV extends StatelessWidget {
     required this.bangumiItem,
     required this.isLoading,
     required this.showRating,
+    this.personalRating,
   });
 
   final BangumiItem bangumiItem;
   final bool isLoading;
   final bool showRating;
+  final int? personalRating;
 
   @override
   Widget build(BuildContext context) {
@@ -184,7 +186,7 @@ class BangumiInfoCardV extends StatelessWidget {
                         LayoutBreakpoint.compact['width']! &&
                     !isLoading)
                   Flexible(
-                    child: BangumiRatingChart(bangumiItem: bangumiItem),
+                    child: BangumiRatingChart(bangumiItem: bangumiItem, personalRating: personalRating),
                   ),
               ],
             ),

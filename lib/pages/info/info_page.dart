@@ -194,7 +194,7 @@ class _InfoPageState extends State<InfoPage>
       bangumiItem: infoController.bangumiItem,
       interest: infoController.interest,
       onSubmit: (review) async {
-        if (session != BangumiInterestStore.instance.session) return false;
+        if (!session.isActive) return false;
         return infoController.rateBangumi(review, localType: localType);
       },
     );
@@ -333,12 +333,7 @@ class _InfoPageState extends State<InfoPage>
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: BangumiInterestStore.instance,
-        builder: (context, _) => _buildPage(context),
-      );
-
-  Widget _buildPage(BuildContext context) {
+  Widget build(BuildContext context) {
     final showWindowButton = DesktopWindowConfig.showWindowButton;
     final topOffset = Platform.isMacOS && showWindowButton ? 22.0 : 0.0;
     return Scaffold(
@@ -399,7 +394,7 @@ class _InfoPageState extends State<InfoPage>
                     topOffset,
                 flexibleSpace: FlexibleSpaceBar(
                   collapseMode: CollapseMode.pin,
-                  background: Observer(builder: (context) {
+                  background: ListenableBuilder(listenable: BangumiInterestStore.instance, builder: (context, _) => Observer(builder: (context) {
                     final showBangumiInfoSkeleton =
                         _isShowingBangumiInfoSkeleton;
                     return Stack(
@@ -424,6 +419,7 @@ class _InfoPageState extends State<InfoPage>
                                 padding: const EdgeInsets.fromLTRB(
                                     16, kToolbarHeight, 16, 0),
                                 child: BangumiInfoCardV(
+                                  personalRating: infoController.interest?.personalRating,
                                   bangumiItem: infoController.bangumiItem,
                                   isLoading: showBangumiInfoSkeleton,
                                   showRating: showRating,
@@ -434,7 +430,7 @@ class _InfoPageState extends State<InfoPage>
                         ),
                       ],
                     );
-                  }),
+                  })),
                 ),
                 forceElevated: innerBoxIsScrolled,
                 bottom: TabBar(
@@ -448,7 +444,7 @@ class _InfoPageState extends State<InfoPage>
             ),
           ];
         },
-        body: Observer(builder: (context) {
+        body: ListenableBuilder(listenable: BangumiInterestStore.instance, builder: (context, _) => Observer(builder: (context) {
           final showBangumiInfoSkeleton = _isShowingBangumiInfoSkeleton;
           return InfoTabView(
             tabController: infoTabController,
@@ -475,7 +471,7 @@ class _InfoPageState extends State<InfoPage>
             loadRelations: loadRelations,
             isLoading: showBangumiInfoSkeleton,
           );
-        }),
+        })),
       ),
       floatingActionButton: FloatingActionButton.extended(
         tooltip: '开始观看',

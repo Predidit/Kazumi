@@ -3,19 +3,17 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/utils/async_serial_queue.dart';
+import 'package:kazumi/utils/async_session.dart';
 import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 
 class BangumiInterestStore extends ChangeNotifier {
   static final instance = BangumiInterestStore();
-
   final _writes = AsyncSerialQueue();
+  final _sessions = AsyncSessionOwner();
+  late AsyncSession _session = _sessions.begin();
+  AsyncSession get session => _session;
   Box<Map>? _box;
   final _revisions = <int, int>{};
-  Map<int, int> get revisions => Map.of(_revisions);
-  int revision(int subjectId) => _revisions[subjectId] ?? 0;
-  int _session = 0;
-  int get session => _session;
-  Iterable<int> get subjectIds => _box?.keys.whereType<int>() ?? const <int>[];
 
   void initialize(Box<Map> box) => _box = box;
 
@@ -26,54 +24,78 @@ class BangumiInterestStore extends ChangeNotifier {
         : BangumiInterest.fromJson(Map<String, dynamic>.from(data));
   }
 
-  Future<void> put(
-    int subjectId,
-    BangumiInterest? interest, {
-    required int session,
-    int? expectedRevision,
-  }) => _writes.run(() async {
-    if (session != _session ||
-        (expectedRevision != null && expectedRevision != revision(subjectId))) {
-      return;
+  BangumiInterestWrite begin([int? subjectId]) => BangumiInterestWrite._(
+    this,
+    session,
+    subjectId == null
+        ? Map.of(_revisions)
+        : {subjectId: _revisions[subjectId] ?? 0},
+  );
+
+  Future<void> _commit(
+    BangumiInterestWrite write,
+    Map<int, BangumiInterest?> changes,
+  ) => _writes.run(() async {
+    if (!write._session.isActive) return;
+    final values = <int, Map>{};
+    final deleted = <int>[];
+    for (final entry in changes.entries) {
+      final id = entry.key;
+      if ((_revisions[id] ?? 0) != (write._revisions[id] ?? 0)) continue;
+      final data = entry.value?.toJson();
+      if (jsonEncode(_box!.get(id)) == jsonEncode(data)) continue;
+      if (data == null) {
+        deleted.add(id);
+      } else {
+        values[id] = data;
+      }
     }
-    final box = _box!;
-    final data = interest?.toJson();
-    if (jsonEncode(box.get(subjectId)) == jsonEncode(data)) return;
-    if (data == null) {
-      await box.delete(subjectId);
-    } else {
-      await box.put(subjectId, data);
+    if (values.isEmpty && deleted.isEmpty) return;
+    if (values.isNotEmpty) await _box!.putAll(values);
+    if (deleted.isNotEmpty) await _box!.deleteAll(deleted);
+    for (final id in [...values.keys, ...deleted]) {
+      _revisions[id] = (_revisions[id] ?? 0) + 1;
     }
-    _revisions[subjectId] = revision(subjectId) + 1;
     notifyListeners();
   });
 
   Future<void> setAccount(String username, {Future<void> Function()? commit}) =>
       _writes.run(() async {
-        final box = _box!;
-        if (box.get('account')?['username'] == username) {
+        if (_box!.get('account')?['username'] == username) {
           await commit?.call();
           return;
         }
-        _session++;
+        _session = _sessions.begin();
         try {
-          await box.clear();
+          await _box!.clear();
           _revisions.clear();
-          await box.put('account', {'username': username});
+          await _box!.put('account', {'username': username});
           await commit?.call();
         } finally {
-          // Reject requests started before the credential change completed.
-          _session++;
+          _session = _sessions.begin();
           notifyListeners();
         }
       });
 
   Future<void> clear() async {
-    _session++;
+    _sessions.cancel();
     await _writes.run(() async {
-      await _box!.clear();
-      _revisions.clear();
-      notifyListeners();
+      try {
+        await _box!.clear();
+        _revisions.clear();
+      } finally {
+        _session = _sessions.begin();
+        notifyListeners();
+      }
     });
   }
+}
+
+class BangumiInterestWrite {
+  BangumiInterestWrite._(this._store, this._session, this._revisions);
+  final BangumiInterestStore _store;
+  final AsyncSession _session;
+  final Map<int, int> _revisions;
+  Future<void> commit(Map<int, BangumiInterest?> changes) =>
+      _store._commit(this, changes);
 }

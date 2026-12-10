@@ -75,7 +75,7 @@ class BangumiCollection {
         'count': <int>[],
       },
       'info': '',
-    })..interest = interest;
+    });
   }
 
   factory BangumiCollection.fromJson(Map json) {

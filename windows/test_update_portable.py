@@ -1,6 +1,7 @@
 """Windows integration tests for the updater's prepare/quit/apply handshake."""
 
 import hashlib
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import subprocess
@@ -14,6 +15,7 @@ class PortableUpdateTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
+        self.archive = self.base / "update.zip"
         self.app = self.base / "Kazumi 便携 & [test]"
         (self.app / "data").mkdir(parents=True)
         self.entries = {
@@ -28,8 +30,8 @@ class PortableUpdateTest(unittest.TestCase):
         for name, content in self.old.items():
             (self.app / name).write_bytes(content)
 
-    def apply(self, *, bad_hash=False, cancel=False):
-        archive = self.base / "update.zip"
+    def apply(self, *, bad_hash=False, cancel=False, hold_zip=False):
+        archive = self.archive
         with zipfile.ZipFile(archive, "w") as z:
             for name, data in self.entries.items():
                 z.writestr(name, data)
@@ -39,7 +41,7 @@ class PortableUpdateTest(unittest.TestCase):
         with subprocess.Popen(["cmd.exe", "/d", "/q"], stdin=subprocess.PIPE,
                               stdout=subprocess.DEVNULL) as parent:
             try:
-                with subprocess.Popen(
+                with ExitStack() as handles, subprocess.Popen(
                     [str(shell), "-NoProfile", "-NonInteractive", "-Command", script],
                     env=dict(os.environ, KAZUMI_UPDATE_EXE=str(self.app / "kazumi.exe"),
                              KAZUMI_UPDATE_PID=str(parent.pid), KAZUMI_UPDATE_ZIP=str(archive),
@@ -51,6 +53,9 @@ class PortableUpdateTest(unittest.TestCase):
                     first = helper.stdout.readline().decode("utf-8").strip()
                     if first == "READY":
                         self.assert_old()
+                        self.assertTrue(archive.exists())
+                        if hold_zip:
+                            handles.enter_context(archive.open("rb"))
                         if not cancel:
                             helper.stdin.write(b"APPLY\n")
                             helper.stdin.flush()
@@ -66,17 +71,28 @@ class PortableUpdateTest(unittest.TestCase):
             self.assertEqual((self.app / name).read_bytes(), data)
 
     def test_upgrade(self):
+        other = self.base / "other.zip"
+        other.write_bytes(b"keep")
         code, first, tail = self.apply()
         self.assertEqual((code, first), (0, "READY"), tail)
         for name, data in self.entries.items():
             self.assertEqual((self.app / name).read_bytes(), data)
         self.assertEqual((self.app / "user-data").read_bytes(), b"keep")
         self.assertFalse(list(self.app.glob(".kazumi-update*")))
+        self.assertFalse(self.archive.exists())
+        self.assertEqual(other.read_bytes(), b"keep")
+
+    def test_locked_zip_does_not_roll_back_successful_update(self):
+        code, first, tail = self.apply(hold_zip=True)
+        self.assertEqual((code, first), (0, "READY"), tail)
+        self.assertTrue(self.archive.exists())
+        self.assertEqual((self.app / "kazumi.exe").read_bytes(), b"new runner")
 
     def test_rollback_after_partial_install(self):
         (self.app / "new file").mkdir()
         code, first, _ = self.apply()
         self.assertEqual((code, first), (1, "READY"))
+        self.assertTrue(self.archive.exists())
         self.assert_old()
         self.assertTrue((self.app / "new file").is_dir())
         self.assertFalse((self.app / "new-dir").exists())
@@ -84,12 +100,14 @@ class PortableUpdateTest(unittest.TestCase):
 
     def test_cancel_before_quit(self):
         self.assertEqual(self.apply(cancel=True)[:2], (1, "READY"))
+        self.assertTrue(self.archive.exists())
         self.assert_old()
 
     def test_changed_zip(self):
         code, first, _ = self.apply(bad_hash=True)
         self.assertEqual(code, 1)
         self.assertIn("checksum mismatch", first)
+        self.assertTrue(self.archive.exists())
         self.assert_old()
 
     def test_outside_path(self):

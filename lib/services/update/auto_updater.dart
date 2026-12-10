@@ -8,7 +8,7 @@ import 'package:kazumi/request/clients/download_http_client.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/platform/app_exit.dart';
-import 'package:kazumi/services/platform/msix_path_provider.dart';
+import 'package:kazumi/services/platform/windows_package_identity.dart';
 import 'package:kazumi/services/update/update_download_source.dart';
 import 'package:kazumi/services/update/update_downloader.dart';
 import 'package:kazumi/services/update/windows_portable_update.dart';
@@ -123,7 +123,7 @@ class AutoUpdater {
 
   List<InstallationType> _detectAvailableInstallationTypes() {
     if (Platform.isWindows) {
-      return windowsUpdateTypes(currentPackageFamilyName());
+      return windowsUpdateTypes(currentPackageFamilyName);
     }
     if (Platform.isLinux) {
       return [InstallationType.linuxDeb, InstallationType.linuxTar];
@@ -303,7 +303,7 @@ class AutoUpdater {
 
       if (updateInfo.recommendedInstallationType ==
               InstallationType.windowsPortable &&
-          currentPackageFamilyName() == null) {
+          currentPackageFamilyName == null) {
         try {
           await prepareWindowsPortableUpdate(downloadPath, expectedHash);
           await AppExit.quit();
@@ -347,9 +347,14 @@ class AutoUpdater {
       {String? installError}) {
     final isZip = updateInfo.recommendedInstallationType ==
         InstallationType.windowsPortable;
-    final portableDir = isZip && currentPackageFamilyName() == null
+    final portableDir = isZip && currentPackageFamilyName == null
         ? File(Platform.resolvedExecutable).parent.path
         : null;
+    final hint = switch ((isZip, portableDir)) {
+      (false, _) => '安装过程中应用将会退出',
+      (true, null) => '请将压缩包解压到便携版目录，然后运行其中的 kazumi.exe。',
+      _ => '打开压缩包后，应用将退出。请将压缩包内的全部文件解压并覆盖到下方目录，再用原快捷方式启动。',
+    };
     KazumiDialog.show(
       builder: (context) {
         return AlertDialog(
@@ -375,17 +380,17 @@ class AutoUpdater {
               const SizedBox(height: 12),
               if (installError != null) Text(installError),
               Text(
-                isZip
-                    ? (portableDir == null
-                        ? '请将压缩包解压到便携版目录，然后运行其中的 kazumi.exe。'
-                        : '打开压缩包后，应用将退出。请将压缩包内的全部文件解压并覆盖到下方目录，再用原快捷方式启动。')
-                    : '安装过程中应用将会退出',
+                hint,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.error,
                   fontSize: 12,
                 ),
               ),
-              if (portableDir != null) SelectableText(portableDir),
+              if (portableDir != null) ...[
+                const SizedBox(height: 4),
+                Text('便携版目录', style: Theme.of(context).textTheme.labelSmall),
+                SelectableText(portableDir),
+              ],
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(8),
@@ -459,10 +464,13 @@ class AutoUpdater {
   void _installUpdate(
       String filePath, InstallationType installationType) async {
     try {
+      if (installationType == InstallationType.windowsPortable) {
+        await Process.start('explorer.exe', [filePath.replaceAll('/', r'\')]);
+        if (currentPackageFamilyName == null) await AppExit.quit();
+        return;
+      }
       KazumiDialog.showToast(
-          message: installationType == InstallationType.windowsPortable
-              ? '准备打开压缩包，应用即将退出...'
-              : '准备安装更新，应用即将退出...');
+          message: '准备安装更新，应用即将退出...');
 
       await Future.delayed(const Duration(seconds: 2));
 
@@ -474,8 +482,6 @@ class AutoUpdater {
           } else {
             throw 'Could not launch $fileUri';
           }
-        } else {
-          await Process.start('explorer.exe', [filePath]);
         }
         await Future.delayed(const Duration(seconds: 1));
         await AppExit.quit();
@@ -513,11 +519,10 @@ class AutoUpdater {
       if (Platform.isWindows) {
         if (type == FileSystemEntityType.file) {
           final arg = '/select,${filePath.replaceAll('/', r'\')}';
-          await Process.start('explorer.exe', [arg], runInShell: true);
+          await Process.start('explorer.exe', [arg]);
         } else {
           await Process.start(
-              'explorer.exe', [targetDirOrFile.replaceAll('/', r'\')],
-              runInShell: true);
+              'explorer.exe', [targetDirOrFile.replaceAll('/', r'\')]);
         }
       } else if (Platform.isMacOS) {
         if (type == FileSystemEntityType.file) {

@@ -19,6 +19,7 @@ $installed = New-Object 'System.Collections.Generic.List[string]'
 $createdDirs = New-Object 'System.Collections.Generic.Stack[string]'
 $ready = $false
 $keepBackup = $false
+$applied = $false
 try {
     if ($env:KAZUMI_UPDATE_PID) {
         $parent = [Diagnostics.Process]::GetProcessById([int]$env:KAZUMI_UPDATE_PID)
@@ -35,40 +36,38 @@ try {
     [void][IO.Directory]::CreateDirectory($staged)
     [void][IO.Directory]::CreateDirectory($backup)
     $stream = [IO.File]::OpenRead($env:KAZUMI_UPDATE_ZIP)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+    finally { $sha.Dispose() }
+    if ($digest -ine $env:KAZUMI_UPDATE_SHA256) { throw 'ZIP checksum mismatch' }
+    $stream.Position = 0
+    $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $true)
     try {
-        $sha = [Security.Cryptography.SHA256]::Create()
-        try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
-        finally { $sha.Dispose() }
-        if ($digest -ine $env:KAZUMI_UPDATE_SHA256) { throw 'ZIP checksum mismatch' }
-        $stream.Position = 0
-        $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read)
-        try {
-            foreach ($entry in $zip.Entries) {
-                $name = $entry.FullName.Replace('/', '\')
-                if (!$entry.Name) { continue }
-                $parts = $name.Split('\')
-                if ($parts[0] -like '.kazumi-update*') { throw 'Reserved update path' }
-                $target = $root
-                foreach ($part in $parts) {
-                    if (!$part -or $part.EndsWith('.') -or $part.EndsWith(' ') -or
-                        $part.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or
-                        $part -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)') {
-                        throw ('Invalid ZIP entry: ' + $name)
-                    }
-                    $target = [IO.Path]::Combine($target, $part)
-                    if (Test-Path -LiteralPath $target) { Assert-RegularPath $target }
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName.Replace('/', '\')
+            if (!$entry.Name) { continue }
+            $parts = $name.Split('\')
+            if ($parts[0] -like '.kazumi-update*') { throw 'Reserved update path' }
+            $target = $root
+            foreach ($part in $parts) {
+                if (!$part -or $part.EndsWith('.') -or $part.EndsWith(' ') -or
+                    $part.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or
+                    $part -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)') {
+                    throw ('Invalid ZIP entry: ' + $name)
                 }
-                $path = [IO.Path]::Combine($staged, $name)
-                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
-                $out = [IO.File]::Open($path, [IO.FileMode]::CreateNew)
-                try {
-                    $inputStream = $entry.Open()
-                    try { $inputStream.CopyTo($out) } finally { $inputStream.Dispose() }
-                } finally { $out.Dispose() }
-                $files.Add($name)
+                $target = [IO.Path]::Combine($target, $part)
+                if (Test-Path -LiteralPath $target) { Assert-RegularPath $target }
             }
-        } finally { $zip.Dispose() }
-    } finally { $stream.Dispose() }
+            $path = [IO.Path]::Combine($staged, $name)
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+            $out = [IO.File]::Open($path, [IO.FileMode]::CreateNew)
+            try {
+                $inputStream = $entry.Open()
+                try { $inputStream.CopyTo($out) } finally { $inputStream.Dispose() }
+            } finally { $out.Dispose() }
+            $files.Add($name)
+        }
+    } finally { $zip.Dispose() }
     foreach ($required in @($exeName, 'data\app.so', 'flutter_windows.dll')) {
         if ($files -notcontains $required) { throw ('Incomplete Kazumi ZIP: ' + $required) }
     }
@@ -105,6 +104,7 @@ try {
         $installed.Add($name)
     }
     [IO.File]::Move([IO.Path]::Combine($staged, $exeName), $env:KAZUMI_UPDATE_EXE)
+    $applied = $true
 } catch {
     $message = $_.Exception.Message
     try {
@@ -131,6 +131,12 @@ try {
     }
     exit 1
 } finally {
+    # Keep the verified archive locked until installation or rollback is complete.
+    if ($stream) { $stream.Dispose() }
+    if ($applied) {
+        # A reader or antivirus can still hold the ZIP. Cleanup is best effort.
+        try { [IO.File]::Delete($env:KAZUMI_UPDATE_ZIP) } catch [IO.IOException] { } catch [UnauthorizedAccessException] { }
+    }
     if (!$keepBackup -and [IO.Directory]::Exists($work)) {
         try { [IO.Directory]::Delete($work, $true) } catch { }
     }

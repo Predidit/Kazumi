@@ -98,8 +98,9 @@ class BangumiSyncService extends ChangeNotifier {
       notifyListeners();
       try {
         final name = await _validateToken(token);
-        await GStorage.putSetting(SettingsKeys.bangumiAccessToken, token);
-        await BangumiInterestStore.instance.setAccount(name);
+        await BangumiInterestStore.instance.setAccount(name,
+            commit: () =>
+                GStorage.putSetting(SettingsKeys.bangumiAccessToken, token));
         _verifiedToken = token;
         _username = name;
         _lastError = null;
@@ -177,6 +178,7 @@ class BangumiSyncService extends ChangeNotifier {
         final interests = BangumiInterestStore.instance;
         final session = interests.session;
         final revisions = interests.revisions;
+        final cachedIds = interests.subjectIds.toList();
         final remoteCollection = await BangumiApi.getBangumiCollectibles(
           username: username,
           limit: 50,
@@ -188,6 +190,14 @@ class BangumiSyncService extends ChangeNotifier {
               session: session,
               expectedRevision: revisions[remote.bangumiId] ?? 0);
         }
+        final remoteIds = remoteCollection.map((item) => item.bangumiId).toSet();
+        for (final id in cachedIds.where((id) => !remoteIds.contains(id))) {
+          final item = await BangumiApi.getBangumiInfoByID(id);
+          if (item != null) {
+            await interests.put(id, item.interest,
+                session: session, expectedRevision: revisions[id] ?? 0);
+          }
+        }
         final mergePlan = CollectSyncMerger.planBangumi(
           localCollectibles: GStorage.collectibles.values.toList(),
           remoteCollections: remoteCollection,
@@ -196,7 +206,7 @@ class BangumiSyncService extends ChangeNotifier {
         final totalOperations = mergePlan.totalOperations;
 
         if (totalOperations == 0) {
-          onProgress?.call('未发现状态差异，无需同步', 1, 1);
+          onProgress?.call('Bangumi 状态与个人评价同步完成', 1, 1);
           return;
         }
 
@@ -252,7 +262,7 @@ class BangumiSyncService extends ChangeNotifier {
                 '${priority.label}：正在更新本地冲突状态', syncedCount, totalOperations);
           }
         }
-        onProgress?.call('Bangumi 状态同步完成', 1, 1);
+        onProgress?.call('Bangumi 状态与个人评价同步完成', 1, 1);
       } catch (e) {
         KazumiLogger().e('Bangumi sync failed', error: e);
         rethrow;

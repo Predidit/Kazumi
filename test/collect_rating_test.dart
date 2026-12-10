@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_chart/fl_chart.dart';
@@ -83,6 +84,23 @@ void main() {
     await interests.setAccount('first-user');
     expect(interests.get(1)!.rate, 6);
     await interests.setAccount('second-user');
+    expect(interests.get(1), isNull);
+  });
+
+  test('requests during account commit cannot restore old data', () async {
+    final started = Completer<void>();
+    final ready = Completer<void>();
+    final switching = interests.setAccount(
+      'second-user',
+      commit: () {
+        started.complete();
+        return ready.future;
+      },
+    );
+    await started.future;
+    final stale = interests.put(1, _interest(6), session: interests.session);
+    ready.complete();
+    await Future.wait([switching, stale]);
     expect(interests.get(1), isNull);
   });
 

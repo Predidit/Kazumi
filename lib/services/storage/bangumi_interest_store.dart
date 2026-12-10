@@ -15,6 +15,7 @@ class BangumiInterestStore extends ChangeNotifier {
   int revision(int subjectId) => _revisions[subjectId] ?? 0;
   int _session = 0;
   int get session => _session;
+  Iterable<int> get subjectIds => _box?.keys.whereType<int>() ?? const <int>[];
 
   void initialize(Box<Map> box) => _box = box;
 
@@ -47,15 +48,25 @@ class BangumiInterestStore extends ChangeNotifier {
     notifyListeners();
   });
 
-  Future<void> setAccount(String username) => _writes.run(() async {
-    final box = _box!;
-    if (box.get('account')?['username'] == username) return;
-    _session++;
-    await box.clear();
-    _revisions.clear();
-    await box.put('account', {'username': username});
-    notifyListeners();
-  });
+  Future<void> setAccount(String username, {Future<void> Function()? commit}) =>
+      _writes.run(() async {
+        final box = _box!;
+        if (box.get('account')?['username'] == username) {
+          await commit?.call();
+          return;
+        }
+        _session++;
+        try {
+          await box.clear();
+          _revisions.clear();
+          await box.put('account', {'username': username});
+          await commit?.call();
+        } finally {
+          // Reject requests started before the credential change completed.
+          _session++;
+          notifyListeners();
+        }
+      });
 
   Future<void> clear() async {
     _session++;

@@ -8,9 +8,12 @@ import 'package:kazumi/bean/card/bangumi_rating_chart.dart';
 import 'package:kazumi/modules/bangumi/bangumi_collection.dart';
 import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
+import 'package:kazumi/modules/bangumi/sync_priority.dart';
+import 'package:kazumi/modules/collect/collect_change_module.dart';
 import 'package:kazumi/modules/collect/collect_layout.dart';
 import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/modules/collect/collect_rating.dart';
+import 'package:kazumi/modules/collect/collect_sync_merger.dart';
 import 'package:kazumi/modules/collect/collect_type.dart';
 import 'package:kazumi/pages/collect/collect_library_view.dart';
 
@@ -29,50 +32,53 @@ void main() {
   });
 
   test('remote collections keep personal and community ratings', () {
-    final remote = BangumiCollection.fromJson({
-      'subject_id': 1,
-      'type': 2,
-      'rate': 6,
-      'updated_at': '2026-12-09T00:00:00Z',
-      'subject': {'id': 1, 'name': 'Example', 'score': 8.2},
-    }).toBangumiItem();
+    final remote = _remoteReview({'type': 2}).toBangumiItem();
     expect(remote.personalRating, 6);
     expect(remote.ratingScore, 8.2);
     expect(collectRatingLabel(remote), '我的评分 6 分');
   });
 
-  test('ratings and clearing survive closing and reopening Hive', () async {
-    final directory = await Directory.systemTemp.createTemp('kazumi_rating_');
-    Hive.init(directory.path);
-    if (!Hive.isAdapterRegistered(0)) {
-      Hive.registerAdapter(BangumiItemAdapter());
-    }
-    try {
-      var box = await Hive.openBox<BangumiItem>('ratings');
-      final item = _item(rate: 6);
-      await box.put(1, item);
-      await box.close();
-      box = await Hive.openBox<BangumiItem>('ratings');
-      final restored = box.get(1)!;
-      expect(restored.personalRating, 6);
-      expect(restored.ratingScore, 8.2);
-      expect(restored.interest!.comment, 'Example review');
-      restored.interest = BangumiInterest.mergeLocalSubmission(
-        previous: restored.interest,
-        rate: 0,
-        comment: '',
-        tags: [],
-      );
-      await box.put(1, restored);
-      await box.close();
-      box = await Hive.openBox<BangumiItem>('ratings');
-      expect(box.get(1)!.personalRating, isNull);
-      expect(collectRatingLabel(box.get(1)!), '平均分 8.2 分');
-      await box.close();
-    } finally {
+  group('Hive persistence', () {
+    late Directory directory;
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('kazumi_rating_');
+      Hive.init(directory.path);
+      Hive.registerAdapter(BangumiItemAdapter(), override: true);
+    });
+    tearDown(() async {
       await Hive.close();
       await directory.delete(recursive: true);
-    }
+    });
+
+    test('ratings and clearing survive reopening', () async {
+      var box = await Hive.openBox<BangumiItem>('ratings');
+      for (final rate in [6, 0]) {
+        final item = box.get(1) ?? _item();
+        item.interest = _interest(rate);
+        await box.put(1, item);
+        await box.close();
+        box = await Hive.openBox<BangumiItem>('ratings');
+        final restored = box.get(1)!;
+        expect(restored.personalRating, rate == 0 ? isNull : rate);
+        expect(restored.ratingScore, 8.2);
+        expect(restored.interest!.comment, 'Example review');
+        expect(
+          collectRatingLabel(restored),
+          rate == 0 ? '平均分 8.2 分' : '我的评分 6 分',
+        );
+      }
+    });
+
+    test('legacy entries load without a personal rating', () async {
+      Hive.registerAdapter<BangumiItem>(_LegacyItemAdapter(), override: true);
+      var box = await Hive.openBox<BangumiItem>('legacy');
+      await box.put(1, _item());
+      await box.close();
+      Hive.registerAdapter<BangumiItem>(BangumiItemAdapter(), override: true);
+      box = await Hive.openBox<BangumiItem>('legacy');
+      expect(box.get(1)!.personalRating, isNull);
+      expect(collectRatingLabel(box.get(1)!), '平均分 8.2 分');
+    });
   });
 
   for (final layout in CollectLayout.values) {
@@ -99,62 +105,141 @@ void main() {
     }
   }
 
-  test('legacy Hive entries load without a personal rating', () async {
-    final directory = await Directory.systemTemp.createTemp('kazumi_legacy_');
-    Hive.init(directory.path);
-    Hive.registerAdapter<BangumiItem>(_LegacyItemAdapter(), override: true);
-    try {
-      var box = await Hive.openBox<BangumiItem>('legacy');
-      await box.put(1, _item());
-      await box.close();
-      Hive.registerAdapter<BangumiItem>(BangumiItemAdapter(), override: true);
-      box = await Hive.openBox<BangumiItem>('legacy');
-      expect(box.get(1)!.personalRating, isNull);
-      expect(collectRatingLabel(box.get(1)!), '平均分 8.2 分');
-      await box.close();
-    } finally {
-      Hive.registerAdapter<BangumiItem>(BangumiItemAdapter(), override: true);
-      await Hive.close();
-      await directory.delete(recursive: true);
-    }
+  for (final (votes, counts) in [
+    (100, List.filled(10, 10)),
+    (0, <int>[]),
+    (0, [3, 2]),
+    (0, List.filled(10, 0)),
+  ]) {
+    testWidgets('chart: $votes votes, counts $counts', (tester) async {
+      final item = _item(rate: 6)..votes = votes;
+      item.votesCount = counts;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: BangumiRatingChart(bangumiItem: item)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final chart = tester.widget<BarChart>(find.byType(BarChart));
+      final groups = chart.data.barGroups;
+      expect(groups, hasLength(10));
+      for (var i = 0; i < 10; i++) {
+        final group = groups[i];
+        final count = i < counts.length ? counts[i] : 0;
+        expect(group.barRods.single.toY, count.toDouble());
+        final tooltip = chart.data.barTouchData.touchTooltipData.getTooltipItem(
+          group,
+          i,
+          group.barRods.single,
+          0,
+        );
+        expect(tooltip!.text, '${votes == 0 ? '0.00' : '10.00'}% ($count人)');
+      }
+      final theme = Theme.of(tester.element(find.byType(BangumiRatingChart)));
+      expect(groups[5].barRods.single.color, theme.colorScheme.tertiary);
+      expect(groups[4].barRods.single.color, theme.disabledColor);
+      expect(find.text('6★'), findsOneWidget);
+    });
+  }
+
+  for (final change in [
+    {'comment': 'Changed review'},
+    {
+      'tags': ['Changed tag'],
+    },
+    {'rate': 9},
+    {'rate': 0, 'comment': '', 'tags': <String>[]},
+    {'ep_status': 3},
+  ]) {
+    test('sync detects interest changes: $change', () {
+      final local = CollectedBangumi(_item(rate: 6), DateTime(2026), 1);
+      final plan = _reviewPlan(local, change);
+      expect(plan.totalOperations, 1);
+      final mutation = plan.conflictLocalUpdates.single;
+      final interest = _remoteReview(change).interest!;
+      expect(mutation.changeAction, 2);
+      expect(mutation.collectible.type, local.type);
+      expect(mutation.collectible.time, local.time);
+      expect(mutation.interest!.toJson(), interest.toJson());
+      expect(mutation.collectible.bangumiItem.votesCount, hasLength(10));
+      expect(local.bangumiItem.interest!.comment, 'Example review');
+      expect(local.bangumiItem.personalRating, 6);
+    });
+  }
+
+  test('unchanged review content does not create another update', () {
+    final local = CollectedBangumi(_item(rate: 6), DateTime(2026), 1);
+    final plan = _reviewPlan(local, {});
+    expect(plan.totalOperations, 0);
   });
 
-  testWidgets('chart highlights personal scores', (tester) async {
-    final item = _item(rate: 6);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 500,
-            child: BangumiRatingChart(bangumiItem: item),
-          ),
-        ),
-      ),
+  for (final priority in BangumiSyncPriority.values) {
+    test('review and status changes are planned once: ${priority.name}', () {
+      final local = CollectedBangumi(_item(rate: 6), DateTime(2026), 1);
+      final plan = _reviewPlan(local, {
+        'rate': 9,
+        'type': 2,
+      }, priority: priority);
+      final mutation = plan.conflictLocalUpdates.single;
+      expect(mutation.changeAction, 2);
+      expect(
+        (mutation.interest ?? mutation.collectible.bangumiItem.interest)!.rate,
+        9,
+      );
+      expect(
+        mutation.collectible.type,
+        priority == BangumiSyncPriority.localFirst ? 1 : 4,
+      );
+      expect(
+        plan.conflictUploads,
+        priority == BangumiSyncPriority.localFirst ? hasLength(1) : isEmpty,
+      );
+    });
+  }
+
+  test('review updates propagate to WebDAV with the same status', () {
+    final local = CollectedBangumi(_item(rate: 6), DateTime(2026), 1);
+    final remote = CollectedBangumi(_item(rate: 6), DateTime(2026), 1);
+    final plan = _reviewPlan(local, {'comment': 'Changed review'});
+    final mutation = plan.conflictLocalUpdates.single;
+    mutation.collectible.bangumiItem.interest = mutation.interest;
+    final result = CollectSyncMerger.mergeWebDav(
+      localCollectibles: [mutation.collectible],
+      localChanges: [CollectedBangumiChange(1, 1, mutation.changeAction, 1, 1)],
+      remoteCollectibles: [remote],
+      remoteChanges: [],
     );
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    final chart = tester.widget<BarChart>(find.byType(BarChart));
-    final groups = chart.data.barGroups;
+    expect(result.collectibles.single.type, 1);
     expect(
-      groups.map((group) => group.barRods.single.toY),
-      item.votesCount.map((count) => count.toDouble()),
+      result.collectibles.single.bangumiItem.interest!.comment,
+      'Changed review',
     );
-    final context = tester.element(find.byType(BangumiRatingChart));
-    expect(
-      groups[5].barRods.single.color,
-      Theme.of(context).colorScheme.tertiary,
-    );
-    expect(groups[4].barRods.single.color, Theme.of(context).disabledColor);
-    expect(find.text('6★'), findsOneWidget);
-    final tooltip = chart.data.barTouchData.touchTooltipData.getTooltipItem(
-      groups[5],
-      5,
-      groups[5].barRods.single,
-      0,
-    );
-    expect(tooltip!.text, '10.00% (10人)');
+    expect(result.changes, hasLength(1));
   });
 }
+
+BangumiCollectiblesMergePlan _reviewPlan(
+  CollectedBangumi local,
+  Map<String, dynamic> changes, {
+  BangumiSyncPriority priority = BangumiSyncPriority.localFirst,
+}) => CollectSyncMerger.planBangumi(
+  localCollectibles: [local],
+  remoteCollections: [_remoteReview(changes)],
+  priority: priority,
+);
+
+BangumiCollection _remoteReview(Map<String, dynamic> changes) =>
+    BangumiCollection.fromJson({
+      'subject_id': 1,
+      'type': 3,
+      'rate': 6,
+      'comment': 'Example review',
+      'tags': ['Example'],
+      'updated_at': '2026-12-10T00:00:00Z',
+      'subject': {'id': 1, 'name': 'Example', 'score': 8.2},
+      ...changes,
+    });
 
 class _LegacyItemAdapter extends BangumiItemAdapter {
   @override

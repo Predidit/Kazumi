@@ -8,7 +8,7 @@ import 'package:kazumi/bean/card/bangumi_rating_chart.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 // 视频卡片 - 水平布局
-class BangumiInfoCardV extends StatefulWidget {
+class BangumiInfoCardV extends StatelessWidget {
   const BangumiInfoCardV({
     super.key,
     required this.bangumiItem,
@@ -21,11 +21,6 @@ class BangumiInfoCardV extends StatefulWidget {
   final bool showRating;
 
   @override
-  State<BangumiInfoCardV> createState() => _BangumiInfoCardVState();
-}
-
-class _BangumiInfoCardVState extends State<BangumiInfoCardV> {
-  @override
   Widget build(BuildContext context) {
     return Container(
       height: 300,
@@ -34,9 +29,9 @@ class _BangumiInfoCardVState extends State<BangumiInfoCardV> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            widget.bangumiItem.nameCn == ''
-                ? widget.bangumiItem.name
-                : (widget.bangumiItem.nameCn),
+            bangumiItem.nameCn == ''
+                ? bangumiItem.name
+                : (bangumiItem.nameCn),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.headlineSmall,
@@ -56,9 +51,9 @@ class _BangumiInfoCardVState extends State<BangumiInfoCardV> {
                         transitionOnUserGestures: true,
                         flightShuttleBuilder:
                             NetworkImgLayer.heroFlightShuttleBuilder,
-                        tag: widget.bangumiItem.id,
+                        tag: bangumiItem.id,
                         child: NetworkImgLayer(
-                          src: widget.bangumiItem.images['large'] ?? '',
+                          src: bangumiItem.images['large'] ?? '',
                           width: maxWidth,
                           height: maxHeight,
                           fadeInDuration: const Duration(milliseconds: 0),
@@ -71,7 +66,7 @@ class _BangumiInfoCardVState extends State<BangumiInfoCardV> {
                 SizedBox(width: 16),
                 Flexible(
                   child: Skeletonizer(
-                    enabled: widget.isLoading,
+                    enabled: isLoading,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,9 +87,9 @@ class _BangumiInfoCardVState extends State<BangumiInfoCardV> {
                                     '放送开始:',
                                   ),
                                   Text(
-                                    widget.bangumiItem.airDate == ''
+                                    bangumiItem.airDate == ''
                                         ? '2000-11-11' // Skeleton Loader 占位符
-                                        : widget.bangumiItem.airDate,
+                                        : bangumiItem.airDate,
                                     style: TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.bold,
@@ -104,11 +99,11 @@ class _BangumiInfoCardVState extends State<BangumiInfoCardV> {
                                   ),
                                   SizedBox(height: 8),
                                   Text(
-                                    widget.showRating
-                                        ? '${widget.bangumiItem.votes} 人评分:'
+                                    showRating
+                                        ? '${bangumiItem.votes} 人评分:'
                                         : '*** 人评分:',
                                   ),
-                                  if (widget.isLoading)
+                                  if (isLoading)
                                     // Skeleton Loader 占位符
                                     Text(
                                       '10.0 ********',
@@ -120,12 +115,12 @@ class _BangumiInfoCardVState extends State<BangumiInfoCardV> {
                                             .primary,
                                       ),
                                     ),
-                                  if (!widget.isLoading)
+                                  if (!isLoading)
                                     Row(
                                       children: [
                                         Text(
-                                          widget.showRating
-                                              ? '${widget.bangumiItem.ratingScore}'
+                                          showRating
+                                              ? '${bangumiItem.ratingScore}'
                                               : '***',
                                           style: TextStyle(
                                             fontSize: 16,
@@ -138,8 +133,8 @@ class _BangumiInfoCardVState extends State<BangumiInfoCardV> {
                                         const SizedBox(width: 8),
                                         RatingBarIndicator(
                                           itemCount: 5,
-                                          rating: widget.showRating
-                                              ? widget.bangumiItem.ratingScore
+                                          rating: showRating
+                                              ? bangumiItem.ratingScore
                                                       .toDouble() /
                                                   2
                                               : 0,
@@ -158,8 +153,8 @@ class _BangumiInfoCardVState extends State<BangumiInfoCardV> {
                                     'Bangumi Ranked:',
                                   ),
                                   Text(
-                                    widget.showRating
-                                        ? '#${widget.bangumiItem.rank}'
+                                    showRating
+                                        ? '#${bangumiItem.rank}'
                                         : '***',
                                     style: TextStyle(
                                       fontSize: 20,
@@ -177,19 +172,19 @@ class _BangumiInfoCardVState extends State<BangumiInfoCardV> {
                           width: 120,
                           height: 40,
                           child: CollectButton.extend(
-                            bangumiItem: widget.bangumiItem,
+                            bangumiItem: bangumiItem,
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
-                if (widget.showRating &&
+                if (showRating &&
                     MediaQuery.sizeOf(context).width >=
                         LayoutBreakpoint.compact['width']! &&
-                    !widget.isLoading)
+                    !isLoading)
                   Flexible(
-                    child: BangumiRatingChart(bangumiItem: widget.bangumiItem),
+                    child: BangumiRatingChart(bangumiItem: bangumiItem),
                   ),
               ],
             ),

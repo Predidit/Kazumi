@@ -20,6 +20,10 @@ class _BangumiRatingChartState extends State<BangumiRatingChart> {
     final personal = item.personalRating;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final counts = List.generate(
+      10,
+      (i) => i < item.votesCount.length ? item.votesCount[i] : 0,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -44,8 +48,10 @@ class _BangumiRatingChartState extends State<BangumiRatingChart> {
                 touchTooltipData: BarTouchTooltipData(
                   getTooltipColor: (_) => colors.inverseSurface,
                   getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                    final count = item.votesCount[groupIndex];
-                    final percentage = count / item.votes * 100;
+                    final count = counts[groupIndex];
+                    final percentage = item.votes > 0
+                        ? count / item.votes * 100
+                        : 0.0;
                     return BarTooltipItem(
                       '${percentage.toStringAsFixed(2)}% ($count人)',
                       TextStyle(color: colors.onInverseSurface),
@@ -53,24 +59,26 @@ class _BangumiRatingChartState extends State<BangumiRatingChart> {
                   },
                 ),
               ),
-              barGroups: List<BarChartGroupData>.generate(10, (i) {
-                final isPersonal = personal == i + 1;
-                var color = isPersonal ? colors.tertiary : theme.disabledColor;
-                if (touchedIndex == i) color = colors.primary;
-
-                return BarChartGroupData(
+              barGroups: List.generate(
+                10,
+                (i) => BarChartGroupData(
                   x: i + 1,
                   barRods: [
                     BarChartRodData(
-                      toY: item.votesCount[i].toDouble(),
-                      color: color,
+                      toY: counts[i].toDouble(),
+                      color: touchedIndex == i
+                          ? colors.primary
+                          : personal == i + 1
+                          ? colors.tertiary
+                          : theme.disabledColor,
                       width: 20,
-                      borderRadius:
-                          const BorderRadius.vertical(top: Radius.circular(5)),
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(5),
+                      ),
                     ),
                   ],
-                );
-              }),
+                ),
+              ),
               titlesData: FlTitlesData(
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
@@ -80,9 +88,7 @@ class _BangumiRatingChartState extends State<BangumiRatingChart> {
                       meta: meta,
                       space: 10,
                       child: Text(
-                        personal == value.toInt()
-                            ? '${value.toInt()}★'
-                            : value.toInt().toString(),
+                        '${value.toInt()}${personal == value.toInt() ? '★' : ''}',
                       ),
                     ),
                   ),

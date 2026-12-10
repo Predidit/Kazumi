@@ -59,7 +59,7 @@ class BangumiCollection {
       {this.interest});
 
   BangumiItem toBangumiItem() {
-    final item = BangumiItem.fromJson({
+    return BangumiItem.fromJson({
       'id': bangumiId,
       'type': 2,
       'name': name,
@@ -75,9 +75,7 @@ class BangumiCollection {
         'count': <int>[],
       },
       'info': '',
-    });
-    item.interest = interest;
-    return item;
+    })..interest = interest;
   }
 
   factory BangumiCollection.fromJson(Map json) {

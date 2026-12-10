@@ -142,6 +142,9 @@ class BangumiSyncService extends ChangeNotifier {
   }
 
   Future<void> _applyLocalMutation(BangumiLocalMutation mutation) async {
+    if (mutation.interest != null) {
+      mutation.collectible.bangumiItem.interest = mutation.interest;
+    }
     await GStorage.putCollectible(mutation.collectible);
     // Remote changes must also reach WebDAV's incremental change log.
     await GStorage.appendCollectChange(
@@ -171,20 +174,6 @@ class BangumiSyncService extends ChangeNotifier {
           limit: 50,
           onProgress: onProgress,
         );
-
-        for (final remote in remoteCollection) {
-          final local = GStorage.collectibles.get(remote.bangumiId);
-          final interest = remote.interest;
-          if (local == null ||
-              interest == null ||
-              (local.bangumiItem.interest?.rate ?? 0) == interest.rate) {
-            continue;
-          }
-          local.bangumiItem.interest = interest;
-          await _applyLocalMutation(
-            BangumiLocalMutation(collectible: local, changeAction: 2),
-          );
-        }
 
         final mergePlan = CollectSyncMerger.planBangumi(
           localCollectibles: GStorage.collectibles.values.toList(),

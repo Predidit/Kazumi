@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:kazumi/modules/bangumi/bangumi_collection.dart';
+import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 import 'package:kazumi/modules/bangumi/sync_priority.dart';
 import 'package:kazumi/modules/collect/collect_change_module.dart';
 import 'package:kazumi/modules/collect/collect_module.dart';
@@ -28,10 +30,12 @@ class BangumiLocalMutation {
   const BangumiLocalMutation({
     required this.collectible,
     required this.changeAction,
+    this.interest,
   });
 
   final CollectedBangumi collectible;
   final int changeAction;
+  final BangumiInterest? interest;
 }
 
 class BangumiCollectiblesMergePlan {
@@ -201,6 +205,30 @@ class CollectSyncMerger {
           );
         }
       }
+    }
+
+    final updatedIds = conflictLocalUpdates
+        .map((mutation) => mutation.collectible.bangumiItem.id)
+        .toSet();
+    for (final id in sharedIds) {
+      if (updatedIds.contains(id)) continue;
+      final local = localMap[id]!;
+      final previous = local.bangumiItem.interest;
+      final interest = remoteMap[id]!.interest;
+      if (interest == null ||
+          (previous != null &&
+              previous.rate == interest.rate &&
+              previous.comment == interest.comment &&
+              listEquals(previous.tags, interest.tags) &&
+              previous.epStatus == interest.epStatus &&
+              previous.volStatus == interest.volStatus)) {
+        continue;
+      }
+      conflictLocalUpdates.add(BangumiLocalMutation(
+        collectible: local,
+        changeAction: 2,
+        interest: interest.copyWithUser(user: previous?.user),
+      ));
     }
 
     return BangumiCollectiblesMergePlan(

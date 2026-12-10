@@ -15,9 +15,18 @@ jobs:
       group: qoder-review-${{ github.event.pull_request.number || inputs.pr_number }}
       cancel-in-progress: true
     permissions:
-      contents: read
+      contents: write
       pull-requests: write
     steps:
+      - name: Probe thread resolution with contents write
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api graphql -f query='query { repository(owner: "Predidit", name: "Kazumi") { pullRequest(number: 2951) { reviewThreads(first: 20) { nodes { id isOutdated isResolved } } } } }' \
+            --jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isOutdated and (.isResolved | not)) | .id][0]')
+          echo "thread=$id"
+          gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { isResolved } } }' -f id="$id"
       # The action fetches the PR into a temporary directory itself; never check out the PR head here with secrets in scope.
       - name: Run Qoder code review
         uses: Predidit/qoder-action-neo@feat-qoder

@@ -1,0 +1,38 @@
+---
+name: "Qoder PR review (feat-qoder test)"
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+
+jobs:
+  qoder-review:
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 30
+    concurrency:
+      group: qoder-review-${{ github.event.pull_request.number || inputs.pr_number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # The action fetches the PR into a temporary directory itself; never check out the PR head here with secrets in scope.
+      - name: Run Qoder code review
+        uses: Predidit/qoder-action-neo@feat-qoder
+        with:
+          qoder_personal_access_token: ${{ secrets.QODER_PERSONAL_ACCESS_TOKEN }}
+          pr_number: ${{ github.event.pull_request.number || inputs.pr_number }}
+          model: ${{ inputs.model || vars.QODER_REVIEW_MODEL || 'cantus' }}
+          language: Simplified Chinese
+          exclude: |
+            *.g.dart
+            *.freezed.dart
+            pubspec.lock
+            .github/workflows/qoder-review-feat.yaml
+          review_rules: |
+            1. Tests: this project does not use Flutter widget tests, so never ask for widget or UI tests. Only necessary unit tests for pure logic are wanted; tests beyond that are not needed.
+            2. Comments: code comments must be written in English and kept brief. Flag non-English comments and comments that are verbose or restate the code.
+            3. Reuse: shared UI components live under lib/bean and shared logic under lib/utils. Search both in the workspace before accepting new widgets or helpers, and flag code that duplicates what already exists there.
+            4. Scope and boundaries: a PR must serve one purpose and keep its logic converged in the place it belongs rather than scattered across files. Flag blurred module boundaries, dead code, debug leftovers and unrelated changes.

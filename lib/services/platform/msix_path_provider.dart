@@ -12,7 +12,7 @@ import 'package:win32/win32.dart';
 /// package is installed on a non-system drive.
 void registerMsixPathProvider() {
   if (!Platform.isWindows) return;
-  final packageFamilyName = _currentPackageFamilyName();
+  final packageFamilyName = currentPackageFamilyName();
   if (packageFamilyName == null) return;
   PathProviderPlatform.instance = _MsixPathProvider(packageFamilyName);
 }
@@ -54,7 +54,7 @@ final _getCurrentPackageFamilyName = DynamicLibrary.open('kernel32.dll')
   'GetCurrentPackageFamilyName',
 );
 
-String? _currentPackageFamilyName() => using((arena) {
+String? currentPackageFamilyName() => using((arena) {
       final length = arena<Uint32>();
       if (_getCurrentPackageFamilyName(length, nullptr) !=
           ERROR_INSUFFICIENT_BUFFER) {

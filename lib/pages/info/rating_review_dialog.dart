@@ -9,18 +9,21 @@ import 'package:kazumi/bean/widget/connected_button_group.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
+import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 import 'package:kazumi/modules/bangumi/bangumi_review.dart';
 import 'package:kazumi/services/logging/logger.dart';
 
 Future<bool?> showRatingReviewDialog(
   BuildContext context, {
   required BangumiItem bangumiItem,
+  BangumiInterest? interest,
   required Future<bool> Function(BangumiReview review) onSubmit,
 }) {
   final size = MediaQuery.sizeOf(context);
   final sheet = size.width < 600 || size.height < 600;
   Widget builder(BuildContext _) => RatingReviewDialog(
         bangumiItem: bangumiItem,
+        interest: interest,
         onSubmit: onSubmit,
         sheet: sheet,
       );
@@ -42,11 +45,13 @@ class RatingReviewDialog extends StatefulWidget {
   const RatingReviewDialog({
     super.key,
     required this.bangumiItem,
+    this.interest,
     required this.onSubmit,
     required this.sheet,
   });
 
   final BangumiItem bangumiItem;
+  final BangumiInterest? interest;
   final Future<bool> Function(BangumiReview review) onSubmit;
   final bool sheet;
 
@@ -117,7 +122,7 @@ class _RatingReviewDialogState extends State<RatingReviewDialog> {
   @override
   void initState() {
     super.initState();
-    final interest = widget.bangumiItem.interest;
+    final interest = widget.interest;
     _savedScore = (interest?.rate ?? 0).clamp(0, 10);
     _score = _initialScore;
     _initialComment = interest?.comment ?? '';

@@ -34,9 +34,11 @@ class CollectLibraryView extends StatefulWidget {
     required this.canEdit,
     required this.layout,
     required this.onLayoutChanged,
+    required this.ratingLabelOf,
   });
 
   final List<CollectedBangumi> entries;
+  final String? Function(BangumiItem) ratingLabelOf;
   final bool showRating;
   final ValueChanged<BangumiItem> onOpen;
   final void Function(BangumiItem, CollectType) onChangeType;
@@ -337,60 +339,73 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
         ),
       );
 
-  Widget _results(CollectLibraryQuery query, CollectType? type,
-      {required double inset, required double contentWidth}) {
-    return Builder(builder: (context) {
-      final entries = query.results(type, _sort);
-      return ScrollbarTheme(
-        data: ScrollbarTheme.of(context).copyWith(crossAxisMargin: 0),
-        child: CustomScrollView(
-          key: PageStorageKey('collect-results-${type?.value ?? 'all'}'),
-          semanticChildCount: entries.length,
-          slivers: [
-            if (entries.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: inset),
-                  child: _emptyState(query.count(null), type: type),
+  Widget _results(
+    CollectLibraryQuery query,
+    CollectType? type, {
+    required double inset,
+    required double contentWidth,
+  }) {
+    return Builder(
+      builder: (context) {
+        final entries = query.results(type, _sort);
+        return ScrollbarTheme(
+          data: ScrollbarTheme.of(context).copyWith(crossAxisMargin: 0),
+          child: CustomScrollView(
+            key: PageStorageKey('collect-results-${type?.value ?? 'all'}'),
+            semanticChildCount: entries.length,
+            slivers: [
+              if (entries.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: _emptyState(query.count(null), type: type),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    inset,
+                    0,
+                    inset,
+                    24 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  sliver: widget.layout == CollectLayout.cards
+                      ? _grid(entries, contentWidth, type: type)
+                      : _list(entries, contentWidth),
                 ),
-              )
-            else
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                    inset, 0, inset, 24 + MediaQuery.paddingOf(context).bottom),
-                sliver: widget.layout == CollectLayout.cards
-                    ? _grid(entries, contentWidth, type: type)
-                    : _list(entries, contentWidth),
-              ),
-          ],
-        ),
-      );
-    });
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Widget _list(List<CollectedBangumi> entries, double contentWidth) {
     const spacing = 12.0;
-    final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
-        .clamp(1.0, double.infinity);
+    final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+      1.0,
+      double.infinity,
+    );
     final minWidth = 300 + 160 * (textScale - 1);
     final preferredWidth = 400 + 160 * (textScale - 1);
-    final maxColumns =
-        ((contentWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 12);
+    final maxColumns = ((contentWidth + spacing) / (minWidth + spacing))
+        .floor()
+        .clamp(1, 12);
     final columns = ((contentWidth + spacing) / (preferredWidth + spacing))
         .ceil()
         .clamp(1, maxColumns);
 
     Widget tile(int index) => IndexedSemantics(
-          index: index,
-          child: _CollectListTile(
-            key: ValueKey('collect-${entries[index].bangumiItem.id}'),
-            entry: entries[index],
-            showRating: widget.showRating,
-            onOpen: () => widget.onOpen(entries[index].bangumiItem),
-            onChangeType: _changeTypeFor(entries[index]),
-          ),
-        );
+      index: index,
+      child: _CollectListTile(
+        key: ValueKey('collect-${entries[index].bangumiItem.id}'),
+        entry: entries[index],
+        rating: _ratingOf(entries[index].bangumiItem),
+        onOpen: () => widget.onOpen(entries[index].bangumiItem),
+        onChangeType: _changeTypeFor(entries[index]),
+      ),
+    );
 
     return SliverList.builder(
       itemCount: (entries.length + columns - 1) ~/ columns,
@@ -425,8 +440,14 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
           ? (type) => widget.onChangeType(entry.bangumiItem, type)
           : null;
 
-  Widget _grid(List<CollectedBangumi> entries, double contentWidth,
-      {required CollectType? type}) {
+  String? _ratingOf(BangumiItem item) =>
+      widget.showRating ? widget.ratingLabelOf(item) : null;
+
+  Widget _grid(
+    List<CollectedBangumi> entries,
+    double contentWidth, {
+    required CollectType? type,
+  }) {
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     final spacing = portrait ? (contentWidth < 600 ? 8.0 : 12.0) : 16.0;
     final scaler = MediaQuery.textScalerOf(context);
@@ -437,20 +458,31 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
         ? 3
         : ((contentWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 6);
     final width = (contentWidth - spacing * (columns - 1)) / columns;
+    final metrics = _CollectPosterMetrics(context, width);
+    final layouts = [
+      for (final entry in entries)
+        metrics.layout(
+          _ratingOf(entry.bangumiItem),
+          type == null ? CollectType.fromValue(entry.type).label : null,
+        ),
+    ];
+    final extent = layouts.fold<double>(
+      0,
+      (largest, layout) => layout.extent > largest ? layout.extent : largest,
+    );
     return SliverGrid.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
         crossAxisSpacing: spacing,
         mainAxisSpacing: portrait ? 12 : spacing,
-        mainAxisExtent: _CollectPosterCard.extent(width, scaler,
-            showRating: widget.showRating, showStatus: type == null),
+        mainAxisExtent: extent,
       ),
       itemCount: entries.length,
       itemBuilder: (context, index) => _CollectPosterCard(
         key: ValueKey('collect-${entries[index].bangumiItem.id}'),
         entry: entries[index],
-        showRating: widget.showRating,
-        showStatus: type == null,
+        metrics: metrics,
+        layout: layouts[index],
         onOpen: () => widget.onOpen(entries[index].bangumiItem),
         onChangeType: _changeTypeFor(entries[index]),
       ),

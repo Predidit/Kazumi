@@ -37,8 +37,8 @@ class PluginSiteClient {
   Map<String, dynamic> _headers(Map<String, dynamic> headers) {
     return {
       'user-agent': getRandomUA(),
-      'Accept-Language': getRandomAcceptedLanguage(),
-      'Connection': 'keep-alive',
+      'accept-language': getRandomAcceptedLanguage(),
+      'connection': 'keep-alive',
       ...headers,
     };
   }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:mobx/mobx.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:kazumi/plugins/plugins.dart';
+import 'package:kazumi/services/plugin/plugin_auth_store.dart';
 import 'package:kazumi/services/plugin/plugin_validity_tracker.dart';
 import 'package:kazumi/request/apis/plugin_catalog_api.dart';
 import 'package:kazumi/request/config/rules_repository_config.dart';
@@ -133,14 +134,15 @@ abstract class _PluginsController with Store {
   List<dynamic> _pluginListToJson() =>
       [for (final plugin in pluginList) plugin.toJson()];
 
-  Future<void> removePlugin(Plugin plugin) {
-    return _mutateAndPersist(
+  Future<void> removePlugin(Plugin plugin) async {
+    await _mutateAndPersist(
       () => pluginList.removeWhere(
         (candidate) =>
             pluginNameKey(candidate.name) == pluginNameKey(plugin.name),
       ),
       errorMessage: 'Plugin: failed to persist rule removal',
     );
+    await PluginAuthStore.instance.clearHeaders(plugin.name);
   }
 
   bool get isPluginCatalogFresh {
@@ -517,9 +519,9 @@ abstract class _PluginsController with Store {
     return results.cast<_PluginUpdateAttempt>();
   }
 
-  Future<void> removePlugins(Set<String> pluginNames) {
+  Future<void> removePlugins(Set<String> pluginNames) async {
     final names = Set<String>.of(pluginNames);
-    return _mutateAndPersist(
+    await _mutateAndPersist(
       () {
         for (int i = pluginList.length - 1; i >= 0; --i) {
           var name = pluginList[i].name;
@@ -530,5 +532,8 @@ abstract class _PluginsController with Store {
       },
       errorMessage: 'Plugin: failed to persist batch rule removal',
     );
+    for (final name in names) {
+      await PluginAuthStore.instance.clearHeaders(name);
+    }
   }
 }

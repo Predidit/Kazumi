@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
+import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/pages/plugin_editor/rule_management_widgets.dart';
@@ -13,6 +14,8 @@ import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/services/plugin/api_rule_engine.dart';
+import 'package:kazumi/services/plugin/plugin_auth_store.dart';
+import 'package:kazumi/webview/login/plugin_login_page.dart';
 
 abstract final class _RuleEditorText {
   static const pageTitle = '规则编辑器';
@@ -120,6 +123,11 @@ abstract final class _RuleEditorText {
   static const userAgentHelper = '仅用于播放器和下载器。';
   static const referer = '播放请求来源（Referer）';
   static const refererHelper = '仅用于播放器和下载器。';
+  static const customHeaders = '自定义请求头（JSON）';
+  static const customHeadersHelper =
+      '如 {"Authorization": "Bearer ...", "Cookie": "..."}';
+  static const loginViaWebView = 'WebView 登录获取';
+  static const clearHeaders = '清空';
 
   static const captchaDetectValue = '验证页检测值';
   static const captchaDetectValueHelper = '留空时使用验证码图片或验证按钮的 XPath 进行检测。';
@@ -163,6 +171,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
   final TextEditingController chapterRoadsController = TextEditingController();
   final TextEditingController chapterResultController = TextEditingController();
   final TextEditingController refererController = TextEditingController();
+  final TextEditingController headersController = TextEditingController();
   final TextEditingController searchApiURLController = TextEditingController();
   final TextEditingController searchApiHeadersController =
       TextEditingController();
@@ -282,6 +291,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     chapterRoadsController.text = plugin.chapterRoads;
     chapterResultController.text = plugin.chapterResult;
     refererController.text = plugin.referer;
+    headersController.text = _prettyJson(plugin.customHeaders);
     searchMode = plugin.searchMode;
     chapterMode = plugin.chapterMode;
     searchApiMethod = plugin.searchApiConfig.request.method;
@@ -364,6 +374,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     chapterRoadsController.dispose();
     chapterResultController.dispose();
     refererController.dispose();
+    headersController.dispose();
     searchApiURLController.dispose();
     searchApiHeadersController.dispose();
     searchApiQueryController.dispose();
@@ -404,21 +415,22 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
   }
 
   void _testRule() {
-    final editedPlugin = _tryBuildEditedPlugin();
-    if (editedPlugin == null) return;
-    context.pushNamed('/settings/plugin/test', arguments: editedPlugin);
+    final built = _tryBuildEditedPlugin(includeHeadersOverride: true);
+    if (built == null) return;
+    context.pushNamed('/settings/plugin/test', arguments: built.plugin);
   }
 
   Future<void> _save() async {
     if (_saving) return;
-    final editedPlugin = _tryBuildEditedPlugin();
-    if (editedPlugin == null) return;
+    final built = _tryBuildEditedPlugin();
+    if (built == null) return;
     setState(() {
       _saving = true;
       _editorError = null;
     });
     try {
-      await pluginsController.updatePlugin(editedPlugin);
+      await pluginsController.updatePlugin(built.plugin);
+      await PluginAuthStore.instance.saveHeaders(built.plugin.name, built.headers);
       if (mounted) context.pop();
     } catch (error) {
       _showEditorError(error);
@@ -627,6 +639,30 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
             controller: refererController,
             label: _RuleEditorText.referer,
             helper: _RuleEditorText.refererHelper,
+          ),
+          const SizedBox(height: 16),
+          EditorTextField(
+            controller: headersController,
+            label: _RuleEditorText.customHeaders,
+            helper: _RuleEditorText.customHeadersHelper,
+            maxLines: 5,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: _openWebViewLogin,
+                icon: const Icon(Icons.login_rounded, size: 18),
+                label: const Text(_RuleEditorText.loginViaWebView),
+              ),
+              TextButton.icon(
+                onPressed: headersController.clear,
+                icon: const Icon(Icons.clear_rounded, size: 18),
+                label: const Text(_RuleEditorText.clearHeaders),
+              ),
+            ],
           ),
           if (searchMode == RuleMode.xpath) ...[
             const EditorSubheader(label: _RuleEditorText.groupAntiCrawler),
@@ -960,16 +996,64 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
         ),
       ];
 
-  Plugin? _tryBuildEditedPlugin() {
+  ({Plugin plugin, Map<String, String> headers})? _tryBuildEditedPlugin({
+    bool includeHeadersOverride = false,
+  }) {
     try {
-      return _buildEditedPlugin();
+      final headers = PluginAuthStore.normalizeHeaders(
+        _parseJsonMap(headersController, '自定义请求头'),
+      );
+      return (
+        headers: headers,
+        plugin: _buildEditedPlugin(
+          headersOverride: includeHeadersOverride ? headers : null,
+        ),
+      );
     } catch (error) {
       _showEditorError(error);
       return null;
     }
   }
 
-  Plugin _buildEditedPlugin() {
+  Future<void> _openWebViewLogin() async {
+    final targetUrl = baseURLController.text.trim();
+    final uri = Uri.tryParse(targetUrl);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty) {
+      _showEditorError('请先填写有效的 http/https 基础地址');
+      return;
+    }
+    final name = nameController.text.trim();
+    final captured = await Navigator.of(context).push<Map<String, String>>(
+      MaterialPageRoute(
+        builder: (_) => PluginLoginPage(
+          initialUrl: targetUrl,
+          userAgent: userAgentController.text,
+          title: name.isEmpty ? 'WebView 登录' : '$name - 登录',
+        ),
+      ),
+    );
+    if (!mounted || captured == null) return;
+    final normalized = PluginAuthStore.normalizeHeaders(captured);
+    if (normalized.isEmpty) {
+      KazumiDialog.showToast(message: '未捕获到 Authorization 或 Cookie');
+      return;
+    }
+    var merged = normalized;
+    try {
+      final existing = _parseJsonMap(headersController, '自定义请求头');
+      if (existing.isNotEmpty) {
+        merged = PluginAuthStore.normalizeHeaders({...existing, ...normalized});
+      }
+    } catch (_) {}
+    setState(() {
+      headersController.text = _prettyJson(merged);
+      _editorError = null;
+    });
+  }
+
+  Plugin _buildEditedPlugin({Map<String, String>? headersOverride}) {
     final searchConfig = _buildSearchApiConfig();
     final chapterConfig = _buildChapterApiConfig();
     return Plugin(
@@ -1008,6 +1092,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
         captchaDetectValue: captchaDetectValueController.text,
         captchaScript: captchaScriptController.text,
       ),
+      headersOverride: headersOverride,
     );
   }
 

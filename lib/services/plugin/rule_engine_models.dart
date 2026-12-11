@@ -65,6 +65,7 @@ class RuleExecutionConfig {
     required this.searchResult,
     required this.chapterRoads,
     required this.chapterResult,
+    this.headers = const <String, String>{},
     required this.searchApiConfig,
     required this.chapterApiConfig,
     required this.antiCrawlerConfig,
@@ -81,6 +82,7 @@ class RuleExecutionConfig {
   final String searchResult;
   final String chapterRoads;
   final String chapterResult;
+  final Map<String, String> headers;
   final ApiSearchConfig searchApiConfig;
   final ApiChapterConfig chapterApiConfig;
   final AntiCrawlerConfig antiCrawlerConfig;

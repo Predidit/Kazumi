@@ -90,6 +90,7 @@ abstract class IVideoSourceService {
     required bool useLegacyParser,
     int offset = 0,
     Duration timeout = const Duration(seconds: 30),
+    Map<String, String> headers = const <String, String>{},
   });
 
   /// 取消当前正在进行的解析

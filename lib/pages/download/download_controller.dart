@@ -590,6 +590,7 @@ abstract class _DownloadController with Store {
           fullUrl,
           useLegacyParser: plugin.useLegacyParser,
           timeout: const Duration(seconds: 30),
+          headers: plugin.headersForUrl(fullUrl),
         );
         m3u8Url = source.url;
       } on VideoSourceTimeoutException {
@@ -639,7 +640,7 @@ abstract class _DownloadController with Store {
 
       await _startBackgroundServiceIfNeeded();
 
-      final httpHeaders = plugin.buildHttpHeaders();
+      final httpHeaders = plugin.buildHttpHeaders(targetUrl: m3u8Url);
       bool adBlockerEnabled =
           _repository.getForceAdBlocker() || plugin.adBlocker;
 
@@ -820,7 +821,8 @@ abstract class _DownloadController with Store {
 
       await _startBackgroundServiceIfNeeded();
 
-      final httpHeaders = plugin.buildHttpHeaders();
+      final httpHeaders =
+          plugin.buildHttpHeaders(targetUrl: episode.networkM3u8Url);
       bool adBlockerEnabled =
           _repository.getForceAdBlocker() || plugin.adBlocker;
 
@@ -940,7 +942,8 @@ abstract class _DownloadController with Store {
 
       await _startBackgroundServiceIfNeeded();
 
-      final httpHeaders = plugin.buildHttpHeaders();
+      final httpHeaders =
+          plugin.buildHttpHeaders(targetUrl: episode.networkM3u8Url);
       bool adBlockerEnabled =
           _repository.getForceAdBlocker() || plugin.adBlocker;
 

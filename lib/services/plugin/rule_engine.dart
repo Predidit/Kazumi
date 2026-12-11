@@ -6,6 +6,7 @@ import 'package:kazumi/request/core/network_exception.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/plugin/api_rule_strategy.dart';
 import 'package:kazumi/services/plugin/plugin_cookie_manager.dart';
+import 'package:kazumi/services/plugin/plugin_auth_store.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart';
 import 'package:kazumi/services/plugin/xpath_rule_strategy.dart';
 
@@ -306,16 +307,19 @@ class _DefaultRuleRequestExecutor implements RuleRequestExecutor {
         : null;
     // Header names are lowercased so a rule-supplied 'User-Agent' collides
     // with ours instead of being sent as a second, conflicting header.
-    final headers = <String, dynamic>{
-      'referer': '${config.baseUrl}/',
-      if (cookieHeader.isNotEmpty) 'cookie': cookieHeader,
-      for (final entry in request.headers.entries)
-        entry.key.toLowerCase(): entry.value,
-      // Clearance cookies are bound to the User-Agent they were issued to,
-      // so the verified UA overrides the rule's own; sending a different one
-      // would make the site serve the challenge page again.
-      if (verifiedUserAgent != null) 'user-agent': verifiedUserAgent,
-    };
+    final headers = mergeRuleHeaders(
+      baseUrl: config.baseUrl,
+      targetUrl: request.url,
+      pluginHeaders: config.headers,
+      cookieHeader: cookieHeader,
+      requestHeaders: request.headers,
+    );
+    // Clearance cookies are bound to the User-Agent they were issued to,
+    // so the verified UA overrides the rule's own; sending a different one
+    // would make the site serve the challenge page again.
+    if (verifiedUserAgent != null) {
+      headers['user-agent'] = verifiedUserAgent;
+    }
     if (request.method == 'POST') {
       switch (request.bodyType) {
         case ApiBodyType.json:
@@ -352,4 +356,39 @@ class _DefaultRuleRequestExecutor implements RuleRequestExecutor {
       return '';
     }
   }
+}
+
+Map<String, dynamic> mergeRuleHeaders({
+  required String baseUrl,
+  String? targetUrl,
+  Map<String, dynamic> pluginHeaders = const <String, dynamic>{},
+  String cookieHeader = '',
+  Map<String, dynamic> requestHeaders = const <String, dynamic>{},
+}) {
+  final headers = <String, dynamic>{'referer': '$baseUrl/'};
+  void mergeCookie(String raw) {
+    final merged = PluginAuthStore.mergeCookies([headers['cookie']?.toString(), raw]);
+    if (merged.isNotEmpty) headers['cookie'] = merged;
+  }
+
+  void apply(Map<String, dynamic> src) {
+    for (final e in src.entries) {
+      final k = e.key.trim().toLowerCase(), v = e.value;
+      if (k.isEmpty || v == null || (v is String && v.trim().isEmpty)) continue;
+      if (k == 'cookie') {
+        mergeCookie('$v');
+      } else {
+        headers[k] = v is String ? v.trim() : v;
+      }
+    }
+  }
+
+  apply(PluginAuthStore.filterHeadersForTarget(
+    PluginAuthStore.normalizeHeaders(pluginHeaders),
+    targetUrl: targetUrl,
+    baseUrl: baseUrl,
+  ));
+  if (cookieHeader.trim().isNotEmpty) mergeCookie(cookieHeader);
+  apply(requestHeaders);
+  return headers;
 }

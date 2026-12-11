@@ -9,6 +9,7 @@ import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
     as android_webview;
 import 'package:kazumi/utils/media.dart';
 import 'package:kazumi/utils/http_headers.dart';
+import 'package:kazumi/webview/video/webview_auth_helper.dart';
 
 class VideoWebviewImpl
     extends VideoWebviewController<PlatformInAppWebViewController> {
@@ -53,6 +54,11 @@ class VideoWebviewImpl
         onLoadStart: (controller, url) async {
           logEventController.add('started loading: $url');
           if (url.toString() != 'about:blank') {
+            if (_pendingAuthScript.isNotEmpty) {
+              await webviewController
+                  ?.evaluateJavascript(source: _pendingAuthScript)
+                  .catchError((_) => null);
+            }
             await _onLoadStart();
           }
         },
@@ -75,14 +81,18 @@ class VideoWebviewImpl
     await headlessWebView?.run();
   }
 
+  String _pendingAuthScript = '';
+
   @override
   Future<void> loadUrl(String url, bool useLegacyParser,
-      {int offset = 0}) async {
+      {int offset = 0,
+      Map<String, String> headers = const <String, String>{}}) async {
     await unloadPage();
     if (!hasRegisteredHandlers) {
       _addJavaScriptHandlers(useLegacyParser);
       hasRegisteredHandlers = true;
     }
+    _pendingAuthScript = buildAuthInjectionScript(headers, pageUrl: url);
     count = 0;
     this.offset = offset;
     this.useLegacyParser = useLegacyParser;
@@ -90,7 +100,10 @@ class VideoWebviewImpl
     isVideoSourceLoaded = false;
     videoLoadingEventController.add(true);
 
-    await webviewController?.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
+    await webviewController?.loadUrl(
+      urlRequest: await buildAuthedUrlRequest(
+          webviewController, url, headers, injectUserScript: false),
+    );
   }
 
   void _addJavaScriptHandlers(bool useLegacyParser) {
@@ -446,6 +459,7 @@ class VideoWebviewImpl
   Future<void> unloadPage() async {
     videoParserTimer?.cancel();
     videoParserTimer = null;
+    _pendingAuthScript = '';
     await webviewController?.loadUrl(
         urlRequest: URLRequest(url: WebUri("about:blank")));
   }
@@ -454,6 +468,7 @@ class VideoWebviewImpl
   Future<void> dispose() async {
     videoParserTimer?.cancel();
     videoParserTimer = null;
+    _pendingAuthScript = '';
     await headlessWebView?.dispose();
     headlessWebView = null;
     webviewController = null;

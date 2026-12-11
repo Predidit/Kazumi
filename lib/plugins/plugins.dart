@@ -4,6 +4,7 @@ import 'package:kazumi/plugins/anti_crawler_config.dart';
 import 'package:kazumi/plugins/api_rule_config.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/services/plugin/api_rule_engine.dart';
+import 'package:kazumi/services/plugin/plugin_auth_store.dart';
 import 'package:kazumi/utils/episode_url.dart';
 import 'package:kazumi/utils/http_headers.dart';
 
@@ -47,6 +48,7 @@ class Plugin {
   ApiSearchConfig searchApiConfig;
   ApiChapterConfig chapterApiConfig;
   AntiCrawlerConfig antiCrawlerConfig;
+  final Map<String, String>? _headersOverride;
 
   Plugin({
     required this.api,
@@ -73,7 +75,11 @@ class Plugin {
     ApiSearchConfig? searchApiConfig,
     ApiChapterConfig? chapterApiConfig,
     AntiCrawlerConfig? antiCrawlerConfig,
-  })  : searchApiConfig = searchApiConfig ?? ApiSearchConfig(),
+    Map<String, String>? headersOverride,
+  })  : _headersOverride = headersOverride == null
+            ? null
+            : PluginAuthStore.normalizeHeaders(headersOverride),
+        searchApiConfig = searchApiConfig ?? ApiSearchConfig(),
         chapterApiConfig = chapterApiConfig ?? ApiChapterConfig(),
         antiCrawlerConfig = antiCrawlerConfig ?? AntiCrawlerConfig.empty();
 
@@ -185,6 +191,17 @@ class Plugin {
 
   bool get requiresNewerClient => int.parse(api) > ApiEndpoints.apiLevel;
 
+  Map<String, String> get customHeaders => _headersOverride != null
+      ? Map<String, String>.of(_headersOverride)
+      : PluginAuthStore.instance.getHeaders(name);
+
+  Map<String, String> headersForUrl(String? targetUrl) =>
+      PluginAuthStore.filterHeadersForTarget(
+        customHeaders,
+        targetUrl: targetUrl,
+        baseUrl: baseUrl,
+      );
+
   RuleExecutionConfig get _executionConfig => RuleExecutionConfig(
         pluginName: name,
         baseUrl: baseUrl,
@@ -197,6 +214,7 @@ class Plugin {
         searchResult: searchResult,
         chapterRoads: chapterRoads,
         chapterResult: chapterResult,
+        headers: customHeaders,
         searchApiConfig: searchApiConfig,
         chapterApiConfig: chapterApiConfig,
         antiCrawlerConfig: antiCrawlerConfig,
@@ -259,11 +277,17 @@ class Plugin {
     return normalizeEpisodeUrl(baseUrl, urlItem);
   }
 
-  /// Headers used when resolving or downloading the final media resource.
-  Map<String, String> buildHttpHeaders() {
-    return {
+  Map<String, String> buildHttpHeaders({String? targetUrl}) {
+    final ref = referer.trim();
+    final result = <String, String>{
       'user-agent': userAgent.isEmpty ? getRandomUA() : userAgent,
-      if (referer.isNotEmpty) 'referer': referer,
+      if (ref.isNotEmpty) 'referer': ref,
     };
+    for (final e in headersForUrl(targetUrl).entries) {
+      final k = e.key.toLowerCase();
+      if (k == 'referer' && ref.isNotEmpty) continue;
+      result[k] = e.value;
+    }
+    return result;
   }
 }

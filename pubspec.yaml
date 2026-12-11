@@ -31,6 +31,7 @@ dependencies:
   flutter_cache_manager: ^3.4.1
   ech_http: ^0.2.4
   http: ^1.6.0
+  archive: ^4.0.9
   image: ^4.8.0
   file_picker: ^10.3.7
 

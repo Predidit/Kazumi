@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
@@ -112,12 +111,6 @@ List<String> getUpdateFilePatterns(InstallationType installationType) {
   }
 }
 
-List<InstallationType> windowsUpdateTypes(String? packageFamilyName) {
-  return packageFamilyName == null
-      ? [InstallationType.windowsPortable, InstallationType.windowsMsix]
-      : [InstallationType.windowsMsix, InstallationType.windowsPortable];
-}
-
 class AutoUpdater {
   static final AutoUpdater _instance = AutoUpdater._internal();
 
@@ -129,7 +122,9 @@ class AutoUpdater {
 
   List<InstallationType> _detectAvailableInstallationTypes() {
     if (Platform.isWindows) {
-      return windowsUpdateTypes(currentPackageFamilyName);
+      return currentPackageFamilyName == null
+          ? [InstallationType.windowsPortable, InstallationType.windowsMsix]
+          : [InstallationType.windowsMsix, InstallationType.windowsPortable];
     }
     if (Platform.isLinux) {
       return [InstallationType.linuxDeb, InstallationType.linuxTar];
@@ -307,8 +302,9 @@ class AutoUpdater {
         },
       );
 
+      String? installError;
       if (updateInfo.recommendedInstallationType.installsInPlace) {
-        final errorMessage = await task.loading<String>(
+        installError = await task.loading<String?>(
           builder: (_) => const PopScope(
             canPop: false,
             child: AlertDialog(
@@ -319,31 +315,20 @@ class AutoUpdater {
                 children: [
                   LinearProgressIndicator(),
                   SizedBox(height: 12),
-                  Text('正在校验并解压更新包。准备完成后 Kazumi 将退出。'),
+                  Text('正在解压更新包，完成后 Kazumi 将重新启动。'),
                 ],
               ),
             ),
           ),
           action: () async {
-            try {
-              await prepareWindowsPortableUpdate(downloadPath, expectedHash);
-              return await AppExit.quit();
-            } catch (e) {
-              KazumiLogger().e('Update: portable update failed', error: e);
-              return switch (e) {
-                TimeoutException() => '准备更新超时，可打开压缩包手动安装。',
-                ProcessException(:final message)
-                    when message.startsWith('ERROR ') => message.substring(6),
-                _ => '无法启动自动更新，可打开压缩包手动安装。',
-              };
-            }
+            final error = await prepareWindowsPortableUpdate(downloadPath);
+            if (error == null) await AppExit.quit();
+            return error;
           },
         );
-        _showDownloadCompleteDialog(downloadPath, updateInfo,
-            installError: errorMessage);
-      } else {
-        _showDownloadCompleteDialog(downloadPath, updateInfo);
       }
+      _showDownloadCompleteDialog(downloadPath, updateInfo,
+          installError: installError);
     }, onError: (e, stackTrace) {
       final errorMessage = getUpdateDownloadErrorMessage(e);
 

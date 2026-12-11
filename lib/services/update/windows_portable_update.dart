@@ -1,64 +1,103 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
+import 'package:archive/archive_io.dart';
+import 'package:kazumi/services/logging/logger.dart';
 import 'package:path/path.dart' as p;
 
-/// The helper stages and verifies the ZIP before asking the app to quit.
-Future<void> prepareWindowsPortableUpdate(String zip, String sha256) async {
-  final exe = Platform.resolvedExecutable;
-  final script = p.join(p.dirname(exe), 'data', 'update_portable.ps1');
-  final shell = p.join(Platform.environment['SystemRoot']!, 'System32',
-      'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  final session = await Directory.systemTemp.createTemp('kazumi-update-');
-  Process? helper;
+const _updaterName = 'kazumi_update.exe';
+
+/// Extracts the update next to the installation directory and starts the
+/// updater, which swaps the two directories after the app exits.
+///
+/// Returns an error message if the update cannot be started.
+Future<String?> prepareWindowsPortableUpdate(String zip) async {
+  final appDir = p.dirname(Platform.resolvedExecutable);
+  final parent = p.dirname(appDir);
+  final prefix = '.${p.basename(appDir)}.kazumi-';
+  Directory? staging;
+  Process? updater;
   try {
-    // Normal mode supplies redirected pipes and CREATE_NO_WINDOW on Windows.
-    final process = helper = await Process.start(
-      shell,
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-File',
-        script,
-      ],
-      workingDirectory: Directory.systemTemp.path,
-      environment: {
-        'KAZUMI_UPDATE_EXE': exe,
-        'KAZUMI_UPDATE_PID': pid.toString(),
-        'KAZUMI_UPDATE_ZIP': zip,
-        'KAZUMI_UPDATE_SHA256': sha256,
-        'KAZUMI_UPDATE_SESSION': session.path,
-        'KAZUMI_UPDATE_NOTIFY': '1',
-      },
+    if (p.equals(parent, appDir)) {
+      throw FileSystemException('Cannot update a volume root', appDir);
+    }
+    await _deleteEntries(parent, prefix);
+    await _deleteEntries(Directory.systemTemp.path, 'kazumi-update-');
+    staging = await Directory(parent).createTemp('${prefix}staging-');
+    final target = staging.path;
+    await Isolate.run(() => _extract(zip, target));
+
+    // The updater cannot run from the directory it renames.
+    final session = await Directory.systemTemp.createTemp('kazumi-update-');
+    final exe = await File(p.join(appDir, _updaterName))
+        .copy(p.join(session.path, _updaterName));
+    updater = await Process.start(
+      exe.path,
+      ['--pid', '$pid', '--app-dir', appDir, '--staging', target],
+      workingDirectory: session.path,
     );
-    await process.stdin.close();
-    // PowerShell startup errors can use the system encoding. The helper writes
-    // its status to redirected stdout in UTF-8.
-    final errors = process.stderr.transform(systemEncoding.decoder).join();
-    Future<void> waitUntilReady() async {
-      final status = await process.stdout
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .firstWhere((line) => line.isNotEmpty, orElse: () => '');
-      if (status != 'READY') {
-        throw ProcessException(
-            shell, [script], status.isEmpty ? await errors : status);
+    await updater.stdin.close();
+    unawaited(updater.stderr.drain<void>());
+    final status = await updater.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .firstWhere((line) => line.isNotEmpty, orElse: () => '')
+        .timeout(const Duration(seconds: 30));
+    if (status != 'READY') {
+      throw ProcessException(exe.path, const [], status);
+    }
+  } catch (e) {
+    KazumiLogger().e('Update: portable update failed', error: e);
+    updater?.kill();
+    if (staging != null) await _delete(staging);
+    return switch (e) {
+      TimeoutException() => '准备更新超时，可打开压缩包手动安装。',
+      ProcessException(:final message) when message.startsWith('ERROR ') =>
+        message.substring(6),
+      _ => '无法启动自动更新，可打开压缩包手动安装。',
+    };
+  }
+  await _delete(File(zip));
+  return null;
+}
+
+void _extract(String zip, String target) {
+  final input = InputFileStream(zip);
+  try {
+    for (final entry in ZipDecoder().decodeStream(input)) {
+      final path = p.normalize(p.join(target, entry.name));
+      if (entry.isSymbolicLink || !p.isWithin(target, path)) {
+        throw FormatException('Unexpected ZIP entry', entry.name);
+      }
+      if (entry.isDirectory) {
+        Directory(path).createSync(recursive: true);
+        continue;
+      }
+      Directory(p.dirname(path)).createSync(recursive: true);
+      final output = OutputFileStream(path);
+      try {
+        entry.writeContent(output);
+      } finally {
+        output.closeSync();
       }
     }
-
-    await waitUntilReady().timeout(const Duration(minutes: 2));
-    // The helper commits only after it sees both this marker and app exit.
-    await File(p.join(session.path, 'apply')).create(exclusive: true);
-  } catch (_) {
-    helper?.kill();
-    try {
-      await session.delete();
-    } on FileSystemException {
-      // The helper also removes its session directory when it exits.
-    }
-    rethrow;
+  } finally {
+    input.closeSync();
   }
+}
+
+Future<void> _deleteEntries(String dir, String prefix) async {
+  try {
+    await for (final entity in Directory(dir).list()) {
+      if (p.basename(entity.path).startsWith(prefix)) await _delete(entity);
+    }
+  } on FileSystemException catch (_) {}
+}
+
+Future<void> _delete(FileSystemEntity entity) async {
+  try {
+    await entity.delete(recursive: true);
+  } on FileSystemException catch (_) {}
 }

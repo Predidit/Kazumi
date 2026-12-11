@@ -175,11 +175,8 @@ class _InfoPageState extends State<InfoPage>
 
   Future<void> _openReviewEditor() async {
     if (dialogs.isRunning) return;
-    final token = GStorage.getSetting(
-      SettingsKeys.bangumiAccessToken,
-    ).toString().trim();
-    if (token.isEmpty) {
-      KazumiDialog.showToast(message: '请先在同步设置中绑定 Bangumi');
+    if (!infoController.reviewsEnabled) {
+      KazumiDialog.showToast(message: '请先开启 Bangumi 同步');
       return;
     }
     final localType = infoController.collectController.getCollectType(
@@ -268,9 +265,7 @@ class _InfoPageState extends State<InfoPage>
 
   Future<void> onCommentsTabSelected() async {
     final interest = infoController.interest;
-    final token =
-        GStorage.getSetting(SettingsKeys.bangumiAccessToken).toString().trim();
-    if (interest != null && token.isNotEmpty) {
+    if (interest != null) {
       final updated = await infoController.fillInterestUserProfileIfNeeded();
       if (!mounted) return;
       if (updated) {

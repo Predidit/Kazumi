@@ -6,8 +6,8 @@ import 'package:kazumi/modules/bangumi/bangumi_review.dart';
 import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
-import 'package:kazumi/services/storage/storage.dart';
 import 'package:mobx/mobx.dart';
+import 'package:flutter/foundation.dart' as flutter;
 import 'package:kazumi/utils/async_session.dart';
 import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -23,6 +23,14 @@ abstract class _InfoController with Store {
   _InfoController(this.collectController);
 
   final CollectController collectController;
+  bool get reviewsEnabled => BangumiInterestStore.instance.enabled;
+  flutter.Listenable get reviewChanges => BangumiInterestStore.instance;
+  Future<bool> Function(BangumiReview) reviewSubmitter(int localType) {
+    final session = BangumiInterestStore.instance.session;
+    return (review) async =>
+        session.isActive && await rateBangumi(review, localType: localType);
+  }
+
   late BangumiItem bangumiItem;
 
   @observable
@@ -124,14 +132,27 @@ abstract class _InfoController with Store {
     await _updateBangumiInfoByID(id, type: "update");
   }
 
+  Future<BangumiInterest?> loadReview() async {
+    final store = BangumiInterestStore.instance;
+    final session = store.session;
+    final id = bangumiItem.id;
+    final write = store.begin(id);
+    final value = await BangumiApi.getBangumiInfoByID(id, personal: true);
+    if (value == null || !session.isActive || bangumiItem.id != id) {
+      throw StateError('无法获取最新评价，请稍后重试');
+    }
+    await write.commit({id: value.interest});
+    return value.interest;
+  }
+
   Future<void> _updateBangumiInfoByID(int id, {required String type}) async {
     final interests = BangumiInterestStore.instance;
     final write = interests.begin(id);
-    final value = await BangumiApi.getBangumiInfoByID(id,
-        personal: GStorage.getSetting(SettingsKeys.bangumiSyncEnable));
-    if (value == null) {
-      return;
-    }
+    final personal = interests.enabled;
+    var value = await BangumiApi.getBangumiInfoByID(id, personal: personal);
+    final personalLoaded = personal && value != null;
+    value ??= personal ? await BangumiApi.getBangumiInfoByID(id) : null;
+    if (value == null) return;
     if (type == "init") {
       bangumiItem = value;
     } else {
@@ -145,9 +166,7 @@ abstract class _InfoController with Store {
       bangumiItem.votes = value.votes;
       bangumiItem.votesCount = value.votesCount;
     }
-    if (GStorage.getSetting(SettingsKeys.bangumiSyncEnable)) {
-      await write.commit({id: value.interest});
-    }
+    if (personalLoaded) await write.commit({id: value.interest});
     await collectController.updateLocalCollect(bangumiItem);
   }
 
@@ -294,8 +313,8 @@ abstract class _InfoController with Store {
       tags: review.tags,
     );
     if (!updated) return false;
-    if (!session.isActive ||
-        !GStorage.getSetting(SettingsKeys.bangumiSyncEnable)) return true;
+    if (!session.isActive || !BangumiInterestStore.instance.enabled)
+      return true;
 
     final reviewInterest = BangumiInterest.mergeLocalSubmission(
       previous: interests.get(subjectId),

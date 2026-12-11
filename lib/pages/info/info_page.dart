@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:window_manager/window_manager.dart';
@@ -15,6 +15,7 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/collect_button.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
+import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 import 'package:kazumi/pages/info/info_actions_menu.dart';
 import 'package:kazumi/pages/info/info_controller.dart';
 import 'package:kazumi/pages/info/info_tabview.dart';
@@ -186,17 +187,21 @@ class _InfoPageState extends State<InfoPage>
       KazumiDialog.showToast(message: '请先追番');
       return;
     }
-    final editing =
-        infoController.interest?.hasReviewContent ?? false;
-    final session = BangumiInterestStore.instance.session;
+    final submit = infoController.reviewSubmitter(localType);
+    BangumiInterest? draft;
+    try {
+      draft = await infoController.loadReview();
+    } catch (_) {
+      if (mounted) KazumiDialog.showToast(message: '无法获取最新评价，请稍后重试');
+      return;
+    }
+    if (!mounted) return;
+    final editing = draft?.hasReviewContent ?? false;
     final submitted = await showRatingReviewDialog(
       context,
       bangumiItem: infoController.bangumiItem,
-      interest: infoController.interest,
-      onSubmit: (review) async {
-        if (!session.isActive) return false;
-        return infoController.rateBangumi(review, localType: localType);
-      },
+      interest: draft,
+      onSubmit: submit,
     );
     if (submitted == true && mounted) {
       setState(() {});
@@ -219,6 +224,16 @@ class _InfoPageState extends State<InfoPage>
     if (_needsBangumiInfoRefresh(infoController.bangumiItem)) {
       _showBangumiInfoSkeleton = true;
       _loadBangumiInfo();
+    } else if (infoController.reviewsEnabled) {
+      unawaited(
+        infoController.loadReview().catchError((Object error) {
+          KazumiLogger().w(
+            'InfoPage: personal review refresh failed',
+            error: error,
+          );
+          return null;
+        }),
+      );
     }
     infoTabController = TabController(length: _infoTabs.length, vsync: this);
     showRating = GStorage.getSetting(SettingsKeys.showRating);
@@ -394,7 +409,9 @@ class _InfoPageState extends State<InfoPage>
                     topOffset,
                 flexibleSpace: FlexibleSpaceBar(
                   collapseMode: CollapseMode.pin,
-                  background: ListenableBuilder(listenable: BangumiInterestStore.instance, builder: (context, _) => Observer(builder: (context) {
+                  background: ListenableBuilder(
+                    listenable: infoController.reviewChanges,
+                    builder: (context, _) => Observer(builder: (context) {
                     final showBangumiInfoSkeleton =
                         _isShowingBangumiInfoSkeleton;
                     return Stack(
@@ -430,7 +447,8 @@ class _InfoPageState extends State<InfoPage>
                         ),
                       ],
                     );
-                  })),
+                  }),
+                  ),
                 ),
                 forceElevated: innerBoxIsScrolled,
                 bottom: TabBar(
@@ -444,7 +462,9 @@ class _InfoPageState extends State<InfoPage>
             ),
           ];
         },
-        body: ListenableBuilder(listenable: BangumiInterestStore.instance, builder: (context, _) => Observer(builder: (context) {
+        body: ListenableBuilder(
+          listenable: infoController.reviewChanges,
+          builder: (context, _) => Observer(builder: (context) {
           final showBangumiInfoSkeleton = _isShowingBangumiInfoSkeleton;
           return InfoTabView(
             tabController: infoTabController,
@@ -471,7 +491,8 @@ class _InfoPageState extends State<InfoPage>
             loadRelations: loadRelations,
             isLoading: showBangumiInfoSkeleton,
           );
-        })),
+        }),
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         tooltip: '开始观看',

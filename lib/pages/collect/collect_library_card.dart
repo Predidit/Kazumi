@@ -4,14 +4,14 @@ class _CollectPosterCard extends StatelessWidget {
   const _CollectPosterCard({
     super.key,
     required this.entry,
-    required this.showRating,
+    this.rating,
     required this.showStatus,
     required this.onOpen,
     required this.onChangeType,
   });
 
   final CollectedBangumi entry;
-  final bool showRating;
+  final String? rating;
   final bool showStatus;
   final VoidCallback onOpen;
   final ValueChanged<CollectType>? onChangeType;
@@ -24,32 +24,139 @@ class _CollectPosterCard extends StatelessWidget {
       (scaler.scale(12) * 1.4).ceilToDouble();
   static double _statusHeight(TextScaler scaler) =>
       (scaler.scale(11) * 1.4).ceilToDouble();
-  static bool _stackCompactActions(double width, TextScaler scaler,
-          {required bool showRating, required bool showStatus}) =>
-      (showRating && scaler.scale(12) * 8 > width - 56) ||
+  static ({bool overflow, int lines}) _measure(
+    String text,
+    TextScaler scaler,
+    double width,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: const TextStyle(fontSize: 12, height: 1.4, letterSpacing: 0),
+      ),
+      textScaler: scaler,
+      textDirection: TextDirection.ltr,
+      maxLines: 2,
+    )..layout(maxWidth: width.clamp(1.0, double.infinity));
+    final result = (
+      overflow: painter.didExceedMaxLines,
+      lines: painter.computeLineMetrics().length.clamp(1, 2),
+    );
+    painter.dispose();
+    return result;
+  }
+
+  static String _ratingText(String rating, TextScaler scaler, double width) {
+    if (_measure(rating, scaler, width).lines == 1) return rating;
+    // Keep the numeric score and its unit on the same line.
+    return rating.replaceFirst(' ', '\n').replaceAll(' ', '\u00a0');
+  }
+
+  static bool _stackCompactActions(
+    double width,
+    TextScaler scaler, {
+    String? rating,
+    required bool showStatus,
+  }) =>
+      (rating != null &&
+          _measure(
+            _ratingText(rating, scaler, width - 56),
+            scaler,
+            width - 56,
+          ).overflow) ||
       (showStatus && scaler.scale(11) * 2 > width - 56);
-  static double _compactActionsHeight(double width, TextScaler scaler,
-      {required bool showRating, required bool showStatus}) {
-    final detailsHeight = (showRating ? _detailsHeight(scaler) * 2 : 0.0) +
+
+  static double _ratingWidth(
+    double width,
+    TextScaler scaler,
+    String? rating,
+    bool showStatus,
+  ) =>
+      width -
+      (_stackCompactActions(
+            width,
+            scaler,
+            rating: rating,
+            showStatus: showStatus,
+          )
+          ? 16
+          : 56);
+
+  static int _ratingLines(
+    double width,
+    TextScaler scaler,
+    String? rating,
+    bool showStatus,
+  ) {
+    if (rating == null) return 0;
+    final available = _ratingWidth(width, scaler, rating, showStatus);
+    return _measure(
+      _ratingText(rating, scaler, available),
+      scaler,
+      available,
+    ).lines;
+  }
+
+  static int _wideLines(
+    double width,
+    TextScaler scaler,
+    String? rating,
+    bool showStatus,
+  ) => _measure(
+    [if (rating != null) rating, if (showStatus) '在看'].join(' · '),
+    scaler,
+    width - 60,
+  ).lines;
+
+  static double _compactActionsHeight(
+    double width,
+    TextScaler scaler, {
+    String? rating,
+    required bool showStatus,
+  }) {
+    final detailsHeight =
+        _detailsHeight(scaler) *
+            _ratingLines(width, scaler, rating, showStatus) +
         (showStatus ? _statusHeight(scaler) : 0.0) +
-        (showRating && showStatus ? 2.0 : 0.0);
-    return _stackCompactActions(width, scaler,
-            showRating: showRating, showStatus: showStatus)
+        (rating != null && showStatus ? 2.0 : 0.0);
+    return _stackCompactActions(
+          width,
+          scaler,
+          rating: rating,
+          showStatus: showStatus,
+        )
         ? detailsHeight + 48
         : detailsHeight.clamp(48.0, double.infinity);
   }
 
-  static double extent(double width, TextScaler scaler,
-      {required bool showRating, required bool showStatus}) {
+  static double extent(
+    double width,
+    TextScaler scaler, {
+    String? rating,
+    required bool showStatus,
+  }) {
     final footerHeight = _isCompact(width)
         ? 12 +
             _titleHeight(scaler, compact: true) +
-            _compactActionsHeight(width, scaler,
-                showRating: showRating, showStatus: showStatus)
+              _compactActionsHeight(
+                width,
+                scaler,
+                rating: rating,
+                showStatus: showStatus,
+              )
         : 16 +
-            (_titleHeight(scaler) +
-                    (showRating || showStatus ? 4 + _detailsHeight(scaler) : 0))
-                .clamp(48.0, double.infinity);
+              (_titleHeight(scaler) +
+                      (rating != null || showStatus
+                          ? 4 +
+                                _detailsHeight(scaler) *
+                                    _wideLines(
+                                      width,
+                                      scaler,
+                                      rating,
+                                      showStatus,
+                                    )
+                          : 0))
+                  .clamp(48.0, double.infinity);
     return width / _coverRatio + footerHeight;
   }
 
@@ -62,10 +169,12 @@ class _CollectPosterCard extends StatelessWidget {
     final title = CollectLibraryQuery.titleOf(entry);
     final year = DateTime.tryParse(item.airDate)?.year;
     final type = CollectType.fromValue(entry.type);
-    final rating = showRating ? collectRatingLabel(item, interest: BangumiInterestStore.instance.get(item.id)) : null;
+    final rating = this.rating;
+    final showRating = rating != null;
     final showDetails = showStatus || showRating;
 
-    Widget detailLine(String value, {bool status = false, int maxLines = 1}) => SizedBox(
+    Widget detailLine(String value, {bool status = false, int maxLines = 1}) =>
+        SizedBox(
           height: (status ? _statusHeight(scaler) : _detailsHeight(scaler)) * maxLines,
           child: Text(
             value,
@@ -74,14 +183,16 @@ class _CollectPosterCard extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(
               fontSize: status ? 11 : 12,
               height: 1.4,
+              letterSpacing: 0,
               color: colors.onSurfaceVariant,
             ),
           ),
         );
 
-    return LayoutBuilder(builder: (context, constraints) {
-      final compact = _isCompact(constraints.maxWidth);
-      final titleBlock = ExcludeSemantics(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = _isCompact(constraints.maxWidth);
+        final titleBlock = ExcludeSemantics(
         child: SizedBox(
           height: _titleHeight(scaler, compact: compact),
           child: Text(
@@ -96,42 +207,76 @@ class _CollectPosterCard extends StatelessWidget {
           ),
         ),
       );
-      final detailsBlock = ExcludeSemantics(
-        child: compact
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (showRating)
-                    detailLine(rating ?? '', maxLines: 2),
-                  if (showStatus) ...[
+        final detailsBlock = ExcludeSemantics(
+          child: compact
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (showRating)
+                      detailLine(
+                        _ratingText(
+                          rating,
+                          scaler,
+                          _ratingWidth(
+                            constraints.maxWidth,
+                            scaler,
+                            rating,
+                            showStatus,
+                          ),
+                        ),
+                        maxLines: _ratingLines(
+                          constraints.maxWidth,
+                          scaler,
+                          rating,
+                          showStatus,
+                        ),
+                      ),
+                    if (showStatus) ...[
                     if (showRating) const SizedBox(height: 2),
                     detailLine(type.label, status: true),
                   ],
-                ],
-              )
-            : detailLine([
+                  ],
+                )
+              : detailLine(
+                  [
                 if (rating != null) rating,
                 if (showStatus) type.label,
-              ].join(' · ')),
-      );
-      final menu = _CollectEntryMenu(entry: entry, onChanged: onChangeType);
-      final footer = compact
-          ? Padding(
-              padding: const EdgeInsets.only(top: 8, bottom: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
+              ].join(' · '),
+                  maxLines: _wideLines(
+                    constraints.maxWidth,
+                    scaler,
+                    rating,
+                    showStatus,
+                  ),
+                ),
+        );
+        final menu = _CollectEntryMenu(entry: entry, onChanged: onChangeType);
+        final footer = compact
+            ? Padding(
+                padding: const EdgeInsets.only(top: 8, bottom: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: titleBlock,
                   ),
-                  SizedBox(
-                    height: _compactActionsHeight(constraints.maxWidth, scaler,
-                        showRating: showRating, showStatus: showStatus),
-                    child: _stackCompactActions(constraints.maxWidth, scaler,
-                            showRating: showRating, showStatus: showStatus)
-                        ? Column(
+                    SizedBox(
+                      height: _compactActionsHeight(
+                        constraints.maxWidth,
+                        scaler,
+                        rating: rating,
+                        showStatus: showStatus,
+                      ),
+                      child:
+                          _stackCompactActions(
+                            constraints.maxWidth,
+                            scaler,
+                            rating: rating,
+                            showStatus: showStatus,
+                          )
+                          ? Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Padding(
@@ -145,17 +290,17 @@ class _CollectPosterCard extends StatelessWidget {
                               ),
                             ],
                           )
-                        : Padding(
+                          : Padding(
                             padding: const EdgeInsetsDirectional.only(start: 8),
                             child: Row(
                               children: [Expanded(child: detailsBlock), menu],
                             ),
                           ),
-                  ),
-                ],
-              ),
-            )
-          : Padding(
+                    ),
+                  ],
+                ),
+              )
+            : Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 0, 8),
               child: Row(
                 children: [
@@ -177,7 +322,7 @@ class _CollectPosterCard extends StatelessWidget {
               ),
             );
 
-      return Material(
+        return Material(
         color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(compact ? 16 : 20),
         clipBehavior: Clip.antiAlias,
@@ -206,7 +351,8 @@ class _CollectPosterCard extends StatelessWidget {
           ),
         ),
       );
-    });
+      },
+    );
   }
 }
 
@@ -214,13 +360,13 @@ class _CollectListTile extends StatelessWidget {
   const _CollectListTile({
     super.key,
     required this.entry,
-    required this.showRating,
+    this.rating,
     required this.onOpen,
     required this.onChangeType,
   });
 
   final CollectedBangumi entry;
-  final bool showRating;
+  final String? rating;
   final VoidCallback onOpen;
   final ValueChanged<CollectType>? onChangeType;
 
@@ -231,7 +377,7 @@ class _CollectListTile extends StatelessWidget {
     final item = entry.bangumiItem;
     final title = CollectLibraryQuery.titleOf(entry);
     final airDate = DateTime.tryParse(item.airDate);
-    final rating = showRating ? collectRatingLabel(item, interest: BangumiInterestStore.instance.get(item.id)) : null;
+    final rating = this.rating?.replaceFirst(' 分', '\u00a0分');
     final metadata = [
       if (airDate != null) '${airDate.year} 年',
       if (rating != null) rating,

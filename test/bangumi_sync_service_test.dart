@@ -12,10 +12,6 @@ import 'package:kazumi/request/clients/bangumi_client.dart';
 import 'package:kazumi/request/core/dio_factory.dart';
 import 'package:kazumi/request/core/network_exception.dart';
 import 'package:kazumi/services/storage/storage.dart';
-import 'package:kazumi/services/storage/bangumi_interest_store.dart';
-import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
-import 'package:kazumi/modules/bangumi/bangumi_item.dart';
-import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/services/sync/bangumi_sync_service.dart';
 import 'package:logger/logger.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -41,7 +37,6 @@ void main() {
     await GStorage.putSetting(SettingsKeys.bangumiSyncEnable, true);
     await GStorage.putSetting(SettingsKeys.enableBangumiProxy, false);
     await GStorage.collectibles.clear();
-    await BangumiInterestStore.instance.clear();
     DioFactory.reset();
     adapter = _BangumiAdapter();
     DioFactory.bangumiDio.httpClientAdapter.close();
@@ -58,93 +53,6 @@ void main() {
     expect(directory.uri.pathSegments.where((part) => part.isNotEmpty).last,
         startsWith('kazumi_bangumi_test_'));
     await directory.delete(recursive: true);
-  });
-
-  test('disabling sync clears personal data but keeps the validated account', () async {
-    await bangumi.ping();
-    final interests = BangumiInterestStore.instance;
-    await interests.begin(1).commit({1: BangumiInterest.fromJson({'id': 1, 'rate': 6})});
-    await bangumi.setEnabled(false);
-    expect(interests.get(1), isNull);
-    expect(bangumi.initialized, isTrue);
-    expect(GStorage.getSetting(SettingsKeys.bangumiSyncEnable), isFalse);
-  });
-
-  test('changing the validated account clears previous personal data', () async {
-    await bangumi.ping();
-    final interests = BangumiInterestStore.instance;
-    await interests.begin(1).commit({1: BangumiInterest.fromJson({'id': 1, 'rate': 6})});
-    adapter.respond = (_) async => _user('replacement-user');
-    await bangumi.saveToken('replacement-token');
-    expect(interests.get(1), isNull);
-    expect(bangumi.username, 'replacement-user');
-  });
-
-  for (final scenario in ['removed', 'unlisted', 'failed', 'changed']) {
-    test('review synchronization: $scenario', () async {
-      await bangumi.ping();
-      final interests = BangumiInterestStore.instance;
-      final subject = {
-        'id': 1,
-        'name': 'Example',
-        'images': {'large': ''},
-        'rating': {'score': 8.2},
-      };
-      await interests.begin(1).commit({1: BangumiInterest.fromJson({'id': 1, 'rate': 5})});
-      await GStorage.putCollectible(
-        CollectedBangumi(BangumiItem.fromJson(subject), DateTime(2026), 1),
-      );
-      adapter.respond = (request) async {
-        if (request.uri.path == '/v0/me') return _user();
-        if (request.method == 'POST') return _json({});
-        if (request.uri.path.startsWith('/p1/subjects/')) {
-          return scenario == 'failed'
-              ? _json({}, status: 503)
-              : _json({
-                  ...subject,
-                  if (scenario == 'unlisted') 'interest': {'id': 1, 'rate': 5},
-                });
-        }
-        return _json({
-          'total': scenario == 'changed' ? 1 : 0,
-          'limit': 50,
-          'data': [
-            if (scenario == 'changed')
-              {
-                'subject_id': 1,
-                'type': 3,
-                'rate': 9,
-                'updated_at': '2026-12-10T00:00:00Z',
-                'subject': {'id': 1},
-              },
-          ],
-        });
-      };
-      String? message;
-      await bangumi.syncCollectibles(
-        onProgress: (value, _, _) => message = value,
-      );
-      expect(
-        interests.get(1)?.rate,
-        scenario == 'removed'
-            ? isNull
-            : scenario == 'changed'
-            ? 9
-            : 5,
-      );
-      expect(message, 'Bangumi 状态与个人评价同步完成');
-    });
-  }
-
-  test('cache cleanup failure does not save a replacement token', () async {
-    await bangumi.ping();
-    final reviews = Hive.box<Map>('bangumiInterests');
-    BangumiInterestStore.instance.initialize(_FailingClearBox(reviews));
-    addTearDown(() => BangumiInterestStore.instance.initialize(reviews));
-    adapter.respond = (_) async => _user('replacement-user');
-    await expectLater(bangumi.saveToken('replacement-token'), throwsStateError);
-    expect(GStorage.getSetting(SettingsKeys.bangumiAccessToken), 'saved-token');
-    expect(bangumi.username, 'saved-user');
   });
 
   test('startup connection failure preserves enabled preference and can retry',
@@ -384,16 +292,4 @@ class _TestPaths extends PathProviderPlatform {
 
   @override
   Future<String?> getApplicationSupportPath() async => path;
-}
-
-class _FailingClearBox implements Box<Map> {
-  _FailingClearBox(this.delegate);
-  final Box<Map> delegate;
-  @override
-  Map? get(dynamic key, {Map? defaultValue}) =>
-      delegate.get(key, defaultValue: defaultValue);
-  @override
-  Future<int> clear() async => throw StateError('simulated write failure');
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

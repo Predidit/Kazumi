@@ -36,15 +36,14 @@ class BangumiInterest {
   bool get hasUserProfile => user != null;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'rate': rate,
-        'type': type,
-        'comment': comment,
-        'tags': tags,
-        'epStatus': epStatus,
-        'volStatus': volStatus,
-        'updatedAt': updatedAt,
-      };
+    'rate': rate,
+    'type': type,
+    'comment': comment,
+    'tags': tags,
+    'epStatus': epStatus,
+    'volStatus': volStatus,
+    'updatedAt': updatedAt,
+  };
 
   bool get hasReviewContent => rate > 0 || comment.trim().isNotEmpty;
 
@@ -75,7 +74,7 @@ class BangumiInterest {
       }
     }
     return BangumiInterest(
-      id: (json['id'] as num).toInt(),
+      id: (json['id'] as num?)?.toInt() ?? 0,
       rate: (json['rate'] as num?)?.toInt() ?? 0,
       type: (json['type'] as num?)?.toInt() ?? 0,
       comment: json['comment'] as String? ?? '',

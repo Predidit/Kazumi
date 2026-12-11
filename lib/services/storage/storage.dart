@@ -162,6 +162,7 @@ class GStorage {
     downloads = await _openBoxSafe<DownloadRecord>('downloads');
     BangumiInterestStore.instance.initialize(
       await _openBoxSafe<Map>('bangumiInterests'),
+      enabled: () => getSetting(SettingsKeys.bangumiSyncEnable),
     );
     if (Platform.isIOS) {
       await rebaseIosDownloadPaths(downloads);

@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:flutter/services.dart';
 import 'package:kazumi/bean/card/network_img_layer.dart';
 import 'package:kazumi/bean/widget/connected_button_group.dart';
@@ -36,9 +35,11 @@ class CollectLibraryView extends StatefulWidget {
     required this.canEdit,
     required this.layout,
     required this.onLayoutChanged,
+    this.ratingLabelOf,
   });
 
   final List<CollectedBangumi> entries;
+  final String? Function(BangumiItem)? ratingLabelOf;
   final bool showRating;
   final ValueChanged<BangumiItem> onOpen;
   final void Function(BangumiItem, CollectType) onChangeType;
@@ -341,7 +342,8 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
 
   Widget _results(CollectLibraryQuery query, CollectType? type,
       {required double inset, required double contentWidth}) {
-    return ListenableBuilder(listenable: BangumiInterestStore.instance, builder: (context, _) {
+    return Builder(
+      builder: (context) {
       final entries = query.results(type, _sort);
       return ScrollbarTheme(
         data: ScrollbarTheme.of(context).copyWith(crossAxisMargin: 0),
@@ -368,7 +370,8 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
           ],
         ),
       );
-    });
+    },
+    );
   }
 
   Widget _list(List<CollectedBangumi> entries, double contentWidth) {
@@ -384,15 +387,18 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
         .clamp(1, maxColumns);
 
     Widget tile(int index) => IndexedSemantics(
-          index: index,
-          child: _CollectListTile(
-            key: ValueKey('collect-${entries[index].bangumiItem.id}'),
-            entry: entries[index],
-            showRating: widget.showRating,
-            onOpen: () => widget.onOpen(entries[index].bangumiItem),
-            onChangeType: _changeTypeFor(entries[index]),
-          ),
-        );
+      index: index,
+      child: _CollectListTile(
+        key: ValueKey('collect-${entries[index].bangumiItem.id}'),
+        entry: entries[index],
+        rating: widget.showRating
+            ? (widget.ratingLabelOf?.call(entries[index].bangumiItem) ??
+                  collectRatingLabel(entries[index].bangumiItem))
+            : null,
+        onOpen: () => widget.onOpen(entries[index].bangumiItem),
+        onChangeType: _changeTypeFor(entries[index]),
+      ),
+    );
 
     return SliverList.builder(
       itemCount: (entries.length + columns - 1) ~/ columns,
@@ -439,19 +445,36 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
         ? 3
         : ((contentWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 6);
     final width = (contentWidth - spacing * (columns - 1)) / columns;
+    final ratings = {
+      for (final entry in entries)
+        entry.bangumiItem.id: widget.showRating
+            ? (widget.ratingLabelOf?.call(entry.bangumiItem) ??
+                  collectRatingLabel(entry.bangumiItem))
+            : null,
+    };
+    final extent = ratings.values
+        .toSet()
+        .map(
+          (rating) => _CollectPosterCard.extent(
+            width,
+            scaler,
+            rating: rating,
+            showStatus: type == null,
+          ),
+        )
+        .fold<double>(0, (largest, value) => value > largest ? value : largest);
     return SliverGrid.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
         crossAxisSpacing: spacing,
         mainAxisSpacing: portrait ? 12 : spacing,
-        mainAxisExtent: _CollectPosterCard.extent(width, scaler,
-            showRating: widget.showRating, showStatus: type == null),
+        mainAxisExtent: extent,
       ),
       itemCount: entries.length,
       itemBuilder: (context, index) => _CollectPosterCard(
         key: ValueKey('collect-${entries[index].bangumiItem.id}'),
         entry: entries[index],
-        showRating: widget.showRating,
+        rating: ratings[entries[index].bangumiItem.id],
         showStatus: type == null,
         onOpen: () => widget.onOpen(entries[index].bangumiItem),
         onChangeType: _changeTypeFor(entries[index]),

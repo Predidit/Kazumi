@@ -13,11 +13,17 @@ class BangumiInterestStore extends ChangeNotifier {
   late AsyncSession _session = _sessions.begin();
   AsyncSession get session => _session;
   Box<Map>? _box;
+  bool Function() _isEnabled = () => true;
+  bool get enabled => _isEnabled();
   final _revisions = <int, int>{};
 
-  void initialize(Box<Map> box) => _box = box;
+  void initialize(Box<Map> box, {bool Function()? enabled}) {
+    _box = box;
+    _isEnabled = enabled ?? () => true;
+  }
 
   BangumiInterest? get(int subjectId) {
+    if (!enabled) return null;
     final data = _box?.get(subjectId);
     return data == null
         ? null
@@ -36,7 +42,7 @@ class BangumiInterestStore extends ChangeNotifier {
     BangumiInterestWrite write,
     Map<int, BangumiInterest?> changes,
   ) => _writes.run(() async {
-    if (!write._session.isActive) return;
+    if (!enabled || !write._session.isActive) return;
     final values = <int, Map>{};
     final deleted = <int>[];
     for (final entry in changes.entries) {

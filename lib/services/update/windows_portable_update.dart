@@ -16,7 +16,14 @@ Future<void> prepareWindowsPortableUpdate(String zip, String sha256) async {
     // Normal mode supplies redirected pipes and CREATE_NO_WINDOW on Windows.
     final process = helper = await Process.start(
       shell,
-      ['-NoProfile', '-NonInteractive', '-File', script],
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        script,
+      ],
       workingDirectory: Directory.systemTemp.path,
       environment: {
         'KAZUMI_UPDATE_EXE': exe,

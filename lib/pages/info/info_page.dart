@@ -194,6 +194,7 @@ class _InfoPageState extends State<InfoPage>
       final draft = await task.loading(
         action: infoController.loadReview,
         message: '正在加载最新评价…',
+        barrierDismissible: isDesktop(),
       );
       final editing = draft?.hasReviewContent ?? false;
       final submitted = await task.wait(

@@ -43,7 +43,7 @@ class InfoPage extends StatefulWidget {
 }
 
 class _InfoPageState extends State<InfoPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, KazumiDialogOwner {
   static const List<String> _infoTabs = <String>[
     '概览',
     '吐槽',
@@ -68,7 +68,6 @@ class _InfoPageState extends State<InfoPage>
   bool staffQueryTimeout = false;
   bool staffIsEmpty = false;
   bool _showBangumiInfoSkeleton = false;
-  bool _openingReview = false;
 
   bool get _isShowingBangumiInfoSkeleton =>
       infoController.isLoading || _showBangumiInfoSkeleton;
@@ -175,7 +174,7 @@ class _InfoPageState extends State<InfoPage>
   }
 
   Future<void> _openReviewEditor() async {
-    if (_openingReview) return;
+    if (dialogs.isRunning) return;
     final token = GStorage.getSetting(
       SettingsKeys.bangumiAccessToken,
     ).toString().trim();
@@ -190,31 +189,28 @@ class _InfoPageState extends State<InfoPage>
       KazumiDialog.showToast(message: '请先追番');
       return;
     }
-    _openingReview = true;
-    try {
-      KazumiDialog.showToast(message: '正在加载最新评价…');
+    await dialogs.run((task) async {
       final submit = infoController.reviewSubmitter(localType);
-      final draft = await infoController.loadReview();
-      if (!mounted) return;
+      final draft = await task.loading(
+        action: infoController.loadReview,
+        message: '正在加载最新评价…',
+      );
       final editing = draft?.hasReviewContent ?? false;
-      final submitted = await showRatingReviewDialog(
-        context,
-        bangumiItem: infoController.bangumiItem,
-        interest: draft,
-        onSubmit: submit,
+      final submitted = await task.wait(
+        showRatingReviewDialog(
+          context,
+          bangumiItem: infoController.bangumiItem,
+          interest: draft,
+          onSubmit: submit,
+        ),
       );
       if (submitted == true && mounted) {
-        setState(() {});
         KazumiDialog.showToast(
           context: context,
           message: editing ? '吐槽已更新' : '吐槽已发表',
         );
       }
-    } catch (_) {
-      if (mounted) KazumiDialog.showToast(message: '无法获取最新评价，请稍后重试');
-    } finally {
-      _openingReview = false;
-    }
+    }, errorMessage: '无法获取最新评价，请稍后重试');
   }
 
   @override

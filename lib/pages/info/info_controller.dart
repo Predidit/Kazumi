@@ -149,9 +149,7 @@ abstract class _InfoController with Store {
     final interests = BangumiInterestStore.instance;
     final write = interests.begin(id);
     final personal = interests.enabled;
-    var value = await BangumiApi.getBangumiInfoByID(id, personal: personal);
-    final personalLoaded = personal && value != null;
-    value ??= personal ? await BangumiApi.getBangumiInfoByID(id) : null;
+    final value = await BangumiApi.getBangumiInfoByID(id, personal: personal);
     if (value == null) return;
     if (type == "init") {
       bangumiItem = value;
@@ -166,7 +164,7 @@ abstract class _InfoController with Store {
       bangumiItem.votes = value.votes;
       bangumiItem.votesCount = value.votesCount;
     }
-    if (personalLoaded) await write.commit({id: value.interest});
+    if (personal) await write.commit({id: value.interest});
     await collectController.updateLocalCollect(bangumiItem);
   }
 

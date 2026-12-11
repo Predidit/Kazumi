@@ -70,8 +70,7 @@ class _UpdateAvailableDialogState extends State<UpdateAvailableDialog> {
             if (downloadInApp) ...[
               const SizedBox(height: 20),
               _buildDownloadOptions(),
-              if (_type == InstallationType.windowsPortable &&
-                  widget.updateInfo.recommendedInstallationType == _type)
+              if (_type.installsInPlace)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
                   child: Text('下载完成后，Kazumi 将退出并自动更新到原目录。下次可用原快捷方式启动。'),

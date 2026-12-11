@@ -7,34 +7,15 @@ void main() {
     {'name': 'Kazumi_windows_2.4.9.zip'},
   ];
 
-  for (final (family, preferred, alternate, extension) in [
-    (
-      null,
-      InstallationType.windowsPortable,
-      InstallationType.windowsMsix,
-      'zip',
-    ),
-    (
-      'test_family',
-      InstallationType.windowsMsix,
-      InstallationType.windowsPortable,
-      'msix',
-    ),
-  ]) {
-    test('recommends the matching Windows $extension update', () {
-      final types = windowsUpdateTypes(family);
-      final info = UpdateInfo(
-        version: '2.4.9',
-        description: '',
-        downloadUrl: '',
-        releaseNotes: '',
-        publishedAt: '',
-        availableInstallationTypes: types,
-      );
-      expect(types, [preferred, alternate]);
-      final asset =
-          getUpdateAssetForType(assets, info.recommendedInstallationType);
-      expect(asset?['name'], endsWith('.$extension'));
-    });
-  }
+  test('portable installations prefer the ZIP asset', () {
+    final types = windowsUpdateTypes(null);
+    expect(types, [InstallationType.windowsPortable, InstallationType.windowsMsix]);
+    expect(getUpdateAssetForType(assets, types.first), assets[1]);
+  });
+
+  test('packaged installations prefer the MSIX asset', () {
+    final types = windowsUpdateTypes('test_family');
+    expect(types, [InstallationType.windowsMsix, InstallationType.windowsPortable]);
+    expect(getUpdateAssetForType(assets, types.first), assets[0]);
+  });
 }

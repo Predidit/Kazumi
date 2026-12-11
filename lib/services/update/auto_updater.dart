@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dio/dio.dart';
@@ -35,6 +36,11 @@ enum InstallationType {
 
   /// Types without a matching asset are updated from the release page.
   bool get downloadsInApp => getUpdateFilePatterns(this).isNotEmpty;
+
+  bool get installsInPlace =>
+      this == InstallationType.windowsPortable &&
+      Platform.isWindows &&
+      currentPackageFamilyName == null;
 }
 
 class UpdateInfo {
@@ -301,17 +307,40 @@ class AutoUpdater {
         },
       );
 
-      if (updateInfo.recommendedInstallationType ==
-              InstallationType.windowsPortable &&
-          currentPackageFamilyName == null) {
-        try {
-          await prepareWindowsPortableUpdate(downloadPath, expectedHash);
-          await AppExit.quit();
-        } catch (e) {
-          KazumiLogger().e('Update: portable update failed', error: e);
-          _showDownloadCompleteDialog(downloadPath, updateInfo,
-              installError: '自动更新失败：$e');
-        }
+      if (updateInfo.recommendedInstallationType.installsInPlace) {
+        final errorMessage = await task.loading<String>(
+          builder: (_) => const PopScope(
+            canPop: false,
+            child: AlertDialog(
+              title: Text('正在准备更新'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LinearProgressIndicator(),
+                  SizedBox(height: 12),
+                  Text('正在校验并解压更新包。准备完成后 Kazumi 将退出。'),
+                ],
+              ),
+            ),
+          ),
+          action: () async {
+            try {
+              await prepareWindowsPortableUpdate(downloadPath, expectedHash);
+              return await AppExit.quit();
+            } catch (e) {
+              KazumiLogger().e('Update: portable update failed', error: e);
+              return switch (e) {
+                TimeoutException() => '准备更新超时，可打开压缩包手动安装。',
+                ProcessException(:final message)
+                    when message.startsWith('ERROR ') => message.substring(6),
+                _ => '无法启动自动更新，可打开压缩包手动安装。',
+              };
+            }
+          },
+        );
+        _showDownloadCompleteDialog(downloadPath, updateInfo,
+            installError: errorMessage);
       } else {
         _showDownloadCompleteDialog(downloadPath, updateInfo);
       }
@@ -347,7 +376,7 @@ class AutoUpdater {
       {String? installError}) {
     final isZip = updateInfo.recommendedInstallationType ==
         InstallationType.windowsPortable;
-    final portableDir = isZip && currentPackageFamilyName == null
+    final portableDir = updateInfo.recommendedInstallationType.installsInPlace
         ? File(Platform.resolvedExecutable).parent.path
         : null;
     final hint = switch ((isZip, portableDir)) {
@@ -466,11 +495,10 @@ class AutoUpdater {
     try {
       if (installationType == InstallationType.windowsPortable) {
         await Process.start('explorer.exe', [filePath.replaceAll('/', r'\')]);
-        if (currentPackageFamilyName == null) await AppExit.quit();
+        if (installationType.installsInPlace) await AppExit.quit();
         return;
       }
-      KazumiDialog.showToast(
-          message: '准备安装更新，应用即将退出...');
+      KazumiDialog.showToast(message: '准备安装更新，应用即将退出...');
 
       await Future.delayed(const Duration(seconds: 2));
 
@@ -519,10 +547,11 @@ class AutoUpdater {
       if (Platform.isWindows) {
         if (type == FileSystemEntityType.file) {
           final arg = '/select,${filePath.replaceAll('/', r'\')}';
-          await Process.start('explorer.exe', [arg]);
+          await Process.start('explorer.exe', [arg], runInShell: true);
         } else {
           await Process.start(
-              'explorer.exe', [targetDirOrFile.replaceAll('/', r'\')]);
+              'explorer.exe', [targetDirOrFile.replaceAll('/', r'\')],
+              runInShell: true);
         }
       } else if (Platform.isMacOS) {
         if (type == FileSystemEntityType.file) {

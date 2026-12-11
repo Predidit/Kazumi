@@ -16,8 +16,6 @@ import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/pages/collect/collect_library_view.dart';
 import 'package:kazumi/pages/collect/collect_sync_dialog.dart';
 import 'package:kazumi/services/storage/storage.dart';
-import 'package:kazumi/services/storage/bangumi_interest_store.dart';
-import 'package:kazumi/modules/collect/collect_rating.dart';
 
 class CollectPage extends StatefulWidget {
   const CollectPage({
@@ -138,15 +136,12 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
       body: SafeArea(
         top: false,
         bottom: false,
-        child: ListenableBuilder(
-          listenable: BangumiInterestStore.instance,
-          builder: (context, _) => Observer(
-            builder: (context) => CollectLibraryView(
+        child: Observer(
+          builder: (context) {
+            final ratings = collectController.ratingLabels;
+            return CollectLibraryView(
               entries: collectController.collectibles.toList(),
-              ratingLabelOf: (item) => collectRatingLabel(
-                item,
-                interest: BangumiInterestStore.instance.get(item.id),
-              ),
+              ratingLabelOf: (item) => ratings[item.id],
               showRating: GStorage.getSetting(SettingsKeys.showRating),
               layout: _layout,
               onLayoutChanged: _changeLayout,
@@ -154,8 +149,8 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
                 !_syncDialogOpen && !_pendingIds.contains(item.id),
               onOpen: (item) => context.pushNamed('/info/', arguments: item),
               onChangeType: (item, type) => unawaited(_changeType(item, type)),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );

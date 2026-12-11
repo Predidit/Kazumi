@@ -1,13 +1,14 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:mobx/mobx.dart';
 import 'package:kazumi/utils/async_serial_queue.dart';
 import 'package:kazumi/utils/async_session.dart';
 import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 
-class BangumiInterestStore extends ChangeNotifier {
+class BangumiInterestStore {
   static final instance = BangumiInterestStore();
+  final _changes = Atom(name: 'BangumiInterestStore.reviews');
   final _writes = AsyncSerialQueue();
   final _sessions = AsyncSessionOwner();
   late AsyncSession _session = _sessions.begin();
@@ -23,6 +24,7 @@ class BangumiInterestStore extends ChangeNotifier {
   }
 
   BangumiInterest? get(int subjectId) {
+    _changes.reportObserved();
     if (!enabled) return null;
     final data = _box?.get(subjectId);
     return data == null
@@ -62,7 +64,7 @@ class BangumiInterestStore extends ChangeNotifier {
     for (final id in [...values.keys, ...deleted]) {
       _revisions[id] = (_revisions[id] ?? 0) + 1;
     }
-    notifyListeners();
+    _changes.reportChanged();
   });
 
   Future<void> setAccount(String username, {Future<void> Function()? commit}) =>
@@ -79,7 +81,7 @@ class BangumiInterestStore extends ChangeNotifier {
           await commit?.call();
         } finally {
           _session = _sessions.begin();
-          notifyListeners();
+          _changes.reportChanged();
         }
       });
 
@@ -91,7 +93,7 @@ class BangumiInterestStore extends ChangeNotifier {
         _revisions.clear();
       } finally {
         _session = _sessions.begin();
-        notifyListeners();
+        _changes.reportChanged();
       }
     });
   }

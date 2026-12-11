@@ -7,7 +7,6 @@ import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
 import 'package:mobx/mobx.dart';
-import 'package:flutter/foundation.dart' as flutter;
 import 'package:kazumi/utils/async_session.dart';
 import 'package:kazumi/services/storage/bangumi_interest_store.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -24,7 +23,6 @@ abstract class _InfoController with Store {
 
   final CollectController collectController;
   bool get reviewsEnabled => BangumiInterestStore.instance.enabled;
-  flutter.Listenable get reviewChanges => BangumiInterestStore.instance;
   Future<bool> Function(BangumiReview) reviewSubmitter(int localType) {
     final session = BangumiInterestStore.instance.session;
     return (review) async =>

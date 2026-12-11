@@ -409,9 +409,7 @@ class _InfoPageState extends State<InfoPage>
                     topOffset,
                 flexibleSpace: FlexibleSpaceBar(
                   collapseMode: CollapseMode.pin,
-                  background: ListenableBuilder(
-                    listenable: infoController.reviewChanges,
-                    builder: (context, _) => Observer(builder: (context) {
+                  background: Observer(builder: (context) {
                     final showBangumiInfoSkeleton =
                         _isShowingBangumiInfoSkeleton;
                     return Stack(
@@ -448,7 +446,6 @@ class _InfoPageState extends State<InfoPage>
                       ],
                     );
                   }),
-                  ),
                 ),
                 forceElevated: innerBoxIsScrolled,
                 bottom: TabBar(
@@ -462,9 +459,7 @@ class _InfoPageState extends State<InfoPage>
             ),
           ];
         },
-        body: ListenableBuilder(
-          listenable: infoController.reviewChanges,
-          builder: (context, _) => Observer(builder: (context) {
+        body: Observer(builder: (context) {
           final showBangumiInfoSkeleton = _isShowingBangumiInfoSkeleton;
           return InfoTabView(
             tabController: infoTabController,
@@ -492,7 +487,6 @@ class _InfoPageState extends State<InfoPage>
             isLoading: showBangumiInfoSkeleton,
           );
         }),
-        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         tooltip: '开始观看',

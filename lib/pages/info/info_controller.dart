@@ -137,7 +137,9 @@ abstract class _InfoController with Store {
     final write = store.begin(id);
     final value = await BangumiApi.getBangumiInfoByID(id, personal: true);
     if (value == null || !session.isActive || bangumiItem.id != id) {
-      throw StateError('无法获取最新评价，请稍后重试');
+      throw StateError(
+        'Personal review unavailable or request no longer active',
+      );
     }
     await write.commit({id: value.interest});
     return value.interest;
@@ -311,8 +313,9 @@ abstract class _InfoController with Store {
       tags: review.tags,
     );
     if (!updated) return false;
-    if (!session.isActive || !BangumiInterestStore.instance.enabled)
+    if (!session.isActive || !interests.enabled) {
       return true;
+    }
 
     final reviewInterest = BangumiInterest.mergeLocalSubmission(
       previous: interests.get(subjectId),

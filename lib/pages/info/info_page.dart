@@ -15,7 +15,6 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/collect_button.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
-import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 import 'package:kazumi/pages/info/info_actions_menu.dart';
 import 'package:kazumi/pages/info/info_controller.dart';
 import 'package:kazumi/pages/info/info_tabview.dart';
@@ -69,6 +68,7 @@ class _InfoPageState extends State<InfoPage>
   bool staffQueryTimeout = false;
   bool staffIsEmpty = false;
   bool _showBangumiInfoSkeleton = false;
+  bool _openingReview = false;
 
   bool get _isShowingBangumiInfoSkeleton =>
       infoController.isLoading || _showBangumiInfoSkeleton;
@@ -175,40 +175,45 @@ class _InfoPageState extends State<InfoPage>
   }
 
   Future<void> _openReviewEditor() async {
-    final token =
-        GStorage.getSetting(SettingsKeys.bangumiAccessToken).toString().trim();
+    if (_openingReview) return;
+    final token = GStorage.getSetting(
+      SettingsKeys.bangumiAccessToken,
+    ).toString().trim();
     if (token.isEmpty) {
       KazumiDialog.showToast(message: '请先在同步设置中绑定 Bangumi');
       return;
     }
-    final localType = infoController.collectController
-        .getCollectType(infoController.bangumiItem);
+    final localType = infoController.collectController.getCollectType(
+      infoController.bangumiItem,
+    );
     if (localType == 0) {
       KazumiDialog.showToast(message: '请先追番');
       return;
     }
-    final submit = infoController.reviewSubmitter(localType);
-    BangumiInterest? draft;
+    _openingReview = true;
     try {
-      draft = await infoController.loadReview();
+      KazumiDialog.showToast(message: '正在加载最新评价…');
+      final submit = infoController.reviewSubmitter(localType);
+      final draft = await infoController.loadReview();
+      if (!mounted) return;
+      final editing = draft?.hasReviewContent ?? false;
+      final submitted = await showRatingReviewDialog(
+        context,
+        bangumiItem: infoController.bangumiItem,
+        interest: draft,
+        onSubmit: submit,
+      );
+      if (submitted == true && mounted) {
+        setState(() {});
+        KazumiDialog.showToast(
+          context: context,
+          message: editing ? '吐槽已更新' : '吐槽已发表',
+        );
+      }
     } catch (_) {
       if (mounted) KazumiDialog.showToast(message: '无法获取最新评价，请稍后重试');
-      return;
-    }
-    if (!mounted) return;
-    final editing = draft?.hasReviewContent ?? false;
-    final submitted = await showRatingReviewDialog(
-      context,
-      bangumiItem: infoController.bangumiItem,
-      interest: draft,
-      onSubmit: submit,
-    );
-    if (submitted == true && mounted) {
-      setState(() {});
-      KazumiDialog.showToast(
-        context: context,
-        message: editing ? '吐槽已更新' : '吐槽已发表',
-      );
+    } finally {
+      _openingReview = false;
     }
   }
 

@@ -8,7 +8,6 @@ import 'package:kazumi/bean/widget/kazumi_menu.dart';
 import 'package:kazumi/bean/widget/tonal_card.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/collect/collect_layout.dart';
-import 'package:kazumi/modules/collect/collect_rating.dart';
 import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/modules/collect/collect_type.dart';
 import 'package:kazumi/pages/collect/collect_library_query.dart';
@@ -35,11 +34,11 @@ class CollectLibraryView extends StatefulWidget {
     required this.canEdit,
     required this.layout,
     required this.onLayoutChanged,
-    this.ratingLabelOf,
+    required this.ratingLabelOf,
   });
 
   final List<CollectedBangumi> entries;
-  final String? Function(BangumiItem)? ratingLabelOf;
+  final String? Function(BangumiItem) ratingLabelOf;
   final bool showRating;
   final ValueChanged<BangumiItem> onOpen;
   final void Function(BangumiItem, CollectType) onChangeType;
@@ -340,48 +339,59 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
         ),
       );
 
-  Widget _results(CollectLibraryQuery query, CollectType? type,
-      {required double inset, required double contentWidth}) {
+  Widget _results(
+    CollectLibraryQuery query,
+    CollectType? type, {
+    required double inset,
+    required double contentWidth,
+  }) {
     return Builder(
       builder: (context) {
-      final entries = query.results(type, _sort);
-      return ScrollbarTheme(
-        data: ScrollbarTheme.of(context).copyWith(crossAxisMargin: 0),
-        child: CustomScrollView(
-          key: PageStorageKey('collect-results-${type?.value ?? 'all'}'),
-          semanticChildCount: entries.length,
-          slivers: [
-            if (entries.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: inset),
-                  child: _emptyState(query.count(null), type: type),
+        final entries = query.results(type, _sort);
+        return ScrollbarTheme(
+          data: ScrollbarTheme.of(context).copyWith(crossAxisMargin: 0),
+          child: CustomScrollView(
+            key: PageStorageKey('collect-results-${type?.value ?? 'all'}'),
+            semanticChildCount: entries.length,
+            slivers: [
+              if (entries.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: _emptyState(query.count(null), type: type),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    inset,
+                    0,
+                    inset,
+                    24 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  sliver: widget.layout == CollectLayout.cards
+                      ? _grid(entries, contentWidth, type: type)
+                      : _list(entries, contentWidth),
                 ),
-              )
-            else
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                    inset, 0, inset, 24 + MediaQuery.paddingOf(context).bottom),
-                sliver: widget.layout == CollectLayout.cards
-                    ? _grid(entries, contentWidth, type: type)
-                    : _list(entries, contentWidth),
-              ),
-          ],
-        ),
-      );
-    },
+            ],
+          ),
+        );
+      },
     );
   }
 
   Widget _list(List<CollectedBangumi> entries, double contentWidth) {
     const spacing = 12.0;
-    final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14)
-        .clamp(1.0, double.infinity);
+    final textScale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+      1.0,
+      double.infinity,
+    );
     final minWidth = 300 + 160 * (textScale - 1);
     final preferredWidth = 400 + 160 * (textScale - 1);
-    final maxColumns =
-        ((contentWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 12);
+    final maxColumns = ((contentWidth + spacing) / (minWidth + spacing))
+        .floor()
+        .clamp(1, 12);
     final columns = ((contentWidth + spacing) / (preferredWidth + spacing))
         .ceil()
         .clamp(1, maxColumns);
@@ -391,10 +401,7 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
       child: _CollectListTile(
         key: ValueKey('collect-${entries[index].bangumiItem.id}'),
         entry: entries[index],
-        rating: widget.showRating
-            ? (widget.ratingLabelOf?.call(entries[index].bangumiItem) ??
-                  collectRatingLabel(entries[index].bangumiItem))
-            : null,
+        rating: _ratingOf(entries[index].bangumiItem),
         onOpen: () => widget.onOpen(entries[index].bangumiItem),
         onChangeType: _changeTypeFor(entries[index]),
       ),
@@ -433,8 +440,14 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
           ? (type) => widget.onChangeType(entry.bangumiItem, type)
           : null;
 
-  Widget _grid(List<CollectedBangumi> entries, double contentWidth,
-      {required CollectType? type}) {
+  String? _ratingOf(BangumiItem item) =>
+      widget.showRating ? widget.ratingLabelOf(item) : null;
+
+  Widget _grid(
+    List<CollectedBangumi> entries,
+    double contentWidth, {
+    required CollectType? type,
+  }) {
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     final spacing = portrait ? (contentWidth < 600 ? 8.0 : 12.0) : 16.0;
     final scaler = MediaQuery.textScalerOf(context);
@@ -445,24 +458,18 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
         ? 3
         : ((contentWidth + spacing) / (minWidth + spacing)).floor().clamp(1, 6);
     final width = (contentWidth - spacing * (columns - 1)) / columns;
-    final ratings = {
+    final metrics = _CollectPosterMetrics(context, width);
+    final layouts = [
       for (final entry in entries)
-        entry.bangumiItem.id: widget.showRating
-            ? (widget.ratingLabelOf?.call(entry.bangumiItem) ??
-                  collectRatingLabel(entry.bangumiItem))
-            : null,
-    };
-    final extent = ratings.values
-        .toSet()
-        .map(
-          (rating) => _CollectPosterCard.extent(
-            width,
-            scaler,
-            rating: rating,
-            showStatus: type == null,
-          ),
-        )
-        .fold<double>(0, (largest, value) => value > largest ? value : largest);
+        metrics.layout(
+          _ratingOf(entry.bangumiItem),
+          type == null ? CollectType.fromValue(entry.type).label : null,
+        ),
+    ];
+    final extent = layouts.fold<double>(
+      0,
+      (largest, layout) => layout.extent > largest ? layout.extent : largest,
+    );
     return SliverGrid.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
@@ -474,8 +481,8 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
       itemBuilder: (context, index) => _CollectPosterCard(
         key: ValueKey('collect-${entries[index].bangumiItem.id}'),
         entry: entries[index],
-        rating: ratings[entries[index].bangumiItem.id],
-        showStatus: type == null,
+        metrics: metrics,
+        layout: layouts[index],
         onOpen: () => widget.onOpen(entries[index].bangumiItem),
         onChangeType: _changeTypeFor(entries[index]),
       ),

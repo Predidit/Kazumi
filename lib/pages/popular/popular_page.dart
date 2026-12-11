@@ -1,6 +1,8 @@
 import 'dart:ui';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
+import 'package:kazumi/bean/appbar/sys_app_bar.dart';
 import 'package:kazumi/bean/widget/bangumi_mirror_error_widget.dart';
 import 'package:kazumi/bean/widget/kazumi_menu.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
@@ -8,11 +10,7 @@ import 'package:kazumi/pages/popular/popular_controller.dart';
 import 'package:kazumi/bean/card/bangumi_card.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:kazumi/services/logging/logger.dart';
-import 'package:kazumi/services/platform/desktop_window_config.dart';
-import 'package:kazumi/bean/appbar/drag_to_move_bar.dart' as dtb;
-import 'package:kazumi/utils/device.dart';
 
 class PopularPage extends StatefulWidget {
   const PopularPage({
@@ -66,6 +64,8 @@ class _PopularPageState extends State<PopularPage> {
 
   @override
   Widget build(BuildContext context) {
+    final isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final safe = MediaQuery.paddingOf(context);
     return Scaffold(
       body: CustomScrollView(
         controller: scrollController,
@@ -83,8 +83,10 @@ class _PopularPageState extends State<PopularPage> {
             ),
           ),
           SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                  StyleString.cardSpace, 0, StyleString.cardSpace, 0),
+              padding: (isLandscape
+                      ? EdgeInsets.only(right: safe.right > 0 ? safe.right : 16)
+                      : const EdgeInsets.symmetric(horizontal: StyleString.cardSpace))
+                  .copyWith(bottom: safe.bottom),
               sliver: Observer(builder: (_) {
                 if (popularController.isTimeOut) {
                   return SliverToBoxAdapter(
@@ -115,6 +117,9 @@ class _PopularPageState extends State<PopularPage> {
               })),
         ],
       ),
+      floatingActionButtonLocation: _ScrollToTopLocation(
+        MediaQuery.paddingOf(context).bottom,
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => scrollController.animateTo(0,
             duration: const Duration(milliseconds: 350), curve: Curves.easeOut),
@@ -132,7 +137,9 @@ class _PopularPageState extends State<PopularPage> {
       crossCount = 6;
     }
     return SliverPadding(
-      padding: const EdgeInsets.all(8),
+      padding: MediaQuery.orientationOf(context) == Orientation.landscape
+          ? const EdgeInsets.symmetric(vertical: 8)
+          : const EdgeInsets.all(8),
       sliver: SliverGrid(
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           // 行间距
@@ -158,80 +165,78 @@ class _PopularPageState extends State<PopularPage> {
   }
 
   Widget buildSliverAppBar() {
+    final collapsedHeight = CapsuleAppBar.extentOf(context);
+    final expandedHeight = collapsedHeight + 24;
     final theme = Theme.of(context);
     return SliverAppBar(
       pinned: true,
       stretch: true,
-      expandedHeight: 120,
+      toolbarHeight: collapsedHeight,
+      expandedHeight: expandedHeight,
+      forceMaterialTransparency: true,
       elevation: 0,
-      titleSpacing: 0,
-      centerTitle: false,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      actions: buildActions(),
-      title: null,
-      flexibleSpace: SafeArea(
-        child: dtb.DragToMoveArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final double maxExtent = 120 - MediaQuery.of(context).padding.top;
-              final t = (1 -
-                  ((constraints.maxHeight - kToolbarHeight) /
-                          (maxExtent - kToolbarHeight))
-                      .clamp(0.0, 1.0));
-              // 字重收缩后为 w500，展开时为 w700
-              final fontWeight = t < 0.5 ? FontWeight.w700 : FontWeight.w500;
-              final fontSize = lerpDouble(28, 20, t)!;
-              return Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.only(
-                      left: 16, top: 8, bottom: 8, right: 60),
-                  child: SizedBox(
-                    height: 44,
-                    child: Observer(
-                      builder: (_) {
-                        final bool isTrend = popularController.currentTag == '';
-                        return KazumiMenuButton(
-                          animated: true,
-                          style: const MenuStyle(
-                            maximumSize: WidgetStatePropertyAll(Size(240, 350)),
-                          ),
-                          menuChildren: [
-                            for (final tag in ['', ...defaultAnimeTags])
-                              KazumiMenuItem(
-                                label: tag.isEmpty ? '热门番组' : tag,
-                                selected: tag == popularController.currentTag,
-                                onPressed: () => _selectTag(tag),
-                              ),
-                          ],
-                          builder: (context, toggle) => InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: toggle,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  isTrend ? '热门番组' : popularController.currentTag,
-                                  style: theme.textTheme.headlineMedium!.copyWith(
-                                    fontWeight: fontWeight,
-                                    fontSize: fontSize,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Icon(Icons.keyboard_arrow_down,
-                                    size: fontSize, color: theme.iconTheme.color),
-                              ],
+      scrolledUnderElevation: 0,
+      automaticallyImplyLeading: false,
+      flexibleSpace: LayoutBuilder(
+        builder: (context, constraints) {
+          final available =
+              constraints.maxHeight - MediaQuery.paddingOf(context).top;
+          final expansion =
+              ((available - collapsedHeight) /
+                      (expandedHeight - collapsedHeight))
+                  .clamp(0.0, 1.0);
+          final fontSize = lerpDouble(20, 28, expansion)!;
+          final fontWeight = expansion > .5 ? FontWeight.w700 : FontWeight.w500;
+          return CapsuleAppBar(
+            context,
+            actions: buildActions(),
+            title: Observer(
+              builder: (_) {
+                final isTrend = popularController.currentTag.isEmpty;
+                return KazumiMenuButton(
+                  animated: true,
+                  style: const MenuStyle(
+                    maximumSize: WidgetStatePropertyAll(Size(240, 350)),
+                  ),
+                  menuChildren: [
+                    for (final tag in ['', ...defaultAnimeTags])
+                      KazumiMenuItem(
+                        label: tag.isEmpty ? '热门番组' : tag,
+                        selected: tag == popularController.currentTag,
+                        onPressed: () => _selectTag(tag),
+                      ),
+                  ],
+                  builder: (context, toggle) => InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: toggle,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            isTrend ? '热门番组' : popularController.currentTag,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.headlineMedium!.copyWith(
+                              fontWeight: fontWeight,
+                              fontSize: fontSize,
                             ),
                           ),
-                        );
-                      },
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.keyboard_arrow_down,
+                          size: fontSize,
+                          color: theme.iconTheme.color,
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              );
-            },
-          ),
-        ),
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }
@@ -249,12 +254,6 @@ class _PopularPageState extends State<PopularPage> {
         onPressed: () => context.pushNamed('/settings/history/'),
         icon: const Icon(Icons.history),
       ),
-      if (isDesktop() && !DesktopWindowConfig.showWindowButton)
-        IconButton(
-          tooltip: '退出',
-          onPressed: () => windowManager.close(),
-          icon: const Icon(Icons.close),
-        ),
     ];
   }
 
@@ -271,5 +270,27 @@ class _PopularPageState extends State<PopularPage> {
     } else {
       await popularController.queryBangumiByTag(type: 'init');
     }
+  }
+}
+
+/// The navigation shell exposes its overlaid bottom bar through MediaQuery.padding.
+class _ScrollToTopLocation extends FloatingActionButtonLocation {
+  const _ScrollToTopLocation(this.bottomInset);
+
+  final double bottomInset;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ScrollToTopLocation && other.bottomInset == bottomInset;
+
+  @override
+  int get hashCode => bottomInset.hashCode;
+
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry geometry) {
+    final offset = FloatingActionButtonLocation.endFloat.getOffset(geometry);
+    final maxY = geometry.scaffoldSize.height - bottomInset -
+        kFloatingActionButtonMargin - geometry.floatingActionButtonSize.height;
+    return Offset(offset.dx, math.min(offset.dy, maxY));
   }
 }

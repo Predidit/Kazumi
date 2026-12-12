@@ -37,8 +37,8 @@ final class WatchStats {
       if (history.progresses.isEmpty) continue;
       final bangumiId = history.bangumiItem.id;
       watchedBangumiIds.add(bangumiId);
-      for (final episode in history.progresses.keys) {
-        watchedEpisodes.add((bangumiId, episode));
+      for (final progress in history.progresses.values) {
+        watchedEpisodes.add((bangumiId, progress.episode));
       }
     }
 

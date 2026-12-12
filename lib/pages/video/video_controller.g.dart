@@ -215,21 +215,11 @@ mixin _$VideoPageController on _VideoPageController, Store {
   }
 
   @override
-  void _initForOfflinePlayback(
-      {required BangumiItem bangumiItem,
-      required String pluginName,
-      required int episodeNumber,
-      required int road,
-      required List<DownloadEpisode> downloadedEpisodes}) {
+  void _initForOfflinePlayback(OfflineVideoPlaybackArgs args) {
     final _$actionInfo = _$_VideoPageControllerActionController.startAction(
         name: '_VideoPageController._initForOfflinePlayback');
     try {
-      return super._initForOfflinePlayback(
-          bangumiItem: bangumiItem,
-          pluginName: pluginName,
-          episodeNumber: episodeNumber,
-          road: road,
-          downloadedEpisodes: downloadedEpisodes);
+      return super._initForOfflinePlayback(args);
     } finally {
       _$_VideoPageControllerActionController.endAction(_$actionInfo);
     }

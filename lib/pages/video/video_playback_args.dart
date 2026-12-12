@@ -19,12 +19,14 @@ class OnlineVideoPlaybackArgs extends VideoPlaybackArgs {
     required this.title,
     required this.src,
     required this.roads,
+    this.resumeFrom,
   });
 
   final Plugin plugin;
   final String title;
   final String src;
   final List<Road> roads;
+  final ({String page, int road})? resumeFrom;
 }
 
 class OfflineVideoPlaybackArgs extends VideoPlaybackArgs {
@@ -34,10 +36,16 @@ class OfflineVideoPlaybackArgs extends VideoPlaybackArgs {
     required this.episodeNumber,
     required this.road,
     required this.downloadedEpisodes,
+    required this.recordKey,
+    required this.episodeId,
+    this.sourceTitle = '',
   });
 
   final String pluginName;
   final int episodeNumber;
   final int road;
+  final String recordKey;
+  final int episodeId;
+  final String sourceTitle;
   final List<DownloadEpisode> downloadedEpisodes;
 }

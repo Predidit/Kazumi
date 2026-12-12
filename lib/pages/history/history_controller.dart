@@ -34,28 +34,25 @@ abstract class _HistoryController with Store {
     init();
   }
 
-  Progress? lastWatching(
-    BangumiItem bangumiItem,
-    String adapterName, {
-    String entryKind = HistoryEntryKind.online,
-  }) {
-    return _historyRepository.getLastWatchingProgress(
-      bangumiItem,
-      adapterName,
-      entryKind: entryKind,
-    );
-  }
+  History? onlineHistory(BangumiItem item, String pluginName, String source) =>
+      _historyRepository.getHistory(pluginName, item, source: source);
 
   Progress? findProgress(
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
+    LegacyOfflineSlot? legacySlot,
+    String source = '',
+    String episodePageUrl = '',
     String entryKind = HistoryEntryKind.online,
   }) {
     return _historyRepository.findProgress(
       bangumiItem,
       adapterName,
       episode,
+      legacySlot: legacySlot,
+      source: source,
+      episodePageUrl: episodePageUrl,
       entryKind: entryKind,
     );
   }

@@ -14,9 +14,10 @@ import 'package:kazumi/utils/async_single_flight.dart';
 
 class WebDav {
   static const String _syncRootPath = '/kazumiSync';
-  static const String _historyRootPath = '$_syncRootPath/history';
+  static const String _legacyHistoryRoot = '$_syncRootPath/history';
+  static const String _historyRootPath = '$_syncRootPath/history-v2';
   static const String _historyChangesPath = '$_historyRootPath/changes';
-  static const String _historySnapshotPath = '$_historyRootPath/snapshot.json';
+  static const String _checkpointsPath = '$_historyRootPath/checkpoints';
   static const String _danmakuShieldPath = '$_syncRootPath/danmakuShield';
 
   late String webDavURL;
@@ -262,29 +263,30 @@ class WebDav {
         runDirectory: runDirectory,
         deviceId: deviceId,
       );
-      final snapshotReadResult = await _readRemoteHistorySnapshot(
-        historySync,
-        downloads.snapshotFile,
-      );
-      var remoteSnapshot = snapshotReadResult.snapshot;
-      var importedLegacyHistory = false;
-
-      if (_isEmptyHistorySnapshot(remoteSnapshot) &&
-          downloads.eventFiles.isEmpty) {
-        importedLegacyHistory = await _tryImportLegacyHistory(runDirectory);
-        if (importedLegacyHistory) {
-          remoteSnapshot = await historySync.buildSnapshotFromLocal();
-        }
+      var remoteSnapshot = HistorySyncSnapshot.empty();
+      final checkpoints = await client.readDir(_checkpointsPath);
+      var hasOwnCheckpoint = false;
+      for (final checkpoint in checkpoints) {
+        final name = checkpoint.name ?? '';
+        if (!name.endsWith('.json')) continue;
+        final file = File('${runDirectory.path}/checkpoint.json');
+        await client.read2File('$_checkpointsPath/$name', file.path);
+        final snapshot = await historySync.readSnapshotFile(file);
+        remoteSnapshot = snapshot.importInto(remoteSnapshot);
+        if (name == '$deviceId.json') hasOwnCheckpoint = true;
       }
-
-      final snapshotInitialized =
-          GStorage.getSetting(SettingsKeys.historySyncSnapshotInitialized);
+      if (!hasOwnCheckpoint) {
+        final legacy = await _readLegacyHistory(
+          historySync,
+          runDirectory,
+          deviceId,
+        );
+        remoteSnapshot = legacy.importInto(remoteSnapshot);
+      }
       final localBatch = await historySync.prepareLocalLogs(
         runDirectory: runDirectory,
-        forceCheckpoint: snapshotInitialized != true ||
-            snapshotReadResult.needsRepair ||
-            downloads.currentDeviceLogOversized ||
-            importedLegacyHistory,
+        forceCheckpoint:
+            !hasOwnCheckpoint || downloads.currentDeviceLogOversized,
       );
       final mergedRemoteSnapshot = await _mergeRemoteHistoryEventFiles(
         historySync: historySync,
@@ -308,23 +310,20 @@ class WebDav {
           '${runDirectory.path}${Platform.pathSeparator}snapshot.json',
         );
         await historySync.writeSnapshotFile(mergedSnapshot, snapshotFile);
-        await _publishHistorySnapshot(
-          snapshotFile: snapshotFile,
-          deviceId: deviceId,
+        await _publishHistoryFile(
+          snapshotFile,
+          '$_checkpointsPath/$deviceId.json',
         );
         await historySync.completeCheckpoint(localBatch);
         await _removeDeviceHistoryChanges(deviceId);
-        await GStorage.putSetting(
-          SettingsKeys.historySyncSnapshotInitialized,
-          true,
-        );
       } else {
-        final uploadFile =
-            await historySync.copyActiveLogForUpload(runDirectory);
+        final uploadFile = await historySync.copyActiveLogForUpload(
+          runDirectory,
+        );
         if (uploadFile != null) {
-          await _publishDeviceHistoryChanges(
-            sourceFile: uploadFile,
-            deviceId: deviceId,
+          await _publishHistoryFile(
+            uploadFile,
+            '$_historyChangesPath/$deviceId.jsonl',
           );
         }
       }
@@ -342,41 +341,51 @@ class WebDav {
     }
   }
 
-  bool _isEmptyHistorySnapshot(HistorySyncSnapshot snapshot) {
-    return snapshot.histories.isEmpty &&
-        snapshot.itemVersions.isEmpty &&
-        snapshot.progressVersions.isEmpty &&
-        snapshot.deletedVersions.isEmpty &&
-        snapshot.clearVersion == null;
-  }
-
-  Future<_HistorySnapshotReadResult> _readRemoteHistorySnapshot(
-    HistorySyncService historySync,
-    File? snapshotFile,
+  /// Read-only import. Old clients continue to own the v1 directory.
+  Future<HistorySyncSnapshot> _readLegacyHistory(
+    HistorySyncService service,
+    Directory runDirectory,
+    String deviceId,
   ) async {
-    if (snapshotFile == null) {
-      return _HistorySnapshotReadResult(
-        snapshot: HistorySyncSnapshot.empty(),
-        needsRepair: false,
+    final entries = await client.readDir(_syncRootPath);
+    var snapshot = HistorySyncSnapshot.empty();
+    if (entries.any((file) => file.name == 'history')) {
+      final directory = await Directory('${runDirectory.path}/v1').create();
+      final contents = await client.readDir(_legacyHistoryRoot);
+      if (contents.any((file) => file.name == 'snapshot.json')) {
+        final file = File('${directory.path}/snapshot.json');
+        await client.read2File('$_legacyHistoryRoot/snapshot.json', file.path);
+        snapshot = await service.readSnapshotFile(file);
+      }
+      if (contents.any((file) => file.name == 'changes')) {
+        final logs = await _downloadHistorySyncFiles(
+          runDirectory: directory,
+          deviceId: deviceId,
+          changesPath: '$_legacyHistoryRoot/changes',
+        );
+        snapshot = await service.mergeEventFiles(
+          snapshot: snapshot,
+          eventFiles: logs.eventFiles.map((entry) => entry.localFile),
+          inMemoryEvents: const [],
+        );
+      }
+    }
+    if (snapshot.histories.isEmpty &&
+        snapshot.deletedVersions.isEmpty &&
+        snapshot.clearVersion == null &&
+        entries.any((f) => f.name == 'histories.tmp')) {
+      final file = File('${runDirectory.path}/histories.tmp');
+      await client.read2File('$_syncRootPath/histories.tmp', file.path);
+      snapshot = HistorySyncSnapshot.fromHistories(
+        await GStorage.readHistoryBackup(file.path),
       );
     }
-
-    try {
-      return _HistorySnapshotReadResult(
-        snapshot: await historySync.readSnapshotFile(snapshotFile),
-        needsRepair: false,
-      );
-    } catch (e, stackTrace) {
-      KazumiLogger().w(
-        'WebDav: invalid history snapshot, rebuilding from event logs',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      return _HistorySnapshotReadResult(
-        snapshot: HistorySyncSnapshot.empty(),
-        needsRepair: true,
-      );
-    }
+    return service.mergeEventFiles(
+      snapshot: snapshot,
+      eventFiles: await service.legacyLogFiles(),
+      inMemoryEvents: const [],
+      tolerateMalformedLines: true,
+    );
   }
 
   Future<HistorySyncSnapshot> _mergeRemoteHistoryEventFiles({
@@ -439,22 +448,11 @@ class WebDav {
   Future<_HistorySyncDownloads> _downloadHistorySyncFiles({
     required Directory runDirectory,
     required String deviceId,
+    String changesPath = _historyChangesPath,
   }) async {
-    File? snapshotFile;
-    final historyEntries = await client.readDir(_historyRootPath);
-    final hasSnapshot = historyEntries.any(
-      (file) => file.name == 'snapshot.json',
-    );
-    if (hasSnapshot) {
-      snapshotFile = File(
-        '${runDirectory.path}${Platform.pathSeparator}remote-snapshot.json',
-      );
-      await client.read2File(_historySnapshotPath, snapshotFile.path);
-    }
-
     final eventFiles = <_DownloadedHistoryEventFile>[];
     var currentDeviceLogOversized = false;
-    final changeEntries = await client.readDir(_historyChangesPath);
+    final changeEntries = await client.readDir(changesPath);
     var index = 0;
     for (final entry in changeEntries) {
       final name = entry.name ?? '';
@@ -465,10 +463,7 @@ class WebDav {
         '${runDirectory.path}${Platform.pathSeparator}'
         'remote-events-${index++}.jsonl',
       );
-      await client.read2File(
-        '$_historyChangesPath/$name',
-        localFile.path,
-      );
+      await client.read2File('$changesPath/$name', localFile.path);
       if (name == '$deviceId.jsonl' &&
           await localFile.length() >
               HistorySyncService.checkpointLogThresholdBytes) {
@@ -483,33 +478,17 @@ class WebDav {
     }
 
     return _HistorySyncDownloads(
-      snapshotFile: snapshotFile,
       eventFiles: eventFiles,
       currentDeviceLogOversized: currentDeviceLogOversized,
     );
   }
 
-  Future<void> _publishHistorySnapshot({
-    required File snapshotFile,
-    required String deviceId,
-  }) {
-    return _publishRemoteFile(
-      sourceFilePath: snapshotFile.path,
-      destinationPath: _historySnapshotPath,
-      temporaryPath: '$_historySnapshotPath.$deviceId.cache',
-    );
-  }
-
-  Future<void> _publishDeviceHistoryChanges({
-    required File sourceFile,
-    required String deviceId,
-  }) {
-    final destinationPath = '$_historyChangesPath/$deviceId.jsonl';
-    return _publishRemoteFile(
-      sourceFilePath: sourceFile.path,
-      destinationPath: destinationPath,
-      temporaryPath: '$destinationPath.cache',
-    );
+  /// MOVE replaces the previous checkpoint only after the upload succeeds.
+  /// A failed MOVE leaves that checkpoint and the local pending logs intact.
+  Future<void> _publishHistoryFile(File file, String destination) async {
+    final temporary = '$destination.cache';
+    await client.writeFromFile(file.path, temporary);
+    await client.rename(temporary, destination, true);
   }
 
   Future<void> _publishRemoteFile({
@@ -558,6 +537,7 @@ class WebDav {
     await _ensureRemoteDirectory(_syncRootPath);
     await _ensureRemoteDirectory(_historyRootPath);
     await _ensureRemoteDirectory(_historyChangesPath);
+    await _ensureRemoteDirectory(_checkpointsPath);
   }
 
   Future<void> _ensureLocalTempDirectory() async {
@@ -589,52 +569,6 @@ class WebDav {
     } catch (_) {
       return false;
     }
-  }
-
-  Future<bool> _tryImportLegacyHistory(Directory runDirectory) async {
-    final syncEntries = await client.readDir(_syncRootPath);
-    if (!syncEntries.any((file) => file.name == 'histories.tmp')) {
-      return false;
-    }
-
-    const fileName = 'histories.tmp';
-    final existingFile = File(
-      '${runDirectory.path}${Platform.pathSeparator}$fileName',
-    );
-    try {
-      await client.read2File('$_syncRootPath/$fileName', existingFile.path);
-    } catch (e, stackTrace) {
-      KazumiLogger().w(
-        'WebDav: failed to download legacy history backup, skipping import',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      return false;
-    }
-
-    try {
-      await GStorage.patchHistory(existingFile.path);
-      KazumiLogger().i('WebDav: imported legacy history backup');
-      return true;
-    } catch (e, stackTrace) {
-      KazumiLogger().w(
-        'WebDav: invalid legacy history backup, skipping import',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      await _quarantineLegacyHistoryBackup();
-      return false;
-    }
-  }
-
-  Future<void> _quarantineLegacyHistoryBackup() async {
-    final quarantinePath = '$_syncRootPath/histories.invalid.'
-        '${DateTime.now().millisecondsSinceEpoch}.tmp';
-    await _quarantineRemoteFile(
-      sourcePath: '$_syncRootPath/histories.tmp',
-      quarantinePath: quarantinePath,
-      description: 'legacy history backup',
-    );
   }
 
   Future<void> _quarantineRemoteFile({
@@ -672,12 +606,10 @@ class WebDav {
 
 class _HistorySyncDownloads {
   const _HistorySyncDownloads({
-    required this.snapshotFile,
     required this.eventFiles,
     required this.currentDeviceLogOversized,
   });
 
-  final File? snapshotFile;
   final List<_DownloadedHistoryEventFile> eventFiles;
   final bool currentDeviceLogOversized;
 }
@@ -690,14 +622,4 @@ class _DownloadedHistoryEventFile {
 
   final String remoteName;
   final File localFile;
-}
-
-class _HistorySnapshotReadResult {
-  const _HistorySnapshotReadResult({
-    required this.snapshot,
-    required this.needsRepair,
-  });
-
-  final HistorySyncSnapshot snapshot;
-  final bool needsRepair;
 }

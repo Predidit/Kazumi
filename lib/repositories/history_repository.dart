@@ -39,6 +39,7 @@ abstract class IHistoryRepository {
   History? getHistory(
     String adapterName,
     BangumiItem bangumiItem, {
+    String source = '',
     String entryKind = HistoryEntryKind.online,
   });
 
@@ -62,6 +63,7 @@ abstract class IHistoryRepository {
   Progress? getLastWatchingProgress(
     BangumiItem bangumiItem,
     String adapterName, {
+    String source = '',
     String entryKind = HistoryEntryKind.online,
   });
 
@@ -75,6 +77,9 @@ abstract class IHistoryRepository {
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
+    LegacyOfflineSlot? legacySlot,
+    String episodePageUrl = '',
+    String source = '',
     String entryKind = HistoryEntryKind.online,
   });
 
@@ -134,19 +139,12 @@ class HistoryRepository implements IHistoryRepository {
     );
   }
 
-  static Future<void> _appendDeleteSync(History history) async {
-    final historySyncService = HistorySyncService();
-    await historySyncService.appendSafely(
-      () => historySyncService.appendDeleteHistory(history),
-    );
-  }
+  // Persist deletions before changing Hive, even while synchronization is off.
+  // A stale peer can otherwise restore the missing row on the next sync.
+  static Future<void> _appendDeleteSync(History history) =>
+      HistorySyncService().appendDeleteHistory(history);
 
-  static Future<void> _appendClearSync() async {
-    final historySyncService = HistorySyncService();
-    await historySyncService.appendSafely(
-      () => historySyncService.appendClearAll(),
-    );
-  }
+  static Future<void> _appendClearSync() => HistorySyncService().appendClearAll();
 
   @override
   Stream<void> get changes => _historiesBox.watch();
@@ -184,10 +182,11 @@ class HistoryRepository implements IHistoryRepository {
   History? getHistory(
     String adapterName,
     BangumiItem bangumiItem, {
+    String source = '',
     String entryKind = HistoryEntryKind.online,
   }) {
     try {
-      return _findHistory(adapterName, bangumiItem, entryKind);
+      return _findHistory(adapterName, bangumiItem, entryKind, source: source);
     } catch (e, stackTrace) {
       KazumiLogger().e(
         'GStorage: get history failed. bangumi=${bangumiItem.name}',
@@ -225,24 +224,21 @@ class HistoryRepository implements IHistoryRepository {
 
         final now = DateTime.now();
         final nowMs = now.millisecondsSinceEpoch;
-        final legacyKey = History.legacyKey(adapterName, bangumiItem);
-        final shouldMigrateLegacy =
-            HistoryEntryKind.normalize(identity.entryKind) ==
-                HistoryEntryKind.online;
-
         // 获取或创建历史记录
         var history = _findHistory(
               adapterName,
               bangumiItem,
               identity.entryKind,
+              source: identity.source,
             ) ??
             History(
               bangumiItem,
               episode,
               adapterName,
               now,
-              identity.onlineBangumiSrc,
+              identity.source,
               identity.episodeTitle,
+              identityVersion: History.sourceIdentity,
               entryKind: identity.entryKind,
               episodePageUrl: identity.episodePageUrl,
             );
@@ -251,26 +247,32 @@ class HistoryRepository implements IHistoryRepository {
         history.lastWatchEpisode = episode;
         history.lastWatchTime = now;
         history.entryKind = HistoryEntryKind.normalize(identity.entryKind);
-        if (identity.onlineBangumiSrc.isNotEmpty) {
-          history.lastSrc = identity.onlineBangumiSrc;
+        if (identity.source.isNotEmpty) {
+          history.lastSrc = identity.source;
         }
         if (identity.episodeTitle.isNotEmpty) {
           history.lastWatchEpisodeName = identity.episodeTitle;
         }
-        if (identity.episodePageUrl.isNotEmpty) {
+        if (identity.entryKind == HistoryEntryKind.offline ||
+            identity.episodePageUrl.isNotEmpty) {
           history.episodePageUrl = identity.episodePageUrl;
         }
 
         // 更新观看进度
-        var prog = history.progresses[episode];
+        if (identity.sourceTitle.isNotEmpty) {
+          history.sourceTitle = identity.sourceTitle;
+        }
+        final slot = history.progressKey(episode, identity.episodePageUrl);
+        var prog = history.progresses[slot];
         if (prog == null) {
-          history.progresses[episode] = Progress(
+          history.progresses[slot] = Progress(
             episode,
             identity.road,
             progress.inMilliseconds,
             updatedAtMs: nowMs,
           );
         } else {
+          prog.episode = episode;
           prog.road = identity.road;
           prog.progress = progress;
           prog.updatedAtMs = nowMs;
@@ -278,9 +280,6 @@ class HistoryRepository implements IHistoryRepository {
 
         // 保存到存储
         await _historiesBox.put(history.key, history);
-        if (shouldMigrateLegacy && legacyKey != history.key) {
-          await _historiesBox.delete(legacyKey);
-        }
         await _progressSyncAppender(
           history: history,
           episode: episode,
@@ -302,11 +301,16 @@ class HistoryRepository implements IHistoryRepository {
   Progress? getLastWatchingProgress(
     BangumiItem bangumiItem,
     String adapterName, {
+    String source = '',
     String entryKind = HistoryEntryKind.online,
   }) {
     try {
-      var history = _findHistory(adapterName, bangumiItem, entryKind);
-      return history?.progresses[history.lastWatchEpisode];
+      return _findHistory(
+        adapterName,
+        bangumiItem,
+        entryKind,
+        source: source,
+      )?.lastProgress;
     } catch (e, stackTrace) {
       KazumiLogger().e(
         'GStorage: get last watching progress failed. bangumi=${bangumiItem.name}',
@@ -322,11 +326,37 @@ class HistoryRepository implements IHistoryRepository {
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
+    LegacyOfflineSlot? legacySlot,
+    String episodePageUrl = '',
+    String source = '',
     String entryKind = HistoryEntryKind.online,
   }) {
     try {
-      var history = _findHistory(adapterName, bangumiItem, entryKind);
-      return history?.progresses[episode];
+      final history = _findHistory(
+        adapterName,
+        bangumiItem,
+        entryKind,
+        source: source,
+      );
+      final progress =
+          history?.progresses[history.progressKey(episode, episodePageUrl)];
+      if (progress != null ||
+          entryKind != HistoryEntryKind.offline ||
+          source.isNotEmpty ||
+          legacySlot == null ||
+          legacySlot.episode != episode) {
+        return progress;
+      }
+      final archive = _historiesBox.get(
+        History.scopedKey(
+          adapterName,
+          bangumiItem,
+          entryKind,
+          source: '',
+          identityVersion: History.archivedIdentity,
+        ),
+      );
+      return archive?.archivedOfflineProgress(legacySlot);
     } catch (e, stackTrace) {
       KazumiLogger().e(
         'GStorage: find progress failed. bangumi=${bangumiItem.name}, episode=$episode',
@@ -341,20 +371,15 @@ class HistoryRepository implements IHistoryRepository {
   Future<void> deleteHistory(History history) async {
     await _storageCoordinator.run(() async {
       try {
-        await _historiesBox.delete(history.key);
-        if (HistoryEntryKind.normalize(history.entryKind) ==
-            HistoryEntryKind.online) {
-          await _historiesBox.delete(
-            History.legacyKey(history.adapterName, history.bangumiItem),
-          );
-        }
         await _deleteSyncAppender(history);
+        await _historiesBox.delete(history.key);
       } catch (e, stackTrace) {
         KazumiLogger().e(
           'GStorage: delete history failed. bangumi=${history.bangumiItem.name}',
           error: e,
           stackTrace: stackTrace,
         );
+        rethrow;
       }
     });
   }
@@ -363,14 +388,15 @@ class HistoryRepository implements IHistoryRepository {
   Future<void> clearAllHistories() async {
     await _storageCoordinator.run(() async {
       try {
-        await _historiesBox.clear();
         await _clearSyncAppender();
+        await _historiesBox.clear();
       } catch (e, stackTrace) {
         KazumiLogger().e(
           'GStorage: clear all histories failed',
           error: e,
           stackTrace: stackTrace,
         );
+        rethrow;
       }
     });
   }
@@ -392,18 +418,17 @@ class HistoryRepository implements IHistoryRepository {
   History? _findHistory(
     String adapterName,
     BangumiItem bangumiItem,
-    String entryKind,
-  ) {
-    final normalizedEntryKind = HistoryEntryKind.normalize(entryKind);
+    String entryKind, {
+    String source = '',
+  }) {
     return _historiesBox.get(
-          History.getKey(
-            adapterName,
-            bangumiItem,
-            entryKind: normalizedEntryKind,
-          ),
-        ) ??
-        (normalizedEntryKind == HistoryEntryKind.online
-            ? _historiesBox.get(History.legacyKey(adapterName, bangumiItem))
-            : null);
+      History.scopedKey(
+        adapterName,
+        bangumiItem,
+        HistoryEntryKind.normalize(entryKind),
+        source: source,
+        identityVersion: History.sourceIdentity,
+      ),
+    );
   }
 }

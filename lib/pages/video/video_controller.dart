@@ -18,6 +18,7 @@ import 'package:kazumi/modules/bangumi/episode_item.dart';
 import 'package:kazumi/modules/comments/comment_item.dart';
 import 'package:kazumi/modules/comments/comment_response.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
+import 'package:kazumi/services/player/history_playback_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/episode_url.dart';
 import 'package:kazumi/utils/http_headers.dart';
@@ -124,8 +125,7 @@ abstract class _VideoPageController with Store implements Disposable {
   bool isOfflineMode = false;
 
   PlaybackHistoryIdentity? _playbackHistoryIdentity;
-  final Map<int, DownloadEpisode> _offlineEpisodesByNumber = {};
-  final Map<int, int> _offlineDisplayRoadToOriginalRoad = {};
+  final Map<int, DownloadEpisode> _offlineEpisodesById = {};
   final Map<int, int> _offlineOriginalRoadToDisplayRoad = {};
 
   /// Title reported by the video source; may differ from [bangumiItem]'s.
@@ -139,6 +139,8 @@ abstract class _VideoPageController with Store implements Disposable {
   late Plugin currentPlugin;
 
   String _offlinePluginName = '';
+
+  String _offlineRecordKey = '';
 
   final HistoryController historyController;
   final IDownloadRepository downloadRepository;
@@ -165,36 +167,28 @@ abstract class _VideoPageController with Store implements Disposable {
         roadList.clear();
         roadList.addAll(args.roads);
       case OfflineVideoPlaybackArgs():
-        _initForOfflinePlayback(
-          bangumiItem: args.bangumiItem,
-          pluginName: args.pluginName,
-          episodeNumber: args.episodeNumber,
-          road: args.road,
-          downloadedEpisodes: args.downloadedEpisodes,
-        );
+        _initForOfflinePlayback(args);
     }
   }
 
   @action
-  void _initForOfflinePlayback({
-    required BangumiItem bangumiItem,
-    required String pluginName,
-    required int episodeNumber,
-    required int road,
-    required List<DownloadEpisode> downloadedEpisodes,
-  }) {
-    this.bangumiItem = bangumiItem;
-    _offlinePluginName = pluginName;
-    title =
-        bangumiItem.nameCn.isNotEmpty ? bangumiItem.nameCn : bangumiItem.name;
+  void _initForOfflinePlayback(OfflineVideoPlaybackArgs args) {
+    bangumiItem = args.bangumiItem;
+    _offlineRecordKey = args.recordKey;
+    _offlinePluginName = args.pluginName;
+    title = args.sourceTitle.isNotEmpty
+        ? args.sourceTitle
+        : (bangumiItem.nameCn.isNotEmpty
+              ? bangumiItem.nameCn
+              : bangumiItem.name);
     isOfflineMode = true;
     _loading = false;
 
-    _buildOfflineRoadList(downloadedEpisodes);
+    _buildOfflineRoadList(args.downloadedEpisodes);
 
-    final target = _findOfflineEpisodeByNumber(
-      episodeNumber,
-      preferredOriginalRoad: road,
+    final target = _findOfflineEpisodeById(
+      args.episodeId,
+      preferredOriginalRoad: args.road,
     );
     final selected = VideoEpisodeSelection(
       episode: target?.listIndex ?? 1,
@@ -213,18 +207,16 @@ abstract class _VideoPageController with Store implements Disposable {
       _playbackHistoryIdentity = null;
     }
     KazumiLogger().i(
-        'VideoPageController: initialized for offline playback, episode $episodeNumber (position: ${selected.episode})');
+      'VideoPageController: initialized for offline playback, episode ${args.episodeNumber} (position: ${selected.episode})',
+    );
   }
 
   void _buildOfflineRoadList(List<DownloadEpisode> episodes) {
     final snapshot = buildOfflineRoadListSnapshot(episodes);
     roadList.clear();
     roadList.addAll(snapshot.roads);
-    _offlineEpisodesByNumber.clear();
-    _offlineEpisodesByNumber.addAll(snapshot.episodesByNumber);
-    _offlineDisplayRoadToOriginalRoad.clear();
-    _offlineDisplayRoadToOriginalRoad
-        .addAll(snapshot.displayRoadToOriginalRoad);
+    _offlineEpisodesById.clear();
+    _offlineEpisodesById.addAll(snapshot.episodesById);
     _offlineOriginalRoadToDisplayRoad.clear();
     _offlineOriginalRoadToDisplayRoad
         .addAll(snapshot.originalRoadToDisplayRoad);
@@ -235,11 +227,11 @@ abstract class _VideoPageController with Store implements Disposable {
   PlaybackHistoryIdentity? get currentHistoryIdentity =>
       _playbackHistoryIdentity;
 
-  ({int listIndex, int roadIndex})? _findOfflineEpisodeByNumber(
-    int episodeNumber, {
+  ({int listIndex, int roadIndex})? _findOfflineEpisodeById(
+    int episodeId, {
     required int preferredOriginalRoad,
   }) {
-    if (episodeNumber <= 0 || roadList.isEmpty) {
+    if (episodeId <= 0 || roadList.isEmpty) {
       return null;
     }
     final preferredDisplayRoad =
@@ -250,7 +242,7 @@ abstract class _VideoPageController with Store implements Disposable {
         if (i != preferredDisplayRoad) i,
     ];
     for (final roadIndex in roadIndices) {
-      final match = _findOfflineEpisodeInDisplayRoad(episodeNumber, roadIndex);
+      final match = _findOfflineEpisodeInDisplayRoad(episodeId, roadIndex);
       if (match != null) {
         return match;
       }
@@ -259,13 +251,13 @@ abstract class _VideoPageController with Store implements Disposable {
   }
 
   ({int listIndex, int roadIndex})? _findOfflineEpisodeInDisplayRoad(
-    int episodeNumber,
+    int episodeId,
     int roadIndex,
   ) {
     if (roadIndex < 0 || roadIndex >= roadList.length) {
       return null;
     }
-    final index = roadList[roadIndex].data.indexOf(episodeNumber.toString());
+    final index = roadList[roadIndex].data.indexOf(episodeId.toString());
     if (index < 0) {
       return null;
     }
@@ -277,17 +269,27 @@ abstract class _VideoPageController with Store implements Disposable {
     if (playResume != true) {
       return 0;
     }
+    final slot = isOfflineMode && identity.source.isEmpty
+        ? legacyOfflineSlot(
+            _offlineEpisodesById[_offlineEpisodeId(selectedEpisode)],
+          )
+        : null;
     return historyController
             .findProgress(
               identity.bangumiItem,
               identity.pluginName,
               identity.episodeNumber,
+              legacySlot: slot,
               entryKind: identity.entryKind,
+              source: identity.source,
+              episodePageUrl: identity.episodePageUrl,
             )
             ?.progress
             .inSeconds ??
         0;
   }
+
+  void requestEpisodeSelection() => _failLoading('找不到原来观看的剧集，请重新选集');
 
   void _setOnlineHistoryIdentity(EpisodeRef episode) {
     _playbackHistoryIdentity = PlaybackHistoryIdentity.online(
@@ -297,6 +299,7 @@ abstract class _VideoPageController with Store implements Disposable {
       episodeTitle: episode.displayTitle,
       road: episode.originalRoadIndex,
       onlineBangumiSrc: src,
+      sourceTitle: title,
       episodePageUrl: episode.pageUrl,
     );
   }
@@ -305,6 +308,10 @@ abstract class _VideoPageController with Store implements Disposable {
     _playbackHistoryIdentity = PlaybackHistoryIdentity.offline(
       bangumiItem: bangumiItem,
       pluginName: _offlinePluginName,
+      sourceTitle: title,
+      recordKey: DownloadRecord.isSourceKey(_offlineRecordKey)
+          ? _offlineRecordKey
+          : '',
       episodeNumber: episode.historyEpisodeNumber,
       episodeTitle: episode.displayTitle,
       road: episode.originalRoadIndex,
@@ -345,26 +352,21 @@ abstract class _VideoPageController with Store implements Disposable {
         index >= roadData.identifier.length) {
       return null;
     }
-    final episodeNumber = int.tryParse(roadData.data[index]);
-    if (episodeNumber == null) {
-      return null;
-    }
-    final downloadEpisode = _offlineEpisodesByNumber[episodeNumber];
-    final titleFromRoad = roadData.identifier[index];
-    final episodeTitle = downloadEpisode?.episodeName.isNotEmpty == true
-        ? downloadEpisode!.episodeName
-        : (titleFromRoad.isNotEmpty ? titleFromRoad : '第$episodeNumber集');
+    final id = int.tryParse(roadData.data[index]);
+    final episodeDownload = _offlineEpisodesById[id];
+    if (episodeDownload == null) return null;
     return EpisodeRef.offline(
       listIndex: episode,
       roadIndex: targetRoad,
-      displayTitle: episodeTitle,
-      pageUrl: downloadEpisode?.episodePageUrl ?? '',
-      episodeNumber: episodeNumber,
-      originalRoadIndex: downloadEpisode?.road ??
-          _offlineDisplayRoadToOriginalRoad[targetRoad] ??
-          targetRoad,
+      displayTitle: roadData.identifier[index],
+      pageUrl: episodeDownload.episodePageUrl,
+      episodeNumber: episodeDownload.episodeNumber,
+      originalRoadIndex: episodeDownload.road,
     );
   }
+
+  int? _offlineEpisodeId(VideoEpisodeSelection selection) =>
+      int.tryParse(roadList[selection.road].data[selection.episode - 1]);
 
   EpisodeRef? resolveEpisode(VideoEpisodeSelection selection) {
     return isOfflineMode
@@ -466,7 +468,7 @@ abstract class _VideoPageController with Store implements Disposable {
 
     await _resolveWithVideoSourceService(
       urlItem,
-      offset,
+      offset > 0 ? offset : getHistoryOffsetFor(_playbackHistoryIdentity!),
       resolvedEpisode: resolvedEpisode,
       session: session,
       playerController: playerController,
@@ -488,10 +490,9 @@ abstract class _VideoPageController with Store implements Disposable {
       return;
     }
 
-    final localPath = _getLocalVideoPath(
-      bangumiItem.id,
-      _offlinePluginName,
-      resolvedEpisode.historyEpisodeNumber,
+    final episodeId = _offlineEpisodeId(selection)!;
+    final localPath = downloadManager.getLocalVideoPath(
+      downloadRepository.getRecord(_offlineRecordKey)?.episodes[episodeId],
     );
     if (localPath == null) {
       _failLoading('该集数未下载');
@@ -532,7 +533,15 @@ abstract class _VideoPageController with Store implements Disposable {
     final initialized = await playerController.init(params);
     if (session.isActive && initialized) {
       playingEpisode = selection;
-      unawaited(_loadPlaybackDanmaku(playerController, params, session));
+      unawaited(
+        _loadPlaybackDanmaku(
+          playerController,
+          params,
+          session,
+          recordKey: _offlineRecordKey,
+          episodeId: episodeId,
+        ),
+      );
     } else if (session.isActive) {
       _playbackSessions.cancel();
     }
@@ -541,15 +550,18 @@ abstract class _VideoPageController with Store implements Disposable {
   Future<void> _loadPlaybackDanmaku(
     PlayerController playerController,
     PlaybackInitParams params,
-    AsyncSession session,
-  ) async {
+    AsyncSession session, {
+    String? recordKey,
+    int? episodeId,
+  }) async {
     final danmakuSession = _danmakuSessions.begin();
     playerController.danmaku.beginDanmakuLoad();
     try {
       final result = await playerController.danmaku.fetchDanmaku(
         params.bangumiId,
-        params.pluginName,
         params.danmakuEpisodeNumber,
+        recordKey: recordKey,
+        episodeId: episodeId,
       );
       if (session.isActive && danmakuSession.isActive) {
         if (result.hasDanmakus) {
@@ -577,13 +589,6 @@ abstract class _VideoPageController with Store implements Disposable {
 
   void cancelAutomaticDanmakuLoad() {
     _danmakuSessions.cancel();
-  }
-
-  String? _getLocalVideoPath(
-      int bangumiId, String pluginName, int episodeNumber) {
-    final episode =
-        downloadRepository.getEpisode(bangumiId, pluginName, episodeNumber);
-    return downloadManager.getLocalVideoPath(episode);
   }
 
   Future<void> _resolveWithVideoSourceService(
@@ -763,44 +768,44 @@ abstract class _VideoPageController with Store implements Disposable {
 class OfflineRoadListSnapshot {
   const OfflineRoadListSnapshot({
     required this.roads,
-    required this.episodesByNumber,
-    required this.displayRoadToOriginalRoad,
+    required this.episodesById,
     required this.originalRoadToDisplayRoad,
   });
 
   final List<Road> roads;
-  final Map<int, DownloadEpisode> episodesByNumber;
-  final Map<int, int> displayRoadToOriginalRoad;
+  final Map<int, DownloadEpisode> episodesById;
   final Map<int, int> originalRoadToDisplayRoad;
+  Map<int, int> get displayRoadToOriginalRoad => {
+        for (final entry in originalRoadToDisplayRoad.entries)
+          entry.value: entry.key,
+      };
 }
 
 OfflineRoadListSnapshot buildOfflineRoadListSnapshot(
   List<DownloadEpisode> episodes,
 ) {
   final groupedEpisodes = <int, List<DownloadEpisode>>{};
-  final episodesByNumber = <int, DownloadEpisode>{};
+  final episodesById = <int, DownloadEpisode>{};
 
   for (final episode in episodes) {
-    episodesByNumber[episode.episodeNumber] = episode;
+    episodesById[episode.id] = episode;
     groupedEpisodes.putIfAbsent(episode.road, () => []).add(episode);
   }
 
   final originalRoads = groupedEpisodes.keys.toList()..sort();
   final roads = <Road>[];
-  final displayRoadToOriginalRoad = <int, int>{};
   final originalRoadToDisplayRoad = <int, int>{};
 
   for (final originalRoad in originalRoads) {
     final roadEpisodes = groupedEpisodes[originalRoad]!
       ..sort((a, b) => a.episodeNumber.compareTo(b.episodeNumber));
     final displayRoad = roads.length;
-    displayRoadToOriginalRoad[displayRoad] = originalRoad;
     originalRoadToDisplayRoad[originalRoad] = displayRoad;
     roads.add(Road(
       name: originalRoad >= 0
           ? '播放列表${originalRoad + 1}'
           : '播放列表${displayRoad + 1}',
-      data: roadEpisodes.map((e) => e.episodeNumber.toString()).toList(),
+        data: roadEpisodes.map((e) => e.id.toString()).toList(),
       identifier: roadEpisodes
           .map((e) =>
               e.episodeName.isNotEmpty ? e.episodeName : '第${e.episodeNumber}集')
@@ -810,8 +815,7 @@ OfflineRoadListSnapshot buildOfflineRoadListSnapshot(
 
   return OfflineRoadListSnapshot(
     roads: roads,
-    episodesByNumber: episodesByNumber,
-    displayRoadToOriginalRoad: displayRoadToOriginalRoad,
+    episodesById: episodesById,
     originalRoadToDisplayRoad: originalRoadToDisplayRoad,
   );
 }

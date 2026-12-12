@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/hive_registrar.g.dart';
 import 'package:kazumi/modules/history/history_module.dart';
+import 'package:kazumi/modules/history/history_migration.dart';
 import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/modules/collect/collect_change_module.dart';
 import 'package:kazumi/modules/collect/collect_sync_merger.dart';
@@ -154,6 +155,7 @@ class GStorage {
     favorites = await _openBoxSafe<BangumiItem>('favorites');
     collectibles = await _openBoxSafe<CollectedBangumi>('collectibles');
     histories = await _openBoxSafe<History>('histories');
+    await migrateHistoryBox(histories);
     _setting = await _openBoxSafe<dynamic>('setting');
     collectChanges =
         await _openBoxSafe<CollectedBangumiChange>('collectchanges');
@@ -229,28 +231,23 @@ class GStorage {
     }
   }
 
-  static Future<void> patchHistory(String backupFilePath) async {
-    final backupFile = File(backupFilePath);
-    final backupContent = await backupFile.readAsBytes();
-    final tempBox = await Hive.openBox('tempHistoryBox', bytes: backupContent);
+  static Future<List<History>> readHistoryBackup(String backupFilePath) async {
+    final bytes = await File(backupFilePath).readAsBytes();
+    final tempBox = await Hive.openBox('tempHistoryBox', bytes: bytes);
     try {
-      final tempBoxItems = tempBox.toMap().entries;
-      await HistoryStorageCoordinator().run(() async {
-        for (final tempBoxItem in tempBoxItems) {
-          final tempHistory = tempBoxItem.value as History;
-          tempHistory.entryKind =
-              HistoryEntryKind.normalize(tempHistory.entryKind);
-          final targetKey = tempHistory.key;
-          final existing = histories.get(targetKey);
-          if (existing == null ||
-              existing.lastWatchTime.isBefore(tempHistory.lastWatchTime)) {
-            await histories.put(targetKey, tempHistory);
-          }
-        }
-      });
+      return tempBox.values.cast<History>().toList();
     } finally {
       await tempBox.close();
     }
+  }
+
+  static Future<void> patchHistory(String backupFilePath) async {
+    final records = await readHistoryBackup(backupFilePath);
+    await HistoryStorageCoordinator().run(() async {
+      for (final history in records) {
+        await importHistory(histories, history);
+      }
+    });
   }
 
   static Future<void> restoreCollectibles(String backupFilePath) async {

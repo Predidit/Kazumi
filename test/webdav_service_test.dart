@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -6,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/modules/danmaku/danmaku_shield_sync.dart';
 import 'package:kazumi/repositories/danmaku_shield_repository.dart';
+import 'package:kazumi/repositories/history_repository.dart';
+import 'package:kazumi/services/sync/history_sync_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/sync/danmaku_shield_sync_service.dart';
 import 'package:kazumi/services/sync/webdav.dart';
@@ -73,6 +76,157 @@ void main() {
     await expectLater(webDav.setEnabled(true), throwsException);
     expect(GStorage.getSetting(SettingsKeys.webDavEnable), isFalse);
   });
+
+  test(
+    'history v2 imports each upgrading device once and retries a failed MOVE',
+    () async {
+      const v1 = '/kazumiSync/history';
+      const v2 = '/kazumiSync/history-v2';
+      final client = _MemoryWebDavClient();
+      // Keep v1 fixtures independent of the serializer used by current clients.
+      const item = {'id': 1, 'type': 2};
+      const snapshotPath = '$v1/snapshot.json';
+      final firstSnapshot = jsonEncode({
+        'schemaVersion': 1,
+        'generatedAt': 100,
+        'histories': [
+          {
+            'bangumiItem': item,
+            'adapterName': 'sorani',
+            'entryKind': 'online',
+            'lastWatchTime': 100,
+            'lastWatchEpisode': 1,
+            'lastWatchEpisodeName': 'EP1',
+            'lastSrc': 'A',
+            'episodePageUrl': '/A/1',
+            'progresses': {
+              '1': {
+                'episode': 1,
+                'road': 0,
+                'progressMs': 100,
+                'updatedAtMs': 100,
+              },
+            },
+          },
+        ],
+        'itemVersions': {'sorani1::online': '0000000000000100|old-a:2'},
+        'progressVersions': {
+          'sorani1::online': {'1': '0000000000000100|old-a:1'},
+        },
+        'deletedVersions': {},
+      });
+      client.files[snapshotPath] = firstSnapshot;
+      await client.mkdir(v1);
+      await client.mkdir('$v1/changes');
+      final originalPaths = PathProviderPlatform.instance;
+      addTearDown(() => PathProviderPlatform.instance = originalPaths);
+      await GStorage.putSetting(SettingsKeys.webDavEnable, true);
+      await GStorage.putSetting(SettingsKeys.webDavEnableHistory, true);
+      Future<void> device(String id) async {
+        final root = await Directory(
+          '${directory.path}/$id',
+        ).create(recursive: true);
+        PathProviderPlatform.instance = _TestPaths(root.path);
+        await GStorage.histories.clear();
+        await GStorage.putSetting(SettingsKeys.historySyncDeviceId, id);
+        webDav.client = client;
+        webDav.webDavLocalTempDirectory = Directory('${root.path}/webdavTemp');
+      }
+
+      await device('device-a');
+      await webDav.syncHistory();
+      expect(GStorage.histories.values.single.lastSrc, 'A');
+      expect(client.files[snapshotPath], firstSnapshot);
+      const baseEvent = {
+        'deviceId': 'old-b',
+        'updatedAt': 200,
+        'entityKey': 'sorani1::online',
+        'bangumiItem': item,
+        'adapterName': 'sorani',
+        'episode': 1,
+        'entryKind': 'online',
+        'episodePageUrl': '/B/1',
+      };
+      final events = [
+        {
+          ...baseEvent,
+          'eventId': 'old-b:1',
+          'seq': 1,
+          'op': 'upsertProgress',
+          'road': 0,
+          'progressMs': 200,
+        },
+        {
+          ...baseEvent,
+          'eventId': 'old-b:2',
+          'seq': 2,
+          'op': 'upsertWatchState',
+          'lastSrc': 'B',
+          'lastWatchEpisodeName': 'EP1',
+          'carriesWatchState': true,
+        },
+      ];
+      await device('device-b');
+      final oldLog = File(
+        '${webDav.webDavLocalTempDirectory.path}/history.local.jsonl',
+      );
+      await oldLog.parent.create(recursive: true);
+      await oldLog.writeAsString(events.map(jsonEncode).join('\n'));
+      client.failRename = true;
+      await expectLater(webDav.syncHistory(), throwsStateError);
+      expect(
+        client.files.containsKey('$v2/checkpoints/device-b.json'),
+        isFalse,
+      );
+      client.failRename = false;
+      await webDav.syncHistory();
+      expect(
+        {
+          for (final h in GStorage.histories.values)
+            h.lastSrc: h.lastProgress!.progress.inMilliseconds,
+        },
+        {'A': 100, 'B': 200},
+      );
+      final removed = GStorage.histories.values.singleWhere(
+        (h) => h.lastSrc == 'A',
+      );
+      await GStorage.putSetting(SettingsKeys.webDavEnableHistory, false);
+      await HistoryRepository().deleteHistory(removed);
+      await GStorage.putSetting(SettingsKeys.webDavEnableHistory, true);
+      await webDav.syncHistory();
+      await device('device-a');
+      await webDav.syncHistory();
+      expect(GStorage.histories.values.single.lastSrc, 'B');
+      final prior = client.files['$v2/checkpoints/device-a.json'];
+      // Force a checkpoint while its predecessor is still published.
+      final log = await HistorySyncService().localChangeLogFile();
+      await log.parent.create(recursive: true);
+      final pending = File(
+        '${log.parent.path}/history.local.pending.interrupted.jsonl',
+      );
+      await pending.writeAsString('');
+      client.failRename = true;
+      await expectLater(webDav.syncHistory(), throwsStateError);
+      expect(client.files['$v2/checkpoints/device-a.json'], prior);
+      expect(await pending.exists(), isTrue);
+      client.failRename = false;
+      await webDav.syncHistory();
+      expect(await pending.exists(), isFalse);
+      expect(GStorage.histories.values.single.lastSrc, 'B');
+
+      await GStorage.putSetting(SettingsKeys.webDavEnableHistory, false);
+      await HistoryRepository().clearAllHistories();
+      await GStorage.putSetting(SettingsKeys.webDavEnableHistory, true);
+      await webDav.syncHistory();
+      // A newly upgraded device still sees the original v1 snapshot.
+      for (final id in ['device-c', 'device-b']) {
+        await device(id);
+        await webDav.syncHistory();
+        expect(GStorage.histories.values, isEmpty);
+      }
+      expect(client.files[snapshotPath], firstSnapshot);
+    },
+  );
 
   group('danmaku shield sync', () {
     late DanmakuShieldRepository repository;
@@ -244,18 +398,27 @@ void main() {
 
 class _MemoryWebDavClient implements webdav.Client {
   final files = <String, String>{};
+  final directories = <String>{};
+  bool failRename = false;
   bool failUpload = false;
   Future<void> Function()? beforeUpload;
 
   @override
-  Future<void> mkdir(String path, [CancelToken? cancelToken]) async {}
+  Future<void> mkdir(String path, [CancelToken? cancelToken]) async {
+    directories.add(path);
+  }
 
   @override
-  Future<List<webdav.File>> readDir(String path,
-      [CancelToken? cancelToken]) async {
+  Future<List<webdav.File>> readDir(
+    String path, [
+    CancelToken? cancelToken,
+  ]) async {
     return [
+      for (final dir in directories)
+        if (dir.substring(0, dir.lastIndexOf('/')) == path)
+          webdav.File(name: dir.substring(path.length + 1), isDir: true),
       for (final entry in files.entries)
-        if (entry.key.startsWith('$path/'))
+        if (entry.key.substring(0, entry.key.lastIndexOf('/')) == path)
           webdav.File(
               name: entry.key.substring(path.length + 1),
               isDir: false,
@@ -285,8 +448,13 @@ class _MemoryWebDavClient implements webdav.Client {
   }
 
   @override
-  Future<void> rename(String oldPath, String newPath, bool overwrite,
-      [CancelToken? cancelToken]) async {
+  Future<void> rename(
+    String oldPath,
+    String newPath,
+    bool overwrite, [
+    CancelToken? cancelToken,
+  ]) async {
+    if (failRename) throw StateError('MOVE interrupted');
     files[newPath] = files.remove(oldPath)!;
   }
 

@@ -1,26 +1,5 @@
 import 'package:hive_ce/hive.dart';
-import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
-
-/// A v1 download had one slot per episode number. A later replacement or a
-/// different road must not inherit the archived position for that slot.
-Progress? archivedOfflineProgress(History archive, DownloadEpisode download) {
-  if (archive.identityVersion != History.archivedIdentity ||
-      archive.entryKind != HistoryEntryKind.offline ||
-      download.storageId != null ||
-      download.status != DownloadStatus.completed) {
-    return null;
-  }
-  final progress = archive.progresses[download.episodeNumber];
-  if (progress == null || progress.road != download.road) return null;
-  final completed = download.completedAt;
-  if (completed != null &&
-      completed.millisecondsSinceEpoch >
-          progress.effectiveUpdatedAtMs(archive.lastWatchTime)) {
-    return null;
-  }
-  return progress;
-}
 
 /// Only the last episode in v1 has its own page and source. Earlier numeric
 /// slots may describe a different season even when the episode numbers agree.

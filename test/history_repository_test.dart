@@ -174,39 +174,26 @@ void main() {
         await historiesBox.put(old.key, old);
         await migrateHistoryBox(historiesBox);
 
-        final download = DownloadEpisode(
-          1,
-          'EP1',
-          0,
-          DownloadStatus.completed,
-          1,
-          1,
-          1,
-          '',
-          '',
-          '',
-          DateTime(2026),
-          '',
-          0,
-          '/ep1',
-        );
-        Progress? lookup({String source = ''}) => repository.findProgress(
+        Progress? lookup({
+          String source = '',
+          int episode = 1,
+          int road = 0,
+          DateTime? completedAt,
+        }) => repository.findProgress(
           item,
           'plugin',
           1,
           source: source,
           entryKind: HistoryEntryKind.offline,
-          episodePageUrl: download.episodePageUrl,
-          legacyDownload: download,
+          episodePageUrl: '/ep1',
+          legacySlot: (episode: episode, road: road, completedAt: completedAt),
         );
         expect(lookup()?.progress.inSeconds, 600);
+        expect(lookup(completedAt: DateTime(2026))?.progress.inSeconds, 600);
         expect(lookup(source: DownloadRecord.keyFor(1, 'plugin', 'B')), isNull);
-        download.road = 1;
-        expect(lookup(), isNull);
-        download.road = 0;
-        download.completedAt = DateTime(2026, 4);
-        expect(lookup(), isNull);
-        download.completedAt = DateTime(2026);
+        expect(lookup(episode: 2), isNull);
+        expect(lookup(road: 1), isNull);
+        expect(lookup(completedAt: DateTime(2026, 4)), isNull);
 
         await repository.updateHistory(
           identity: PlaybackHistoryIdentity.offline(

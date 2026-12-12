@@ -18,6 +18,7 @@ import 'package:kazumi/modules/bangumi/episode_item.dart';
 import 'package:kazumi/modules/comments/comment_item.dart';
 import 'package:kazumi/modules/comments/comment_response.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
+import 'package:kazumi/services/player/history_playback_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/episode_url.dart';
 import 'package:kazumi/utils/http_headers.dart';
@@ -268,12 +269,17 @@ abstract class _VideoPageController with Store implements Disposable {
     if (playResume != true) {
       return 0;
     }
+    final slot = isOfflineMode && identity.source.isEmpty
+        ? legacyOfflineSlot(
+            _offlineEpisodesById[_offlineEpisodeId(selectedEpisode)],
+          )
+        : null;
     return historyController
             .findProgress(
               identity.bangumiItem,
               identity.pluginName,
               identity.episodeNumber,
-              legacyDownload: _offlineEpisodesById[identity.episodeNumber],
+              legacySlot: slot,
               entryKind: identity.entryKind,
               source: identity.source,
               episodePageUrl: identity.episodePageUrl,

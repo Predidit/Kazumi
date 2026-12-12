@@ -1,5 +1,4 @@
 import 'package:kazumi/modules/download/download_module.dart';
-import 'package:kazumi/modules/history/history_migration.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/video/video_playback_args.dart';
@@ -9,6 +8,19 @@ import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart'
     show RuleCancelToken;
 import 'package:kazumi/utils/episode_url.dart';
+
+LegacyOfflineSlot? legacyOfflineSlot(DownloadEpisode? download) {
+  if (download == null ||
+      download.storageId != null ||
+      download.status != DownloadStatus.completed) {
+    return null;
+  }
+  return (
+    episode: download.episodeNumber,
+    road: download.road,
+    completedAt: download.completedAt,
+  );
+}
 
 sealed class HistoryPlaybackResult {
   const HistoryPlaybackResult();
@@ -117,11 +129,13 @@ class HistoryPlaybackService {
             ? episode.episodePageUrl.isNotEmpty &&
                   episodeUrlKey(episode.episodePageUrl) == pageKey
             : record.sourceId == null &&
-                  episode.episodeNumber == history.lastWatchEpisode &&
-                  (history.identityVersion != History.archivedIdentity ||
-                      archivedOfflineProgress(history, episode) != null);
-        if (!matches ||
-            _downloadController.getLocalVideoPath(episode) == null) {
+                  episode.episodeNumber == history.lastWatchEpisode;
+        if (!matches) continue;
+        if (history.identityVersion == History.archivedIdentity &&
+            history.archivedOfflineProgress(legacyOfflineSlot(episode)) == null) {
+          continue;
+        }
+        if (_downloadController.getLocalVideoPath(episode) == null) {
           continue;
         }
 

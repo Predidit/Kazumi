@@ -16,6 +16,8 @@ class HistoryEntryKind {
   HistoryEntryKind._();
 }
 
+typedef LegacyOfflineSlot = ({int episode, int road, DateTime? completedAt});
+
 class PlaybackHistoryIdentity {
   const PlaybackHistoryIdentity({
     required this.bangumiItem,
@@ -152,6 +154,24 @@ class History {
       slot is String && slot.startsWith('page:')
       ? slot.substring('page:'.length)
       : '';
+
+  /// A later download or a different road must not inherit a v1 position.
+  Progress? archivedOfflineProgress(LegacyOfflineSlot? slot) {
+    if (identityVersion != archivedIdentity ||
+        entryKind != HistoryEntryKind.offline ||
+        slot == null) {
+      return null;
+    }
+    final progress = progresses[slot.episode];
+    if (progress == null || progress.road != slot.road) return null;
+    final completed = slot.completedAt;
+    if (completed != null &&
+        completed.millisecondsSinceEpoch >
+            progress.effectiveUpdatedAtMs(lastWatchTime)) {
+      return null;
+    }
+    return progress;
+  }
 
   Progress? get lastProgress =>
       progresses[progressKey(lastWatchEpisode, episodePageUrl)];

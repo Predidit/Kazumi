@@ -2,8 +2,6 @@ import 'package:hive_ce/hive.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
-import 'package:kazumi/modules/download/download_module.dart';
-import 'package:kazumi/modules/history/history_migration.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/services/sync/history_sync_service.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -79,7 +77,7 @@ abstract class IHistoryRepository {
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
-    DownloadEpisode? legacyDownload,
+    LegacyOfflineSlot? legacySlot,
     String episodePageUrl = '',
     String source = '',
     String entryKind = HistoryEntryKind.online,
@@ -328,7 +326,7 @@ class HistoryRepository implements IHistoryRepository {
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
-    DownloadEpisode? legacyDownload,
+    LegacyOfflineSlot? legacySlot,
     String episodePageUrl = '',
     String source = '',
     String entryKind = HistoryEntryKind.online,
@@ -345,8 +343,8 @@ class HistoryRepository implements IHistoryRepository {
       if (progress != null ||
           entryKind != HistoryEntryKind.offline ||
           source.isNotEmpty ||
-          legacyDownload == null ||
-          legacyDownload.episodeNumber != episode) {
+          legacySlot == null ||
+          legacySlot.episode != episode) {
         return progress;
       }
       final archive = _historiesBox.get(
@@ -358,9 +356,7 @@ class HistoryRepository implements IHistoryRepository {
           identityVersion: History.archivedIdentity,
         ),
       );
-      return archive == null
-          ? null
-          : archivedOfflineProgress(archive, legacyDownload);
+      return archive?.archivedOfflineProgress(legacySlot);
     } catch (e, stackTrace) {
       KazumiLogger().e(
         'GStorage: find progress failed. bangumi=${bangumiItem.name}, episode=$episode',

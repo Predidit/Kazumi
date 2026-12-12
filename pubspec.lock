@@ -371,15 +371,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.15"
-  desktop_webview_window:
-    dependency: "direct main"
-    description:
-      path: "."
-      ref: "8b0d1a625795f2ec679f844349e11f77249f41b0"
-      resolved-ref: "8b0d1a625795f2ec679f844349e11f77249f41b0"
-      url: "https://github.com/Predidit/linux_webview_window.git"
-    source: git
-    version: "0.2.4"
   dio:
     dependency: "direct main"
     description:
@@ -1871,6 +1862,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.2.2"
+  webkit_webview:
+    dependency: "direct main"
+    description:
+      name: webkit_webview
+      sha256: b7308a640eaf6f761189bf689eb857b7e01fc8735704ff58b8ec7ef02559e71d
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   webview_windows:
     dependency: "direct main"
     description:

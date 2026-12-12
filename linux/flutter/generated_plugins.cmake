@@ -4,7 +4,6 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   app_links_linux
-  desktop_webview_window
   dynamic_color
   file_selector_linux
   flutter_volume_controller
@@ -12,6 +11,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   tray_manager
   url_launcher_linux
   media_kit_video
+  webkit_webview
   window_manager
 )
 

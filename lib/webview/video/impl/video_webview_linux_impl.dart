@@ -4,31 +4,31 @@ import 'package:kazumi/webview/video/video_webview_controller.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/network/proxy_utils.dart';
 import 'package:kazumi/services/logging/logger.dart';
-import 'package:desktop_webview_window/desktop_webview_window.dart';
+import 'package:webkit_webview/webkit_webview.dart';
 import 'package:kazumi/utils/media.dart';
 
-class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
+class VideoWebviewLinuxImpl extends VideoWebviewController<WebkitWebview> {
   bool bridgeInited = false;
 
   @override
   Future<void> init() async {
     final proxyConfig = _getProxyConfiguration();
-    webviewController ??= await WebviewWindow.create(
-      configuration: CreateConfiguration(
+    webviewController ??= await WebkitWindow.create(
+      configuration: WebkitConfiguration(
         headless: true,
         proxy: proxyConfig,
         userScripts: const [
-          UserScript(
+          WebkitUserScript(
               source: blobScript,
-              injectionTime: UserScriptInjectionTime.documentStart,
+              injectionTime: WebkitUserScriptInjectionTime.documentStart,
               forAllFrames: true),
-          UserScript(
+          WebkitUserScript(
               source: iframeScript,
-              injectionTime: UserScriptInjectionTime.documentEnd,
+              injectionTime: WebkitUserScriptInjectionTime.documentEnd,
               forAllFrames: true),
-          UserScript(
+          WebkitUserScript(
               source: videoScript,
-              injectionTime: UserScriptInjectionTime.documentEnd,
+              injectionTime: WebkitUserScriptInjectionTime.documentEnd,
               forAllFrames: true)
         ],
       ),
@@ -37,7 +37,7 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
     initEventController.add(true);
   }
 
-  ProxyConfiguration? _getProxyConfiguration() {
+  WebkitProxy? _getProxyConfiguration() {
     final bool proxyEnable = GStorage.getSetting(SettingsKeys.proxyEnable);
     if (!proxyEnable) {
       return null;
@@ -51,7 +51,7 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<Webview> {
 
     final (host, port) = parsed;
     KazumiLogger().i('WebView: 代理设置成功 $host:$port');
-    return ProxyConfiguration(host: host, port: port);
+    return WebkitProxy(host: host, port: port);
   }
 
   Future<void> initBridge(bool useLegacyParser) async {

@@ -1,4 +1,5 @@
 import 'package:kazumi/modules/download/download_module.dart';
+import 'package:kazumi/modules/history/history_migration.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/video/video_playback_args.dart';
@@ -47,9 +48,11 @@ class HistoryPlaybackService {
     if (HistoryEntryKind.normalize(history.entryKind) ==
         HistoryEntryKind.offline) {
       final args = _offlineArgs(history);
-      return args == null
-          ? const HistoryPlaybackUnavailable('未找到可用缓存')
-          : HistoryPlaybackReady(args);
+      if (args != null) return HistoryPlaybackReady(args);
+      if (history.identityVersion == History.archivedIdentity) {
+        return const HistoryPlaybackUnavailable('旧历史无法匹配本地缓存，请从下载管理重新选集');
+      }
+      return const HistoryPlaybackUnavailable('未找到可用缓存');
     }
 
     final args = await _onlineArgs(history, cancelToken);
@@ -114,7 +117,9 @@ class HistoryPlaybackService {
             ? episode.episodePageUrl.isNotEmpty &&
                   episodeUrlKey(episode.episodePageUrl) == pageKey
             : record.sourceId == null &&
-                  episode.episodeNumber == history.lastWatchEpisode;
+                  episode.episodeNumber == history.lastWatchEpisode &&
+                  (history.identityVersion != History.archivedIdentity ||
+                      archivedOfflineProgress(history, episode) != null);
         if (!matches ||
             _downloadController.getLocalVideoPath(episode) == null) {
           continue;

@@ -222,6 +222,29 @@ void main() {
       expect(restored.lastProgress!.progress.inSeconds, 600);
     });
 
+    test('offline watch state can explicitly clear a previous page', () {
+      final history =
+          History(
+              _item(1),
+              2,
+              'plugin',
+              DateTime.fromMillisecondsSinceEpoch(200),
+              '',
+              'EP2',
+              entryKind: HistoryEntryKind.offline,
+              identityVersion: History.sourceIdentity,
+            )
+            ..progresses['page:/ep1'] = Progress(1, 0, 600000, updatedAtMs: 100)
+            ..progresses[2] = Progress(2, 0, 180000, updatedAtMs: 200);
+      final saved = checkpoint([history]);
+      final restored = saved.importInto(HistorySyncSnapshot.empty());
+      final row = restored.histories.single;
+      expect(row.lastWatchEpisode, 2);
+      expect(row.episodePageUrl, isEmpty);
+      expect(row.lastProgress!.progress.inSeconds, 180);
+      expect(row.progresses['page:/ep1']!.progress.inSeconds, 600);
+    });
+
     test('round trips separate offline sources at the same episode number', () {
       final events = <HistorySyncEvent>[];
       for (final (seq, source) in [

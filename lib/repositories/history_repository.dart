@@ -2,6 +2,8 @@ import 'package:hive_ce/hive.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
+import 'package:kazumi/modules/download/download_module.dart';
+import 'package:kazumi/modules/history/history_migration.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/services/sync/history_sync_service.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -77,6 +79,7 @@ abstract class IHistoryRepository {
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
+    DownloadEpisode? legacyDownload,
     String episodePageUrl = '',
     String source = '',
     String entryKind = HistoryEntryKind.online,
@@ -325,18 +328,39 @@ class HistoryRepository implements IHistoryRepository {
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
+    DownloadEpisode? legacyDownload,
     String episodePageUrl = '',
     String source = '',
     String entryKind = HistoryEntryKind.online,
   }) {
     try {
-      var history = _findHistory(
+      final history = _findHistory(
         adapterName,
         bangumiItem,
         entryKind,
         source: source,
       );
-      return history?.progresses[history.progressKey(episode, episodePageUrl)];
+      final progress =
+          history?.progresses[history.progressKey(episode, episodePageUrl)];
+      if (progress != null ||
+          entryKind != HistoryEntryKind.offline ||
+          source.isNotEmpty ||
+          legacyDownload == null ||
+          legacyDownload.episodeNumber != episode) {
+        return progress;
+      }
+      final archive = _historiesBox.get(
+        History.scopedKey(
+          adapterName,
+          bangumiItem,
+          entryKind,
+          source: '',
+          identityVersion: History.archivedIdentity,
+        ),
+      );
+      return archive == null
+          ? null
+          : archivedOfflineProgress(archive, legacyDownload);
     } catch (e, stackTrace) {
       KazumiLogger().e(
         'GStorage: find progress failed. bangumi=${bangumiItem.name}, episode=$episode',

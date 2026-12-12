@@ -273,6 +273,7 @@ abstract class _VideoPageController with Store implements Disposable {
               identity.bangumiItem,
               identity.pluginName,
               identity.episodeNumber,
+              legacyDownload: _offlineEpisodesById[identity.episodeNumber],
               entryKind: identity.entryKind,
               source: identity.source,
               episodePageUrl: identity.episodePageUrl,

@@ -144,6 +144,85 @@ void main() {
       }
     });
 
+    test(
+      'only the matching legacy download can resume an archived slot',
+      () async {
+        final repository = HistoryRepository(
+          historiesBox: historiesBox,
+          privateModeReader: () => privateMode,
+          progressSyncAppender: _noopHistorySync,
+        );
+        final item = _item(1);
+        final old =
+            History(
+                item,
+                2,
+                'plugin',
+                DateTime(2026, 3),
+                '',
+                'EP2',
+                entryKind: HistoryEntryKind.offline,
+                episodePageUrl: '/ep2',
+              )
+              ..progresses[1] = Progress(
+                1,
+                0,
+                600000,
+                updatedAtMs: DateTime(2026, 2).millisecondsSinceEpoch,
+              )
+              ..progresses[2] = Progress(2, 0, 180000);
+        await historiesBox.put(old.key, old);
+        await migrateHistoryBox(historiesBox);
+
+        final download = DownloadEpisode(
+          1,
+          'EP1',
+          0,
+          DownloadStatus.completed,
+          1,
+          1,
+          1,
+          '',
+          '',
+          '',
+          DateTime(2026),
+          '',
+          0,
+          '/ep1',
+        );
+        Progress? lookup({String source = ''}) => repository.findProgress(
+          item,
+          'plugin',
+          1,
+          source: source,
+          entryKind: HistoryEntryKind.offline,
+          episodePageUrl: download.episodePageUrl,
+          legacyDownload: download,
+        );
+        expect(lookup()?.progress.inSeconds, 600);
+        expect(lookup(source: DownloadRecord.keyFor(1, 'plugin', 'B')), isNull);
+        download.road = 1;
+        expect(lookup(), isNull);
+        download.road = 0;
+        download.completedAt = DateTime(2026, 4);
+        expect(lookup(), isNull);
+        download.completedAt = DateTime(2026);
+
+        await repository.updateHistory(
+          identity: PlaybackHistoryIdentity.offline(
+            bangumiItem: item,
+            pluginName: 'plugin',
+            episodeNumber: 1,
+            episodeTitle: 'EP1',
+            road: 0,
+            episodePageUrl: '/ep1',
+          ),
+          progress: Duration.zero,
+        );
+        expect(lookup()?.progress, Duration.zero);
+      },
+    );
+
     test('does not overwrite existing online source with an empty value',
         () async {
       final repository = HistoryRepository(

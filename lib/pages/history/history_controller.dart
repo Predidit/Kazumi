@@ -1,4 +1,5 @@
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
+import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/repositories/history_repository.dart';
 import 'package:mobx/mobx.dart';
@@ -41,6 +42,7 @@ abstract class _HistoryController with Store {
     BangumiItem bangumiItem,
     String adapterName,
     int episode, {
+    DownloadEpisode? legacyDownload,
     String source = '',
     String episodePageUrl = '',
     String entryKind = HistoryEntryKind.online,
@@ -49,6 +51,7 @@ abstract class _HistoryController with Store {
       bangumiItem,
       adapterName,
       episode,
+      legacyDownload: legacyDownload,
       source: source,
       episodePageUrl: episodePageUrl,
       entryKind: entryKind,

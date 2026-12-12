@@ -692,7 +692,8 @@ class HistorySyncState {
         current.lastWatchEpisodeName = event.lastWatchEpisodeName!;
       }
       current.entryKind = entryKind;
-      if ((event.episodePageUrl ?? '').isNotEmpty) {
+      // A cached episode without a page must clear the previous episode's URL.
+      if (event.episodePageUrl != null) {
         current.episodePageUrl = event.episodePageUrl!;
       }
       itemVersions[entityKey] = event.version;

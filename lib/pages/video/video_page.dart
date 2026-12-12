@@ -59,6 +59,7 @@ class _VideoPageState extends State<VideoPage>
   PlayerController get playerController => widget.playerController;
   VideoPageController get videoPageController => widget.videoPageController;
   bool _didInitializePlayback = false;
+  bool _awaitingEpisodeSelection = false;
   bool _isExiting = false;
   HistoryController get historyController => widget.historyController;
   DownloadController get downloadController => widget.downloadController;
@@ -173,6 +174,7 @@ class _VideoPageState extends State<VideoPage>
     final match = target == null
         ? null
         : Road.locatePage(args.roads, target.page, target.road);
+    _awaitingEpisodeSelection = target != null && match == null;
     if (match != null) {
       videoPageController.resetEpisodeState(
         episode: match.episode,
@@ -194,7 +196,7 @@ class _VideoPageState extends State<VideoPage>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (target != null && match == null) {
+      if (_awaitingEpisodeSelection) {
         videoPageController.requestEpisodeSelection();
         return;
       }
@@ -252,6 +254,7 @@ class _VideoPageState extends State<VideoPage>
       return;
     }
     setState(() {
+      _awaitingEpisodeSelection = false;
       webviewLogLines.clear();
       showDebugLog = false;
     });
@@ -430,14 +433,12 @@ class _VideoPageState extends State<VideoPage>
                               child: dtb.DragToMoveArea(
                                   child: SizedBox(height: 40))),
                           IconButton(
-                            icon: const Icon(Icons.refresh_outlined,
-                                color: Colors.white),
-                            onPressed: () {
-                              changeEpisode(
-                                  videoPageController.selectedEpisode.episode,
-                                  currentRoad:
-                                      videoPageController.selectedEpisode.road);
-                            },
+                            icon: const Icon(Icons.refresh_outlined),
+                            color: Colors.white,
+                            disabledColor: Colors.white38,
+                            onPressed: _awaitingEpisodeSelection
+                                ? null
+                                : _refreshEpisode,
                           ),
                           if (layout.hasSidePanel)
                             IconButton(
@@ -482,6 +483,11 @@ class _VideoPageState extends State<VideoPage>
         ),
       ],
     );
+  }
+
+  void _refreshEpisode() {
+    final selected = videoPageController.selectedEpisode;
+    changeEpisode(selected.episode, currentRoad: selected.road);
   }
 
   Widget get episodePanel => Observer(builder: (context) {

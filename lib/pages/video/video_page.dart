@@ -20,6 +20,7 @@ import 'package:kazumi/pages/history/history_controller.dart';
 import 'package:kazumi/pages/player/episode_comments_sheet.dart';
 import 'package:kazumi/pages/player/player_controller.dart';
 import 'package:kazumi/pages/player/player_item.dart';
+import 'package:kazumi/pages/video/edge_swipe_back_detector.dart';
 import 'package:kazumi/pages/video/episode_selection_panel.dart';
 import 'package:kazumi/pages/video/player_content_tabs.dart';
 import 'package:kazumi/pages/video/video_controller.dart';
@@ -301,6 +302,17 @@ class _VideoPageState extends State<VideoPage>
     unawaited(Navigator.of(context).maybePop());
   }
 
+  void _handleEdgeSwipeBack() {
+    if (videoPageController.isPip) {
+      return;
+    }
+    if (videoPageController.isFullscreen) {
+      unawaited(videoPageController.fullscreen.setFullscreen(false));
+      return;
+    }
+    _onBackPressed();
+  }
+
   void pauseForTimedShutdown() {
     if (playerController.playback.playing) {
       playerController.pause();
@@ -318,34 +330,55 @@ class _VideoPageState extends State<VideoPage>
       },
       child: Observer(builder: (context) {
         final bool isPip = videoPageController.isPip;
+        // Match the framework back gesture strip: at least 20 logical
+        // pixels, wider over a notched edge.
+        final bool isRtl = Directionality.of(context) == TextDirection.rtl;
+        final double startPadding = isRtl
+            ? MediaQuery.paddingOf(context).right
+            : MediaQuery.paddingOf(context).left;
+        final double edgeSwipeWidth = startPadding > 20 ? startPadding : 20;
         return VideoSystemBars(
           fullscreen: videoPageController.isFullscreen,
           isPip: isPip,
-          child: Scaffold(
-            body: VideoPageLayout(
-              fullscreen: videoPageController.isFullscreen,
-              isPip: isPip,
-              playerBuilder: (context, layout) => ColoredBox(
-                color: Colors.black,
-                child: Focus(
-                  focusNode: keyboardFocus,
-                  autofocus: true,
-                  // Cleanup resets loading while the route is still visible.
-                  child: _isExiting
-                      ? const SizedBox.expand()
-                      : Observer(builder: (_) => _buildPlayerBody(layout)),
+          child: Stack(
+            children: [
+              Scaffold(
+                body: VideoPageLayout(
+                  fullscreen: videoPageController.isFullscreen,
+                  isPip: isPip,
+                  playerBuilder: (context, layout) => ColoredBox(
+                    color: Colors.black,
+                    child: Focus(
+                      focusNode: keyboardFocus,
+                      autofocus: true,
+                      // Cleanup resets loading while the route is still visible.
+                      child: _isExiting
+                          ? const SizedBox.expand()
+                          : Observer(builder: (_) => _buildPlayerBody(layout)),
+                    ),
+                  ),
+                  tabs: _buildTabBody(),
+                  sidePanel: VideoSidePanel(
+                    key: _sidePanelKey,
+                    fullscreen: videoPageController.isFullscreen,
+                    disableAnimations: disableAnimations,
+                    onOpened: _revealCurrentEpisode,
+                    onClosed: keyboardFocus.requestFocus,
+                    child: _buildTabBody(onClose: _closeSidePanel),
+                  ),
                 ),
               ),
-              tabs: _buildTabBody(),
-              sidePanel: VideoSidePanel(
-                key: _sidePanelKey,
-                fullscreen: videoPageController.isFullscreen,
-                disableAnimations: disableAnimations,
-                onOpened: _revealCurrentEpisode,
-                onClosed: keyboardFocus.requestFocus,
-                child: _buildTabBody(onClose: _closeSidePanel),
-              ),
-            ),
+              if (Theme.of(context).platform == TargetPlatform.iOS && !isPip)
+                PositionedDirectional(
+                  start: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: edgeSwipeWidth,
+                  child: EdgeSwipeBackDetector(
+                    onSwipeBack: _handleEdgeSwipeBack,
+                  ),
+                ),
+            ],
           ),
         );
       }),

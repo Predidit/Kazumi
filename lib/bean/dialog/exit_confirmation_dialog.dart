@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
-import 'package:kazumi/services/platform/tray_service.dart';
 
 enum ExitDialogAction { exit, minimizeToTray }
 
@@ -23,9 +22,7 @@ class ExitConfirmationDialog extends StatefulWidget {
 }
 
 class _ExitConfirmationDialogState extends State<ExitConfirmationDialog> {
-  ExitDialogAction _action = TrayService.isSupported
-      ? ExitDialogAction.minimizeToTray
-      : ExitDialogAction.exit;
+  ExitDialogAction _action = ExitDialogAction.minimizeToTray;
   bool _rememberChoice = false;
 
   @override
@@ -79,14 +76,9 @@ class _ExitConfirmationDialogState extends State<ExitConfirmationDialog> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (TrayService.isSupported) ...[
-                    _buildOption(ExitDialogAction.minimizeToTray, first: true),
-                    const SizedBox(height: splitListRowGap),
-                  ],
-                  _buildOption(
-                    ExitDialogAction.exit,
-                    first: !TrayService.isSupported,
-                  ),
+                  _buildOption(ExitDialogAction.minimizeToTray, first: true),
+                  const SizedBox(height: splitListRowGap),
+                  _buildOption(ExitDialogAction.exit, first: false),
                 ],
               ),
             ),
@@ -147,7 +139,7 @@ class _ExitConfirmationDialogState extends State<ExitConfirmationDialog> {
 
     return SplitListRow(
       first: first,
-      last: action == ExitDialogAction.exit,
+      last: !first,
       selected: selected,
       child: Builder(builder: (context) {
         final foreground =

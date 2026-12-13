@@ -39,7 +39,6 @@ import 'package:kazumi/services/player/audio_controller.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/utils/device.dart';
 import 'package:kazumi/services/platform/player_menu_service.dart';
-import 'package:kazumi/services/platform/tray_service.dart';
 
 class PlayerItem extends StatefulWidget {
   const PlayerItem({
@@ -476,8 +475,6 @@ class _PlayerItemState extends State<PlayerItem>
   void handleShortcutExitFullscreen() {
     if (videoPageController.isFullscreen) {
       unawaited(videoPageController.fullscreen.setFullscreen(false));
-    } else if (isDesktop() && !TrayService.isSupported) {
-      unawaited(windowManager.close());
     } else if (isDesktop() && !Platform.isMacOS) {
       playerController.pause();
       windowManager.hide();

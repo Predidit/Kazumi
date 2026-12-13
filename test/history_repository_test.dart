@@ -11,6 +11,7 @@ import 'package:kazumi/modules/history/history_migration.dart';
 import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/repositories/history_repository.dart';
 import 'package:kazumi/services/storage/history_storage_coordinator.dart';
+import 'package:kazumi/services/storage/storage.dart';
 
 void main() {
   late Directory tempDir;
@@ -172,7 +173,7 @@ void main() {
               )
               ..progresses[2] = Progress(2, 0, 180000);
         await historiesBox.put(old.key, old);
-        await migrateHistoryBox(historiesBox);
+        await GStorage.migrateHistoryBox(historiesBox);
 
         Progress? lookup({
           String source = '',
@@ -327,9 +328,9 @@ void main() {
           History.legacyKey(h.adapterName, h.bangumiItem),
           h,
         );
-        await migrateHistoryBox(historiesBox);
+        await GStorage.migrateHistoryBox(historiesBox);
         await importHistory(historiesBox, h);
-        await migrateHistoryBox(historiesBox);
+        await GStorage.migrateHistoryBox(historiesBox);
         expect(historiesBox.length, 2);
         final scoped = historiesBox.values.singleWhere((h) => h.usesPages);
         expect(scoped.episodePageUrl, '/season2/ep2/');
@@ -421,20 +422,22 @@ void main() {
         final backup = File('${box.path}.v1.bak');
         final obstruction = await Directory('${backup.path}.tmp').create();
         await expectLater(
-          migrateHistoryBox(box),
+          GStorage.migrateHistoryBox(box),
           throwsA(isA<FileSystemException>()),
         );
         expect(box.get(row.key)?.identityVersion, History.legacyIdentity);
         await obstruction.delete();
-        await migrateHistoryBox(box);
+        await GStorage.migrateHistoryBox(box);
         final first = await backup.readAsBytes();
         final saved = await Hive.openBox<History>('restore', bytes: first);
         expect(saved.get(row.key)?.lastProgress?.progress.inSeconds, 600);
         await saved.close();
         await box.put(row.key, row);
-        await migrateHistoryBox(box);
+        await GStorage.migrateHistoryBox(box);
         expect(await backup.readAsBytes(), first);
         expect(box.values.single.usesPages, isTrue);
+        await GStorage.migrateHistoryBox(box, atStartup: true);
+        expect(await backup.exists(), isFalse);
         await box.close();
       },
     );

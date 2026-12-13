@@ -154,7 +154,7 @@ class GStorage {
     collectibles = await _openBoxSafe<CollectedBangumi>('collectibles');
     histories = await _openBoxSafe<History>('histories');
     try {
-      await migrateHistoryBox(histories);
+      await migrateHistoryBox(histories, atStartup: true);
     } catch (error, stackTrace) {
       KazumiLogger().e(
         'GStorage: history migration incomplete, will retry on next startup',
@@ -219,6 +219,50 @@ class GStorage {
     } catch (e) {
       KazumiLogger()
           .e('GStorage: Failed to delete box files for "$boxName"', error: e);
+    }
+  }
+
+  static Future<void> migrateHistoryBox(
+    Box<History> box, {
+    bool atStartup = false,
+  }) async {
+    if (!box.values.any(
+      (row) => row.identityVersion == History.legacyIdentity,
+    )) {
+      // Keep the rollback copy through the upgrade session only.
+      if (atStartup) await discardHistoryBackup(box);
+      return;
+    }
+    // Publish the original Hive file once, before the first destructive write.
+    // An interrupted copy or migration must not replace a complete backup.
+    final path = box.path;
+    if (path != null) {
+      final backup = File('$path.v1.bak');
+      if (!await backup.exists()) {
+        await box.flush();
+        final pending = await File(path).copy('${backup.path}.tmp');
+        await pending.rename(backup.path);
+      }
+    }
+    for (final key in box.keys.toList()) {
+      final old = box.get(key);
+      if (old == null || old.identityVersion != History.legacyIdentity)
+        continue;
+      await importHistory(box, old);
+      if (box.get(key)?.identityVersion == History.legacyIdentity) {
+        await box.delete(key);
+      }
+    }
+  }
+
+  /// The backup is a complete pre-upgrade copy. Even a single deletion
+  /// invalidates it, including a deletion received from another device.
+  static Future<void> discardHistoryBackup(Box<History> box) async {
+    final path = box.path;
+    if (path == null) return;
+    for (final suffix in ['.v1.bak', '.v1.bak.tmp']) {
+      final file = File('$path$suffix');
+      if (await file.exists()) await file.delete();
     }
   }
 

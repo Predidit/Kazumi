@@ -335,6 +335,7 @@ class HistoryRepository implements IHistoryRepository {
   Future<void> deleteHistory(History history) async {
     await _storageCoordinator.run(() async {
       try {
+        await GStorage.discardHistoryBackup(_historiesBox);
         await _deleteSyncAppender(history);
         await _historiesBox.delete(history.key);
       } catch (e, stackTrace) {
@@ -352,6 +353,7 @@ class HistoryRepository implements IHistoryRepository {
   Future<void> clearAllHistories() async {
     await _storageCoordinator.run(() async {
       try {
+        await GStorage.discardHistoryBackup(_historiesBox);
         await _clearSyncAppender();
         await _historiesBox.clear();
       } catch (e, stackTrace) {

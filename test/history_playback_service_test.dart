@@ -23,7 +23,8 @@ class _PendingPlugin extends Fake implements Plugin {
   @override
   String get chapterMode => 'xpath';
 
-  String? requested;
+  final requested = <String>[];
+  String? missing;
   final chapters = Completer<List<Road>>();
 
   @override
@@ -31,7 +32,8 @@ class _PendingPlugin extends Fake implements Plugin {
     String source, {
     RuleCancelToken? cancelToken,
   }) {
-    requested = source;
+    requested.add(source);
+    if (source == missing) return Future.value([]);
     return chapters.future;
   }
 }
@@ -64,12 +66,19 @@ void main() {
         identifier: ['EP1'],
       ),
     ]);
+    final original = await service.open(history) as HistoryPlaybackReady;
+    expect(plugin.requested, [history.lastSrc]);
+    expect((original.args as OnlineVideoPlaybackArgs).src, history.lastSrc);
+    plugin.missing = history.lastSrc;
+    plugin.requested.clear();
     final ready = await service.open(history) as HistoryPlaybackReady;
-    expect(plugin.requested, 'https://new.test/series/?s=2');
-    expect((ready.args as OnlineVideoPlaybackArgs).src, plugin.requested);
+    expect(plugin.requested, [history.lastSrc, 'https://new.test/series/?s=2']);
+    expect((ready.args as OnlineVideoPlaybackArgs).src, plugin.requested.last);
     history.lastSrc = 'https://other.test/series/?s=2';
+    plugin.missing = history.lastSrc;
+    plugin.requested.clear();
     await service.open(history);
-    expect(plugin.requested, history.lastSrc);
+    expect(plugin.requested, [history.lastSrc]);
   });
 
   test(

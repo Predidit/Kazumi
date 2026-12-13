@@ -92,55 +92,46 @@ class HistoryPlaybackService {
       return null;
     }
     final resumeFrom = history.resumeTarget;
-    try {
-      final source = _chapterSource(targetPlugin, history);
-      final roads = await targetPlugin.queryChapterRoads(
-        source,
-        cancelToken: cancelToken,
-      );
-      if (roads.isEmpty) {
+    final original = history.lastSrc;
+    final plugin = targetPlugin;
+    Future<OnlineVideoPlaybackArgs?> query(String source) async {
+      if (cancelToken?.isCancelled == true) return null;
+      try {
+        final roads = await plugin.queryChapterRoads(
+          source,
+          cancelToken: cancelToken,
+        );
+        if (roads.isEmpty || cancelToken?.isCancelled == true) return null;
+        return OnlineVideoPlaybackArgs(
+          bangumiItem: history.bangumiItem,
+          plugin: plugin,
+          title: history.displayTitle,
+          src: source,
+          roads: roads,
+          resumeFrom: resumeFrom,
+        );
+      } catch (_) {
+        if (cancelToken?.isCancelled != true) {
+          KazumiLogger().w('QueryManager: failed to query roads');
+        }
         return null;
       }
-      return OnlineVideoPlaybackArgs(
-        bangumiItem: history.bangumiItem,
-        plugin: targetPlugin,
-        title: history.displayTitle,
-        src: source,
-        roads: roads,
-        resumeFrom: resumeFrom,
-      );
-    } catch (_) {
-      KazumiLogger().w("QueryManager: failed to query roads");
-      return null;
     }
-  }
 
-  // Only rebase an absolute XPath link belonging to the old episode site.
-  // Relative links already use the rule base. API IDs are opaque.
-  String _chapterSource(Plugin plugin, History history) {
-    final source = history.lastSrc;
-    final old = Uri.tryParse(source);
-    if (old == null ||
-        old.host.isEmpty ||
-        (old.hasScheme && old.scheme != 'http' && old.scheme != 'https') ||
-        old.host != Uri.tryParse(history.episodePageUrl)?.host ||
+    // A rule may intentionally use a different host for its detail pages.
+    final result = await query(original);
+    if (result != null ||
+        cancelToken?.isCancelled == true ||
         plugin.chapterMode != RuleMode.xpath) {
-      return source;
+      return result;
     }
-    final base = Uri.tryParse(plugin.baseUrl);
-    if (base == null ||
-        base.host.isEmpty ||
-        (base.scheme != 'http' && base.scheme != 'https')) {
-      return source;
-    }
-    return Uri(
-      scheme: base.scheme,
-      host: base.host,
-      port: base.hasPort ? base.port : null,
-      path: old.path,
-      query: old.hasQuery ? old.query : null,
-      fragment: old.hasFragment ? old.fragment : null,
-    ).toString();
+    final fallback = chapterSourceFallback(
+      original,
+      resumeFrom.page,
+      plugin.baseUrl,
+    );
+    if (fallback == null) return null;
+    return query(fallback);
   }
 
   VideoPlaybackArgs? _offlineArgs(History history) {

@@ -9,6 +9,7 @@ import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/modules/history/history_sync.dart';
 import 'package:kazumi/services/sync/history_sync_service.dart';
+import 'package:kazumi/utils/episode_url.dart';
 
 void main() {
   group('HistorySyncDevice', () {
@@ -61,6 +62,20 @@ void main() {
               )
               as Map<String, dynamic>,
         );
+
+    test('double-slash page keys survive repeated snapshot imports', () {
+      const page = 'https://old.test//play/1-1.html?ref=1#ep';
+      final key = episodeUrlKey(page);
+      expect(key, '/play/1-1.html?ref=1#ep');
+      expect(episodeUrlKey(key), key);
+      final row = season('/series', page, 100, 600000);
+      var snapshot = checkpoint([row]);
+      for (var i = 0; i < 2; i++) {
+        snapshot = snapshot.importInto(HistorySyncSnapshot.empty());
+        expect(snapshot.histories.single.lastProgress?.progress.inSeconds, 600);
+        snapshot = checkpoint(snapshot.histories);
+      }
+    });
 
     test(
       'two devices converge after independent upgrades, deletion and repeated imports',

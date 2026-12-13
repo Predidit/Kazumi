@@ -118,8 +118,19 @@ void main() {
         isTrue,
       );
       expect(box.values.single.lastProgress?.progress.inSeconds, 600);
-      expect(await File('${box.path}.v1.bak').exists(), isTrue);
-      await box.clear();
+      final backup = File('${box.path}.v1.bak');
+      expect(await backup.exists(), isTrue);
+      final repo = HistoryRepository();
+      await repo.deleteHistory(box.values.single);
+      expect(await backup.exists(), isFalse);
+      await box.put(row.key, row);
+      await GStorage.migrateHistoryBox(box);
+      expect(await backup.exists(), isTrue);
+      final partial = await backup.copy('${backup.path}.tmp');
+      await repo.clearAllHistories();
+      expect(await backup.exists(), isFalse);
+      expect(await partial.exists(), isFalse);
+      expect(box.isEmpty, isTrue);
     },
   );
 
@@ -278,6 +289,7 @@ void main() {
       ];
       client.files.remove('$v2/checkpoints/$deviceB.json');
       client.files[snapshotPath] = '{';
+      client.files['/kazumiSync/histories.tmp'] = 'bad legacy backup';
       await device(deviceB);
       final oldLog = File(
         '${webDav.webDavLocalTempDirectory.path}/history.local.jsonl',
@@ -296,6 +308,8 @@ void main() {
       );
       client.failRename = false;
       await webDav.syncHistory();
+      expect(client.reads, contains('/kazumiSync/histories.tmp'));
+      expect(client.files['/kazumiSync/histories.tmp'], 'bad legacy backup');
       client.files[snapshotPath] = firstSnapshot;
       expect(
         {

@@ -430,9 +430,18 @@ class WebDav {
         entries.any((f) => f.name == 'histories.tmp')) {
       final file = File('${runDirectory.path}/histories.tmp');
       await client.read2File('$_syncRootPath/histories.tmp', file.path);
-      snapshot = HistorySyncSnapshot.fromHistories(
-        await GStorage.readHistoryBackup(file.path),
-      );
+      try {
+        snapshot = HistorySyncSnapshot.fromHistories(
+          await GStorage.readHistoryBackup(file.path),
+        );
+      } catch (error, stackTrace) {
+        if (error is FileSystemException) rethrow;
+        KazumiLogger().w(
+          'WebDav: skipping invalid legacy histories.tmp',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
     }
     return service.mergeEventFiles(
       snapshot: snapshot,

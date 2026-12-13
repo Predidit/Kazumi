@@ -5,7 +5,6 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'package:kazumi/modules/history/history_migration.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/modules/history/history_sync.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -143,7 +142,7 @@ class HistorySyncService {
     return HistoryStorageCoordinator().run(() async {
       // Startup tolerates a failed backup. Do not let reconciliation replace
       // v1 rows unless the backup and migration have since succeeded.
-      await migrateHistoryBox(GStorage.histories);
+      await GStorage.migrateHistoryBox(GStorage.histories);
       return buildStateEventsFromHistories(GStorage.histories.values);
     });
   }
@@ -186,6 +185,7 @@ class HistorySyncService {
       await GStorage.histories.putAll(historiesByKey);
     }
     if (staleKeys.isNotEmpty) {
+      await GStorage.discardHistoryBackup(GStorage.histories);
       await GStorage.histories.deleteAll(staleKeys);
     }
     await GStorage.histories.flush();

@@ -70,6 +70,11 @@ String episodeUrlKey(String url) {
         (uri.hasQuery ? '?${uri.query}' : '') +
         (uri.hasFragment ? '#${uri.fragment}' : '');
   }
+  // Sync may feed a stored key back into this function. A leading // must
+  // not be interpreted as a new authority on that second pass.
+  if (url.startsWith('//')) {
+    url = url.replaceFirst(RegExp(r'^/+'), '/');
+  }
   int pathEnd = url.length;
   for (final separator in const ['?', '#']) {
     final index = url.indexOf(separator);
@@ -80,6 +85,33 @@ String episodeUrlKey(String url) {
     end--;
   }
   return url.substring(0, end) + url.substring(pathEnd);
+}
+
+/// A fallback for a failed absolute XPath source on the old episode host.
+/// Do not rewrite other sites, opaque API identifiers, or relative links.
+String? chapterSourceFallback(String source, String page, String baseUrl) {
+  final old = Uri.tryParse(source);
+  final base = Uri.tryParse(baseUrl);
+  if (old == null ||
+      old.host.isEmpty ||
+      (old.hasScheme && !_isHttpScheme(old.scheme)) ||
+      old.host != Uri.tryParse(page)?.host ||
+      base == null ||
+      base.host.isEmpty ||
+      !_isHttpScheme(base.scheme) ||
+      (old.host == base.host &&
+          old.port == base.port &&
+          old.scheme == base.scheme)) {
+    return null;
+  }
+  return Uri(
+    scheme: base.scheme,
+    host: base.host,
+    port: base.hasPort ? base.port : null,
+    path: old.path,
+    query: old.hasQuery ? old.query : null,
+    fragment: old.hasFragment ? old.fragment : null,
+  ).toString();
 }
 
 bool _isHttpScheme(String scheme) => scheme == 'http' || scheme == 'https';

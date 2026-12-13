@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 
@@ -80,6 +82,20 @@ Future<void> importHistory(Box<History> box, History old) async {
 }
 
 Future<void> migrateHistoryBox(Box<History> box) async {
+  if (!box.values.any((row) => row.identityVersion == History.legacyIdentity)) {
+    return;
+  }
+  // Publish the original Hive file once, before the first destructive write.
+  // An interrupted copy or migration must not replace a complete backup.
+  final path = box.path;
+  if (path != null) {
+    final backup = File('$path.v1.bak');
+    if (!await backup.exists()) {
+      await box.flush();
+      final pending = await File(path).copy('${backup.path}.tmp');
+      await pending.rename(backup.path);
+    }
+  }
   for (final key in box.keys.toList()) {
     final old = box.get(key);
     if (old == null || old.identityVersion != History.legacyIdentity) continue;

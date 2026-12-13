@@ -17,16 +17,61 @@ class _PendingPlugin extends Fake implements Plugin {
   @override
   String get name => 'fixture';
 
+  @override
+  String get baseUrl => 'https://new.test';
+
+  @override
+  String get chapterMode => 'xpath';
+
+  String? requested;
   final chapters = Completer<List<Road>>();
 
   @override
   Future<List<Road>> queryChapterRoads(
     String source, {
     RuleCancelToken? cancelToken,
-  }) => chapters.future;
+  }) {
+    requested = source;
+    return chapters.future;
+  }
 }
 
 void main() {
+  test('old absolute chapter links follow a rule domain change', () async {
+    final plugin = _PendingPlugin();
+    final plugins = PluginsController()..pluginList.add(plugin);
+    final service = HistoryPlaybackService(plugins, _Downloads());
+    final item = BangumiItem.fromJson({
+      'id': 1,
+      'name': 'Series',
+      'rating': {},
+      'images': {},
+    });
+    final history = History(
+      item,
+      1,
+      plugin.name,
+      DateTime(2026),
+      'http://old.test/series/?s=2',
+      'EP1',
+      identityVersion: History.sourceIdentity,
+      episodePageUrl: 'http://old.test/watch?id=1',
+    );
+    plugin.chapters.complete([
+      Road(
+        name: 'main',
+        data: ['https://new.test/watch?id=1'],
+        identifier: ['EP1'],
+      ),
+    ]);
+    final ready = await service.open(history) as HistoryPlaybackReady;
+    expect(plugin.requested, 'https://new.test/series/?s=2');
+    expect((ready.args as OnlineVideoPlaybackArgs).src, plugin.requested);
+    history.lastSrc = 'https://other.test/series/?s=2';
+    await service.open(history);
+    expect(plugin.requested, history.lastSrc);
+  });
+
   test(
     'history card keeps the selected page while chapters are loading',
     () async {

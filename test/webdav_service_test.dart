@@ -5,7 +5,9 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/danmaku/danmaku_shield_sync.dart';
+import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/repositories/danmaku_shield_repository.dart';
 import 'package:kazumi/repositories/history_repository.dart';
 import 'package:kazumi/services/sync/history_sync_service.dart';
@@ -17,6 +19,9 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:webdav_client/webdav_client.dart' as webdav;
 
 void main() {
+  const deviceA = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+  const deviceB = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+  const deviceC = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   final webDav = WebDav();
   late Directory directory;
   late PathProviderPlatform originalPaths;
@@ -78,6 +83,99 @@ void main() {
   });
 
   test(
+    'sync retries a failed startup migration before exporting history',
+    () async {
+      final box = GStorage.histories;
+      final row = History(
+        BangumiItem.fromJson({
+          'id': 1,
+          'name': 'Test',
+          'rating': {},
+          'images': {},
+        }),
+        1,
+        'rule',
+        DateTime(2026),
+        '/series',
+        'EP1',
+        episodePageUrl: '/ep1',
+      )..progresses[1] = Progress(1, 0, 600000);
+      await box.put(row.key, row);
+      final obstacle = await Directory('${box.path}.v1.bak.tmp').create();
+      final service = HistorySyncService();
+      await expectLater(
+        service.buildLocalStateEvents(),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(box.get(row.key)?.identityVersion, History.legacyIdentity);
+      await obstacle.delete();
+      final events = await service.buildLocalStateEvents();
+      expect(events, isNotEmpty);
+      expect(
+        events.every(
+          (event) => event.identityVersion == History.sourceIdentity,
+        ),
+        isTrue,
+      );
+      expect(box.values.single.lastProgress?.progress.inSeconds, 600);
+      expect(await File('${box.path}.v1.bak').exists(), isTrue);
+      await box.clear();
+    },
+  );
+
+  test('local deletes remain available without a writable sync log', () async {
+    final previous = PathProviderPlatform.instance;
+    addTearDown(() => PathProviderPlatform.instance = previous);
+    PathProviderPlatform.instance = _TestPaths('${directory.path}/offline');
+    await GStorage.putSetting(SettingsKeys.historySyncDeviceId, '');
+    final repo = HistoryRepository();
+    final row = History(
+      BangumiItem.fromJson({
+        'id': 1,
+        'name': 'Test',
+        'rating': {},
+        'images': {},
+      }),
+      1,
+      'rule',
+      DateTime(2026),
+      '/series',
+      'EP1',
+      identityVersion: History.sourceIdentity,
+      episodePageUrl: '/ep1',
+    );
+    final log = await HistorySyncService().localChangeLogFile();
+    await GStorage.histories.put(row.key, row);
+    await repo.deleteHistory(row);
+    expect(GStorage.histories.isEmpty, isTrue);
+    expect(GStorage.getSetting(SettingsKeys.historySyncDeviceId), isEmpty);
+    expect(await log.exists(), isFalse);
+
+    await GStorage.putSetting(SettingsKeys.historySyncDeviceId, deviceA);
+    await Directory(log.path).create(recursive: true);
+    await GStorage.histories.put(row.key, row);
+    await repo.deleteHistory(row);
+    expect(GStorage.histories.isEmpty, isTrue);
+    await GStorage.histories.put(row.key, row);
+    await repo.clearAllHistories();
+    expect(GStorage.histories.isEmpty, isTrue);
+
+    await GStorage.putSetting(SettingsKeys.webDavEnable, true);
+    await GStorage.putSetting(SettingsKeys.webDavEnableHistory, true);
+    await GStorage.histories.put(row.key, row);
+    await expectLater(
+      repo.deleteHistory(row),
+      throwsA(isA<FileSystemException>()),
+    );
+    await expectLater(
+      repo.clearAllHistories(),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(GStorage.histories.containsKey(row.key), isTrue);
+    await GStorage.histories.clear();
+  });
+
+  test(
     'history v2 imports each upgrading device once and retries a failed MOVE',
     () async {
       const v1 = '/kazumiSync/history';
@@ -133,8 +231,20 @@ void main() {
         webDav.webDavLocalTempDirectory = Directory('${root.path}/webdavTemp');
       }
 
-      await device('device-a');
+      final invalidLog = '$v1/changes/$deviceC.jsonl';
+      client.files[invalidLog] = 'truncated';
+      client.files['$v2/checkpoints/$deviceC.json'] = '{';
+      client.files['$v2/checkpoints/not-a-device.json'] = firstSnapshot;
+      client.files['$v2/checkpoints/$deviceB.json'] =
+          '{"schemaVersion":999,"histories":[]}';
+      await device(deviceA);
       await webDav.syncHistory();
+      expect(client.reads, contains(invalidLog));
+      expect(client.files[invalidLog], 'truncated');
+      expect(
+        client.reads,
+        isNot(contains('$v2/checkpoints/not-a-device.json')),
+      );
       expect(GStorage.histories.values.single.lastSrc, 'A');
       expect(client.files[snapshotPath], firstSnapshot);
       const baseEvent = {
@@ -166,7 +276,9 @@ void main() {
           'carriesWatchState': true,
         },
       ];
-      await device('device-b');
+      client.files.remove('$v2/checkpoints/$deviceB.json');
+      client.files[snapshotPath] = '{';
+      await device(deviceB);
       final oldLog = File(
         '${webDav.webDavLocalTempDirectory.path}/history.local.jsonl',
       );
@@ -175,11 +287,16 @@ void main() {
       client.failRename = true;
       await expectLater(webDav.syncHistory(), throwsStateError);
       expect(
-        client.files.containsKey('$v2/checkpoints/device-b.json'),
+        client.files.containsKey('$v2/checkpoints/$deviceB.json'),
+        isFalse,
+      );
+      expect(
+        client.files.containsKey('$v2/checkpoints/$deviceB.json.cache'),
         isFalse,
       );
       client.failRename = false;
       await webDav.syncHistory();
+      client.files[snapshotPath] = firstSnapshot;
       expect(
         {
           for (final h in GStorage.histories.values)
@@ -194,10 +311,10 @@ void main() {
       await HistoryRepository().deleteHistory(removed);
       await GStorage.putSetting(SettingsKeys.webDavEnableHistory, true);
       await webDav.syncHistory();
-      await device('device-a');
+      await device(deviceA);
       await webDav.syncHistory();
       expect(GStorage.histories.values.single.lastSrc, 'B');
-      final prior = client.files['$v2/checkpoints/device-a.json'];
+      final prior = client.files['$v2/checkpoints/$deviceA.json'];
       // Force a checkpoint while its predecessor is still published.
       final log = await HistorySyncService().localChangeLogFile();
       await log.parent.create(recursive: true);
@@ -205,10 +322,24 @@ void main() {
         '${log.parent.path}/history.local.pending.interrupted.jsonl',
       );
       await pending.writeAsString('');
+      client.files['$v2/checkpoints/$deviceA.json.cache'] = 'partial';
+      client.failUpload = true;
+      await expectLater(webDav.syncHistory(), throwsStateError);
+      expect(client.files['$v2/checkpoints/$deviceA.json'], prior);
+      expect(
+        client.files.containsKey('$v2/checkpoints/$deviceA.json.cache'),
+        isFalse,
+      );
+      expect(await pending.exists(), isTrue);
+      client.failUpload = false;
       client.failRename = true;
       await expectLater(webDav.syncHistory(), throwsStateError);
-      expect(client.files['$v2/checkpoints/device-a.json'], prior);
+      expect(client.files['$v2/checkpoints/$deviceA.json'], prior);
       expect(await pending.exists(), isTrue);
+      expect(
+        client.files.containsKey('$v2/checkpoints/$deviceA.json.cache'),
+        isFalse,
+      );
       client.failRename = false;
       await webDav.syncHistory();
       expect(await pending.exists(), isFalse);
@@ -219,7 +350,8 @@ void main() {
       await GStorage.putSetting(SettingsKeys.webDavEnableHistory, true);
       await webDav.syncHistory();
       // A newly upgraded device still sees the original v1 snapshot.
-      for (final id in ['device-c', 'device-b']) {
+      client.files.remove('$v2/checkpoints/$deviceC.json');
+      for (final id in [deviceC, deviceB]) {
         await device(id);
         await webDav.syncHistory();
         expect(GStorage.histories.values, isEmpty);
@@ -397,6 +529,7 @@ void main() {
 }
 
 class _MemoryWebDavClient implements webdav.Client {
+  final reads = <String>[];
   final files = <String, String>{};
   final directories = <String>{};
   bool failRename = false;
@@ -429,6 +562,7 @@ class _MemoryWebDavClient implements webdav.Client {
   @override
   Future<void> read2File(String path, String savePath,
       {void Function(int, int)? onProgress, CancelToken? cancelToken}) async {
+    reads.add(path);
     final contents = files[path];
     if (contents == null) throw StateError('File missing: $path');
     await File(savePath).writeAsString(contents);

@@ -57,16 +57,26 @@ String normalizeEpisodeUrl(String baseUrl, String raw) {
   return normalized.toString();
 }
 
-/// Identity key for comparing [normalizeEpisodeUrl] results; ignores trailing
-/// slashes in the path.
+/// Only for comparisons inside a rule. Keep the original URL for requests.
+/// A rule can change domains while paths, queries and fragments identify
+/// distinct source entries and episodes.
 String episodeUrlKey(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri != null &&
+      uri.host.isNotEmpty &&
+      (_isHttpScheme(uri.scheme) || !uri.hasScheme)) {
+    url =
+        (uri.path.isEmpty ? '/' : uri.path) +
+        (uri.hasQuery ? '?${uri.query}' : '') +
+        (uri.hasFragment ? '#${uri.fragment}' : '');
+  }
   int pathEnd = url.length;
   for (final separator in const ['?', '#']) {
     final index = url.indexOf(separator);
     if (index >= 0 && index < pathEnd) pathEnd = index;
   }
   int end = pathEnd;
-  while (end > 0 && url[end - 1] == '/') {
+  while (end > 1 && url[end - 1] == '/') {
     end--;
   }
   return url.substring(0, end) + url.substring(pathEnd);

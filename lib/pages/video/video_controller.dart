@@ -775,10 +775,6 @@ class OfflineRoadListSnapshot {
   final List<Road> roads;
   final Map<int, DownloadEpisode> episodesById;
   final Map<int, int> originalRoadToDisplayRoad;
-  Map<int, int> get displayRoadToOriginalRoad => {
-        for (final entry in originalRoadToDisplayRoad.entries)
-          entry.value: entry.key,
-      };
 }
 
 OfflineRoadListSnapshot buildOfflineRoadListSnapshot(

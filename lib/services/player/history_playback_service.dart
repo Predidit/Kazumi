@@ -2,6 +2,7 @@ import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/video/video_playback_args.dart';
+import 'package:kazumi/plugins/api_rule_config.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -92,8 +93,9 @@ class HistoryPlaybackService {
     }
     final resumeFrom = history.resumeTarget;
     try {
+      final source = _chapterSource(targetPlugin, history);
       final roads = await targetPlugin.queryChapterRoads(
-        history.lastSrc,
+        source,
         cancelToken: cancelToken,
       );
       if (roads.isEmpty) {
@@ -103,7 +105,7 @@ class HistoryPlaybackService {
         bangumiItem: history.bangumiItem,
         plugin: targetPlugin,
         title: history.displayTitle,
-        src: history.lastSrc,
+        src: source,
         roads: roads,
         resumeFrom: resumeFrom,
       );
@@ -111,6 +113,34 @@ class HistoryPlaybackService {
       KazumiLogger().w("QueryManager: failed to query roads");
       return null;
     }
+  }
+
+  // Only rebase an absolute XPath link belonging to the old episode site.
+  // Relative links already use the rule base. API IDs are opaque.
+  String _chapterSource(Plugin plugin, History history) {
+    final source = history.lastSrc;
+    final old = Uri.tryParse(source);
+    if (old == null ||
+        old.host.isEmpty ||
+        (old.hasScheme && old.scheme != 'http' && old.scheme != 'https') ||
+        old.host != Uri.tryParse(history.episodePageUrl)?.host ||
+        plugin.chapterMode != RuleMode.xpath) {
+      return source;
+    }
+    final base = Uri.tryParse(plugin.baseUrl);
+    if (base == null ||
+        base.host.isEmpty ||
+        (base.scheme != 'http' && base.scheme != 'https')) {
+      return source;
+    }
+    return Uri(
+      scheme: base.scheme,
+      host: base.host,
+      port: base.hasPort ? base.port : null,
+      path: old.path,
+      query: old.hasQuery ? old.query : null,
+      fragment: old.hasFragment ? old.fragment : null,
+    ).toString();
   }
 
   VideoPlaybackArgs? _offlineArgs(History history) {

@@ -340,6 +340,105 @@ void main() {
       },
     );
 
+    test('a rule domain change preserves source and page identity', () async {
+      final repository = HistoryRepository(
+        historiesBox: historiesBox,
+        privateModeReader: () => false,
+        progressSyncAppender: _noopHistorySync,
+      );
+      final item = _item(7);
+      await repository.updateHistory(
+        identity: PlaybackHistoryIdentity.online(
+          bangumiItem: item,
+          pluginName: 'rule',
+          episodeNumber: 1,
+          episodeTitle: 'EP1',
+          road: 0,
+          onlineBangumiSrc: 'http://old.test/season/1/',
+          episodePageUrl: 'http://old.test/watch?id=1',
+        ),
+        progress: const Duration(minutes: 10),
+      );
+      final row = repository.getHistory(
+        'rule',
+        item,
+        source: 'https://new.test/season/1',
+      )!;
+      final roads = [
+        Road(
+          name: 'main',
+          data: ['https://new.test/watch?id=2', 'https://new.test/watch?id=1'],
+          identifier: ['EP2', 'EP1'],
+        ),
+      ];
+      expect(Road.locatePage(roads, row.episodePageUrl, 0), (
+        road: 0,
+        episode: 2,
+      ));
+      expect(
+        repository
+            .findProgress(
+              item,
+              'rule',
+              2,
+              source: '/season/1',
+              episodePageUrl: roads.single.data.last,
+            )
+            ?.progress,
+        const Duration(minutes: 10),
+      );
+      expect(
+        repository.findProgress(
+          item,
+          'rule',
+          1,
+          source: '/season/1',
+          episodePageUrl: roads.single.data.first,
+        ),
+        isNull,
+      );
+      expect(repository.getHistory('rule', item, source: '/season/2'), isNull);
+      expect(
+        DownloadRecord.keyFor(7, 'rule', 'http://old.test/season/1/'),
+        DownloadRecord.keyFor(7, 'rule', 'https://new.test/season/1'),
+      );
+    });
+
+    test(
+      'migration retains its first backup across failed writes and retries',
+      () async {
+        final box = await Hive.openBox<History>('upgrade');
+        final row = History(
+          _item(8),
+          1,
+          'rule',
+          DateTime(2026),
+          '/s',
+          'EP1',
+          episodePageUrl: '/s/1',
+        )..progresses[1] = Progress(1, 0, 600000);
+        await box.put(row.key, row);
+        final backup = File('${box.path}.v1.bak');
+        final obstruction = await Directory('${backup.path}.tmp').create();
+        await expectLater(
+          migrateHistoryBox(box),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(box.get(row.key)?.identityVersion, History.legacyIdentity);
+        await obstruction.delete();
+        await migrateHistoryBox(box);
+        final first = await backup.readAsBytes();
+        final saved = await Hive.openBox<History>('restore', bytes: first);
+        expect(saved.get(row.key)?.lastProgress?.progress.inSeconds, 600);
+        await saved.close();
+        await box.put(row.key, row);
+        await migrateHistoryBox(box);
+        expect(await backup.readAsBytes(), first);
+        expect(box.values.single.usesPages, isTrue);
+        await box.close();
+      },
+    );
+
     test('does not record history when private mode is enabled', () async {
       privateMode = true;
       final repository = HistoryRepository(

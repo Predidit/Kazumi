@@ -90,7 +90,6 @@ void main() {
       expect(snapshot.roads[0].identifier, ['第一话', '第三话']);
       expect(snapshot.roads[1].name, '播放列表3');
       expect(snapshot.roads[1].data, ['2', '4']);
-      expect(snapshot.displayRoadToOriginalRoad, {0: 0, 1: 2});
       expect(snapshot.originalRoadToDisplayRoad, {0: 0, 2: 1});
     });
   });

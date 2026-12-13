@@ -12,7 +12,6 @@ import 'package:kazumi/modules/collect/collect_change_module.dart';
 import 'package:kazumi/modules/collect/collect_sync_merger.dart';
 import 'package:kazumi/modules/search/search_history_module.dart';
 import 'package:kazumi/modules/download/download_module.dart';
-import 'package:kazumi/services/storage/history_storage_coordinator.dart';
 import 'package:kazumi/services/download/download_path_migration.dart';
 
 import 'package:kazumi/services/storage/settings_keys.dart';
@@ -154,7 +153,15 @@ class GStorage {
     favorites = await _openBoxSafe<BangumiItem>('favorites');
     collectibles = await _openBoxSafe<CollectedBangumi>('collectibles');
     histories = await _openBoxSafe<History>('histories');
-    await migrateHistoryBox(histories);
+    try {
+      await migrateHistoryBox(histories);
+    } catch (error, stackTrace) {
+      KazumiLogger().e(
+        'GStorage: history migration incomplete, will retry on next startup',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
     _setting = await _openBoxSafe<dynamic>('setting');
     collectChanges =
         await _openBoxSafe<CollectedBangumiChange>('collectchanges');
@@ -215,17 +222,6 @@ class GStorage {
     }
   }
 
-  static Future<void> backupBox(String boxName, String backupFilePath) async {
-    final appDocumentDir = await getApplicationSupportDirectory();
-    final hiveBoxFile = File('${appDocumentDir.path}/hive/$boxName.hive');
-    if (await hiveBoxFile.exists()) {
-      await hiveBoxFile.copy(backupFilePath);
-      KazumiLogger().i('GStorage: backup success: $backupFilePath');
-    } else {
-      KazumiLogger().w('GStorage: Hive box does not exist: $boxName');
-    }
-  }
-
   static Future<List<History>> readHistoryBackup(String backupFilePath) async {
     final bytes = await File(backupFilePath).readAsBytes();
     final tempBox = await Hive.openBox('tempHistoryBox', bytes: bytes);
@@ -234,15 +230,6 @@ class GStorage {
     } finally {
       await tempBox.close();
     }
-  }
-
-  static Future<void> patchHistory(String backupFilePath) async {
-    final records = await readHistoryBackup(backupFilePath);
-    await HistoryStorageCoordinator().run(() async {
-      for (final history in records) {
-        await importHistory(histories, history);
-      }
-    });
   }
 
   static Future<void> restoreCollectibles(String backupFilePath) async {

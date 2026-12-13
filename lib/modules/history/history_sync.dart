@@ -972,7 +972,11 @@ bool _carriesLegacyWatchState(HistorySyncEvent event) {
   final hasWatchStatePayload = event.carriesWatchState ||
       event.lastSrc != null ||
       event.lastWatchEpisodeName != null;
-  return hasWatchStatePayload && !event.eventId.startsWith('local-state:');
+  // v1 local snapshots also included watch fields on progress events.
+  // Their separate watch event is authoritative, as it is for v2.
+  return hasWatchStatePayload &&
+      !event.eventId.startsWith('local-state:') &&
+      !event.eventId.startsWith('!local-state:');
 }
 
 class HistorySyncVersion {

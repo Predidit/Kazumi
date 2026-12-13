@@ -493,11 +493,12 @@ class _VideoPageState extends State<VideoPage>
   Widget get episodePanel => Observer(builder: (context) {
         final downloads = <String, DownloadEpisode>{};
         if (!videoPageController.isOfflineMode) {
+          final source = episodeUrlKey(videoPageController.src);
           for (final record in downloadController.records) {
             if (record.bangumiId != videoPageController.bangumiItem.id ||
               record.pluginName != videoPageController.currentPlugin.name ||
               (record.sourceId != null &&
-                  record.sourceId != videoPageController.src)) {
+                  episodeUrlKey(record.sourceId!) != source)) {
               continue;
             }
             for (final episode in record.episodes.values) {

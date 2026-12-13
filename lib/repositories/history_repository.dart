@@ -55,18 +55,6 @@ abstract class IHistoryRepository {
     Duration duration = Duration.zero,
   });
 
-  /// 获取上次观看的进度
-  ///
-  /// [bangumiItem] 番剧信息
-  /// [adapterName] 适配器名称
-  /// 返回观看进度，不存在返回null
-  Progress? getLastWatchingProgress(
-    BangumiItem bangumiItem,
-    String adapterName, {
-    String source = '',
-    String entryKind = HistoryEntryKind.online,
-  });
-
   /// 查找特定集数的观看进度
   ///
   /// [bangumiItem] 番剧信息
@@ -139,8 +127,8 @@ class HistoryRepository implements IHistoryRepository {
     );
   }
 
-  // Persist deletions before changing Hive, even while synchronization is off.
-  // A stale peer can otherwise restore the missing row on the next sync.
+  // While syncing, persist tombstones before Hive so stale peers cannot undo
+  // a deletion. Offline, a failed log write must not block the local action.
   static Future<void> _appendDeleteSync(History history) =>
       HistorySyncService().appendDeleteHistory(history);
 
@@ -295,30 +283,6 @@ class HistoryRepository implements IHistoryRepository {
         );
       }
     });
-  }
-
-  @override
-  Progress? getLastWatchingProgress(
-    BangumiItem bangumiItem,
-    String adapterName, {
-    String source = '',
-    String entryKind = HistoryEntryKind.online,
-  }) {
-    try {
-      return _findHistory(
-        adapterName,
-        bangumiItem,
-        entryKind,
-        source: source,
-      )?.lastProgress;
-    } catch (e, stackTrace) {
-      KazumiLogger().e(
-        'GStorage: get last watching progress failed. bangumi=${bangumiItem.name}',
-        error: e,
-        stackTrace: stackTrace,
-      );
-      return null;
-    }
   }
 
   @override

@@ -17,7 +17,7 @@
       DANDANAPI_KEY: ${{ secrets.DANDANAPI_KEY }}
       KAZUMI_APPID: ${{ secrets.KAZUMI_APPID }}
       KAZUMI_KEY: ${{ secrets.KAZUMI_KEY }}
-      FLUTTER_MASTER_COMMIT: f1b05b462f2c830950fa1a6c7531cd8cd7745b12
+      FLUTTER_MASTER_COMMIT: e9c4dc6f4e429488a2d30f98dc2cb3b596356812
 
     jobs:
       flutter-test:
@@ -128,6 +128,13 @@
           - run: echo "Kazumi_windows_${env:tag}.zip build progress"
           - name: Enable Git longpaths
             run: git config --system core.longpaths true
+          - name: Ensure unzip is available for flutter-action
+            shell: pwsh
+            run: |
+              if (-not (Get-Command unzip.exe -ErrorAction SilentlyContinue)) {
+                choco install unzip --yes --no-progress
+              }
+              Get-Command unzip.exe -ErrorAction Stop
           - name: Set up Flutter
             uses: subosito/flutter-action@v2.16.0
             with:

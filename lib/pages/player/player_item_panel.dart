@@ -601,8 +601,7 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
       context: context,
       danmakuController: playerController.danmaku.canvasController,
       onUpdateDanmakuSpeed: playerController.updateDanmakuSpeed,
-      onTimelineOffsetChanged:
-          playerController.danmaku.clearAndInvalidateScheduledDanmakus,
+      onTimelineOffsetChanged: playerController.danmaku.canvasController.clear,
     );
   }
 

@@ -131,7 +131,8 @@ void main() {
     final saving = bangumi.saveToken('  replacement-token  ');
     await started.future;
     expect(GStorage.getSetting(SettingsKeys.bangumiAccessToken), 'saved-token');
-    await BangumiClient.instance.get('https://api.bgm.tv/v0/subjects/1');
+    await BangumiClient.instance
+        .get('https://api.bgm.tv/v0/subjects/1', requiresAuth: true);
     expect(
         adapter.requests.last.headers['Authorization'], 'Bearer saved-token');
     response.complete(_user('replacement-user'));

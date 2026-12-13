@@ -56,7 +56,7 @@
       DANDANAPI_KEY: ${{ secrets.DANDANAPI_KEY }}
       KAZUMI_APPID: ${{ secrets.KAZUMI_APPID }}
       KAZUMI_KEY: ${{ secrets.KAZUMI_KEY }}
-      FLUTTER_MASTER_COMMIT: f1b05b462f2c830950fa1a6c7531cd8cd7745b12
+      FLUTTER_MASTER_COMMIT: e9c4dc6f4e429488a2d30f98dc2cb3b596356812
     
     jobs:
       flutter-test:

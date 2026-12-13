@@ -4,7 +4,7 @@ import 'package:kazumi/modules/collect/collect_type.dart';
 enum CollectSort {
   recentlyChanged('最近变更'),
   title('番剧名称'),
-  rating('评分最高'),
+  rating('平均分最高'),
   airDate('开播时间');
 
   const CollectSort(this.label);

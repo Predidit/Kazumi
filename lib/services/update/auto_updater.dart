@@ -8,8 +8,10 @@ import 'package:kazumi/request/clients/download_http_client.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/platform/app_exit.dart';
+import 'package:kazumi/services/platform/windows_package_identity.dart';
 import 'package:kazumi/services/update/update_download_source.dart';
 import 'package:kazumi/services/update/update_downloader.dart';
+import 'package:kazumi/services/update/windows_portable_update.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -33,6 +35,11 @@ enum InstallationType {
 
   /// Types without a matching asset are updated from the release page.
   bool get downloadsInApp => getUpdateFilePatterns(this).isNotEmpty;
+
+  bool get installsInPlace =>
+      this == InstallationType.windowsPortable &&
+      Platform.isWindows &&
+      currentPackageFamilyName == null;
 }
 
 class UpdateInfo {
@@ -115,7 +122,9 @@ class AutoUpdater {
 
   List<InstallationType> _detectAvailableInstallationTypes() {
     if (Platform.isWindows) {
-      return [InstallationType.windowsMsix, InstallationType.windowsPortable];
+      return currentPackageFamilyName == null
+          ? [InstallationType.windowsPortable, InstallationType.windowsMsix]
+          : [InstallationType.windowsMsix, InstallationType.windowsPortable];
     }
     if (Platform.isLinux) {
       return [InstallationType.linuxDeb, InstallationType.linuxTar];
@@ -293,7 +302,33 @@ class AutoUpdater {
         },
       );
 
-      _showDownloadCompleteDialog(downloadPath, updateInfo);
+      String? installError;
+      if (updateInfo.recommendedInstallationType.installsInPlace) {
+        installError = await task.loading<String?>(
+          builder: (_) => const PopScope(
+            canPop: false,
+            child: AlertDialog(
+              title: Text('正在准备更新'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LinearProgressIndicator(),
+                  SizedBox(height: 12),
+                  Text('正在解压更新包，完成后 Kazumi 将重新启动。'),
+                ],
+              ),
+            ),
+          ),
+          action: () async {
+            final error = await prepareWindowsPortableUpdate(downloadPath);
+            if (error == null) await AppExit.quit();
+            return error;
+          },
+        );
+      }
+      _showDownloadCompleteDialog(downloadPath, updateInfo,
+          installError: installError);
     }, onError: (e, stackTrace) {
       final errorMessage = getUpdateDownloadErrorMessage(e);
 
@@ -322,11 +357,23 @@ class AutoUpdater {
   final ValueNotifier<double> _downloadProgress = ValueNotifier(0.0);
   final _downloadDialogs = KazumiDialogController();
 
-  void _showDownloadCompleteDialog(String filePath, UpdateInfo updateInfo) {
+  void _showDownloadCompleteDialog(String filePath, UpdateInfo updateInfo,
+      {String? installError}) {
+    final isZip = updateInfo.recommendedInstallationType ==
+        InstallationType.windowsPortable;
+    final portableDir = updateInfo.recommendedInstallationType.installsInPlace
+        ? File(Platform.resolvedExecutable).parent.path
+        : null;
+    final hint = switch ((isZip, portableDir)) {
+      (false, _) => '安装过程中应用将会退出',
+      (true, null) => '请将压缩包解压到便携版目录，然后运行其中的 kazumi.exe。',
+      _ => '打开压缩包后，应用将退出。请将压缩包内的全部文件解压并覆盖到下方目录，再用原快捷方式启动。',
+    };
     KazumiDialog.show(
       builder: (context) {
         return AlertDialog(
           title: const Text('下载完成'),
+          scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -345,13 +392,19 @@ class AutoUpdater {
                 ],
               ),
               const SizedBox(height: 12),
+              if (installError != null) Text(installError),
               Text(
-                '安装过程中应用将会退出',
+                hint,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.error,
                   fontSize: 12,
                 ),
               ),
+              if (portableDir != null) ...[
+                const SizedBox(height: 4),
+                Text('便携版目录', style: Theme.of(context).textTheme.labelSmall),
+                SelectableText(portableDir),
+              ],
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(8),
@@ -400,7 +453,7 @@ class AutoUpdater {
                 _installUpdate(
                     filePath, updateInfo.recommendedInstallationType);
               },
-              child: const Text('立即安装'),
+              child: Text(isZip ? '打开压缩包' : '立即安装'),
             ),
           ],
         );
@@ -425,6 +478,11 @@ class AutoUpdater {
   void _installUpdate(
       String filePath, InstallationType installationType) async {
     try {
+      if (installationType == InstallationType.windowsPortable) {
+        await Process.start('explorer.exe', [filePath.replaceAll('/', r'\')]);
+        if (installationType.installsInPlace) await AppExit.quit();
+        return;
+      }
       KazumiDialog.showToast(message: '准备安装更新，应用即将退出...');
 
       await Future.delayed(const Duration(seconds: 2));
@@ -437,8 +495,6 @@ class AutoUpdater {
           } else {
             throw 'Could not launch $fileUri';
           }
-        } else {
-          await Process.start('explorer.exe', [filePath], runInShell: true);
         }
         await Future.delayed(const Duration(seconds: 1));
         await AppExit.quit();

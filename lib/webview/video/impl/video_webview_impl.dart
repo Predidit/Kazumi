@@ -310,7 +310,8 @@ class VideoWebviewImpl
         function processVideoElement(video) {
           window.flutter_inappwebview.callHandler('LogBridge', 'Scanning video element for source URL');
           let src = video.getAttribute('src');
-          if (src && src.trim() !== '' && !src.startsWith('blob:') && !src.includes('googleads')) {
+          if (src && src.includes('http') && !src.startsWith('blob:') && !src.includes('googleads')) {
+            src = video.src;
             _observer.disconnect();
             window.flutter_inappwebview.callHandler('LogBridge', 'VIDEO source found: ' + src);
             window.flutter_inappwebview.callHandler('VideoBridgeDebug', src);
@@ -319,7 +320,8 @@ class VideoWebviewImpl
           const sources = video.getElementsByTagName('source');
           for (let source of sources) {
             src = source.getAttribute('src');
-            if (src && src.trim() !== '' && !src.startsWith('blob:') && !src.includes('googleads')) {
+            if (src && src.includes('http') && !src.startsWith('blob:') && !src.includes('googleads')) {
+              src = source.src;
               _observer.disconnect();
               window.flutter_inappwebview.callHandler('LogBridge', 'VIDEO source found (source tag): ' + src);
               window.flutter_inappwebview.callHandler('VideoBridgeDebug', src);
@@ -422,7 +424,8 @@ class VideoWebviewImpl
           window.flutter_inappwebview.callHandler('LogBridge', 'Timer scan: found ' + videos.length + ' video element(s)');
           for (var i = 0; i < videos.length; i++) {
             var src = videos[i].getAttribute('src');
-            if (src && src.trim() !== '' && !src.startsWith('blob:') && !src.includes('googleads')) {
+            if (src && src.includes('http') && !src.startsWith('blob:') && !src.includes('googleads')) {
+              src = videos[i].src;
               window.flutter_inappwebview.callHandler('LogBridge', 'VIDEO source found: ' + src);
               window.flutter_inappwebview.callHandler('VideoBridgeDebug', src);
               return;
@@ -430,7 +433,8 @@ class VideoWebviewImpl
             var sources = videos[i].getElementsByTagName('source');
             for (var j = 0; j < sources.length; j++) {
               src = sources[j].getAttribute('src');
-              if (src && src.trim() !== '' && !src.startsWith('blob:') && !src.includes('googleads')) {
+              if (src && src.includes('http') && !src.startsWith('blob:') && !src.includes('googleads')) {
+                src = sources[j].src;
                 window.flutter_inappwebview.callHandler('LogBridge', 'VIDEO source found (source tag): ' + src);
                 window.flutter_inappwebview.callHandler('VideoBridgeDebug', src);
                 return;

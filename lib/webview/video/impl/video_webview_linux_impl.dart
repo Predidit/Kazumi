@@ -160,14 +160,16 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<WebkitWebview> {
   static const String videoScript = """
     function processVideoElement(video) {
       let src = video.getAttribute('src');
-      if (src && src.trim() !== '' && !src.startsWith('blob:') && !src.includes('googleads')) {
+      if (src && src.includes('http') && !src.startsWith('blob:') && !src.includes('googleads')) {
+        src = video.src;
         window.webkit.messageHandlers.msgToNative.postMessage('videoMessage:' + src);
         return;
       }
       const sources = video.getElementsByTagName('source');
       for (let source of sources) {
         src = source.getAttribute('src');
-        if (src && src.trim() !== '' && !src.startsWith('blob:') && !src.includes('googleads')) {
+        if (src && src.includes('http') && !src.startsWith('blob:') && !src.includes('googleads')) {
+          src = source.src;
           window.webkit.messageHandlers.msgToNative.postMessage('videoMessage:' + src);
           return;
         }

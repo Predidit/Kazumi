@@ -30,15 +30,14 @@ Iterable<History> migrateHistory(History old) sync* {
     remaining.remove(old.lastWatchEpisode);
     if (remaining.isEmpty) return;
   }
-  final latest = remaining.values.fold<Progress?>(
-    null,
-    (a, b) =>
-        a == null ||
-            b.effectiveUpdatedAtMs(old.lastWatchTime) >
-                a.effectiveUpdatedAtMs(old.lastWatchTime)
-        ? b
-        : a,
-  );
+  Progress? latest;
+  for (final progress in remaining.values) {
+    if (latest == null ||
+        progress.effectiveUpdatedAtMs(old.lastWatchTime) >
+            latest.effectiveUpdatedAtMs(old.lastWatchTime)) {
+      latest = progress;
+    }
+  }
   final number = latest?.episode ?? old.lastWatchEpisode;
   yield History(
     old.bangumiItem,

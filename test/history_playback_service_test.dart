@@ -39,26 +39,26 @@ class _PendingPlugin extends Fake implements Plugin {
 }
 
 void main() {
-  test('old absolute chapter links follow a rule domain change', () async {
-    final plugin = _PendingPlugin();
+  late _PendingPlugin plugin;
+  late HistoryPlaybackService service;
+  late History history;
+
+  setUp(() {
+    plugin = _PendingPlugin();
     final plugins = PluginsController()..pluginList.add(plugin);
-    final service = HistoryPlaybackService(plugins, _Downloads());
-    final item = BangumiItem.fromJson({
-      'id': 1,
-      'name': 'Series',
-      'rating': {},
-      'images': {},
-    });
-    final history = History(
-      item,
-      1,
-      plugin.name,
-      DateTime(2026),
-      'http://old.test/series/?s=2',
-      'EP1',
+    service = HistoryPlaybackService(plugins, _Downloads());
+    history = History(
+      BangumiItem.fromJson({'id': 1, 'name': 'Series', 'rating': {}, 'images': {}}),
+      1, plugin.name, DateTime(2026), '/season', 'EP1',
       identityVersion: History.sourceIdentity,
-      episodePageUrl: 'http://old.test/watch?id=1',
+      episodePageUrl: '/ep1',
     );
+  });
+
+  test('old absolute chapter links follow a rule domain change', () async {
+    history
+      ..lastSrc = 'http://old.test/series/?s=2'
+      ..episodePageUrl = 'http://old.test/watch?id=1';
     plugin.chapters.complete([
       Road(
         name: 'main',
@@ -84,26 +84,7 @@ void main() {
   test(
     'history card keeps the selected page while chapters are loading',
     () async {
-      final plugin = _PendingPlugin();
-      final plugins = PluginsController()..pluginList.add(plugin);
-      final service = HistoryPlaybackService(plugins, _Downloads());
-      final item = BangumiItem.fromJson({
-        'id': 1,
-        'name': 'Series',
-        'rating': {},
-        'images': {},
-      });
-      final history = History(
-        item,
-        1,
-        plugin.name,
-        DateTime(2026),
-        '/season',
-        'EP1',
-        identityVersion: History.sourceIdentity,
-        episodePageUrl: '/ep1',
-      )..progresses['page:/ep1'] = Progress(1, 0, 600000);
-
+      history.progresses['page:/ep1'] = Progress(1, 0, 600000);
       final opening = service.open(history);
       history
         ..episodePageUrl = '/ep2'

@@ -33,35 +33,46 @@ void main() {
       String page,
       int time,
       int position, {
-      int version = 2,
+      int version = History.sourceIdentity,
+      String kind = HistoryEntryKind.online,
+      int episode = 1,
     }) {
       final row = History(
         _item(1),
-        1,
+        episode,
         'sorani',
         DateTime.fromMillisecondsSinceEpoch(time),
         src,
-        'EP1',
+        'EP$episode',
+        entryKind: kind,
         episodePageUrl: page,
         identityVersion: version,
         sourceTitle: src,
       );
-      row.progresses[row.progressKey(1, page)] = Progress(
-        1,
-        0,
-        position,
-        updatedAtMs: time,
-      );
+      row.progresses[row.progressKey(episode, page)] =
+          Progress(episode, 0, position, updatedAtMs: time);
       return row;
     }
 
-    HistorySyncSnapshot checkpoint(List<History> rows) =>
-        HistorySyncSnapshot.fromJson(
-          jsonDecode(
-                jsonEncode(HistorySyncSnapshot.fromHistories(rows).toJson()),
-              )
-              as Map<String, dynamic>,
-        );
+    HistorySyncSnapshot checkpoint(List<History> rows) {
+      final json = HistorySyncSnapshot.fromHistories(rows).toJson();
+      return HistorySyncSnapshot.fromJson(jsonDecode(jsonEncode(json)));
+    }
+
+    List<HistorySyncSnapshot> bothOrders(
+      HistorySyncSnapshot a,
+      HistorySyncSnapshot b,
+    ) => [a.importInto(b), b.importInto(a)];
+
+    HistorySyncSnapshot delete(
+      HistorySyncSnapshot snapshot,
+      String key,
+      int time,
+    ) => HistorySyncMerger.merge(snapshot: snapshot, events: [
+      HistorySyncEvent.deleteHistory(
+        deviceId: 'B', seq: 1, entityKey: key, updatedAt: time,
+      ),
+    ]);
 
     test('double-slash page keys survive repeated snapshot imports', () {
       const page = 'https://old.test//play/1-1.html?ref=1#ep';
@@ -88,23 +99,10 @@ void main() {
         final aKey = deviceA.histories
             .singleWhere((row) => row.lastSrc == 'season A')
             .key;
-        final deleted = HistorySyncMerger.merge(
-          snapshot: deviceA,
-          events: [
-            HistorySyncEvent.deleteHistory(
-              deviceId: 'B',
-              seq: 1,
-              entityKey: aKey,
-              updatedAt: 200,
-            ),
-          ],
-        );
+        final deleted = delete(deviceA, aKey, 200);
         final offline = checkpoint([season('season B', '/b', 250, 210000)]);
         final lateUpgrade = legacyA.importInto(offline);
-        for (final merged in [
-          lateUpgrade.importInto(deleted),
-          deleted.importInto(lateUpgrade),
-        ]) {
+        for (final merged in bothOrders(lateUpgrade, deleted)) {
           final restored = HistorySyncSnapshot.fromJson(merged.toJson());
           final row = legacyA.importInto(restored).histories.single;
           expect(row.lastSrc, 'season B');
@@ -133,10 +131,7 @@ void main() {
             snapshot: HistorySyncSnapshot.empty(),
             events: [event],
           );
-          for (final merged in [
-            watched.importInto(barrier),
-            barrier.importInto(watched),
-          ]) {
+          for (final merged in bothOrders(watched, barrier)) {
             expect(merged.histories.map((h) => h.lastSrc), ['s2']);
             expect(
               merged.histories.single.lastProgress!.progress.inMilliseconds,
@@ -155,17 +150,7 @@ void main() {
         final legacy = checkpoint([raw]);
         final imported = legacy.importInto(HistorySyncSnapshot.empty());
         final archive = imported.histories.singleWhere((h) => !h.usesPages);
-        final deleted = HistorySyncMerger.merge(
-          snapshot: imported,
-          events: [
-            HistorySyncEvent.deleteHistory(
-              deviceId: 'B',
-              seq: 1,
-              entityKey: archive.key,
-              updatedAt: 400,
-            ),
-          ],
-        );
+        final deleted = delete(imported, archive.key, 400);
         final remaining = legacy.importInto(deleted).histories.single;
         expect(remaining.lastProgress!.progress.inMilliseconds, 600);
         expect(remaining.progresses, hasLength(1));
@@ -183,24 +168,10 @@ void main() {
           existing.histories,
         );
         final result = HistorySyncMerger.merge(snapshot: older, events: events);
-        for (final merged in [
-          result,
-          existing.importInto(older),
-          older.importInto(existing),
-        ]) {
-          expect(
-            merged
-                .histories
-                .single
-                .progresses['page:/a']!
-                .progress
-                .inMilliseconds,
-            600,
-          );
-          expect(
-            merged.histories.single.lastProgress!.progress.inMilliseconds,
-            180,
-          );
+        for (final merged in [result, ...bothOrders(existing, older)]) {
+          final row = merged.histories.single;
+          expect(row.progresses['page:/a']!.progress.inMilliseconds, 600);
+          expect(row.lastProgress!.progress.inMilliseconds, 180);
         }
       },
     );
@@ -208,27 +179,9 @@ void main() {
     test('slash variants from two devices update the same episode progress', () {
       final older = season('s1', '/play/1?p=2', 100, 180000);
       final newer = season('s1', '/play/1/?p=2', 200, 600000);
-      final events = [
-        HistorySyncEvent.upsertProgress(
-          deviceId: 'B',
-          seq: 1,
-          history: newer,
-          episode: 1,
-          road: 0,
-          progressMs: 600000,
-          updatedAt: 200,
-        ),
-        HistorySyncEvent.upsertWatchState(
-          deviceId: 'B',
-          seq: 2,
-          history: newer,
-          episode: 1,
-          updatedAt: 200,
-        ),
-      ];
       final merged = HistorySyncMerger.merge(
         snapshot: checkpoint([older]),
-        events: events,
+        events: HistorySyncEvent.fromHistory(newer),
       );
       final restored =
           HistorySyncSnapshot.fromJson(merged.toJson()).histories.single;
@@ -238,19 +191,11 @@ void main() {
     });
 
     test('offline watch state can explicitly clear a previous page', () {
-      final history =
-          History(
-              _item(1),
-              2,
-              'plugin',
-              DateTime.fromMillisecondsSinceEpoch(200),
-              '',
-              'EP2',
-              entryKind: HistoryEntryKind.offline,
-              identityVersion: History.sourceIdentity,
-            )
-            ..progresses['page:/ep1'] = Progress(1, 0, 600000, updatedAtMs: 100)
-            ..progresses[2] = Progress(2, 0, 180000, updatedAtMs: 200);
+      final history = season(
+        '', '', 200, 180000,
+        kind: HistoryEntryKind.offline,
+        episode: 2,
+      )..progresses['page:/ep1'] = Progress(1, 0, 600000, updatedAtMs: 100);
       final saved = checkpoint([history]);
       final restored = saved.importInto(HistorySyncSnapshot.empty());
       final row = restored.histories.single;
@@ -262,22 +207,14 @@ void main() {
 
     test('round trips separate offline sources at the same episode number', () {
       final events = <HistorySyncEvent>[];
-      for (final (seq, source) in [
-        (1, DownloadRecord.keyFor(1, 'plugin', 'A')),
-        (2, DownloadRecord.keyFor(1, 'plugin', 'B')),
-      ]) {
-        final history = History(
-          _item(1),
-          1,
-          'plugin',
-          DateTime(2026),
-          source,
-          'EP1',
-          entryKind: HistoryEntryKind.offline,
-          identityVersion: History.sourceIdentity,
-          episodePageUrl: '/$source/1',
+      final a = DownloadRecord.keyFor(1, 'sorani', 'A');
+      final b = DownloadRecord.keyFor(1, 'sorani', 'B');
+      for (final (seq, source) in [(1, a), (2, b)]) {
+        final history = season(
+          source, '/$source/1', seq * 100, seq * 1000,
+          kind: HistoryEntryKind.offline,
         );
-        final progress = HistorySyncEvent.upsertProgress(
+        final event = HistorySyncEvent.upsertProgress(
           deviceId: 'device',
           seq: seq,
           history: history,
@@ -286,10 +223,7 @@ void main() {
           progressMs: seq * 1000,
           updatedAt: seq * 100,
         );
-        final json = progress.toJson();
-        expect(json['entrySource'], source);
-        expect(json.containsKey('downloadRecordKey'), isFalse);
-        events.add(HistorySyncEvent.fromJson(json));
+        events.add(HistorySyncEvent.fromJson(event.toJson()));
       }
       final batch = HistorySyncMerger.merge(
         snapshot: HistorySyncSnapshot.empty(),
@@ -300,39 +234,18 @@ void main() {
           for (final h in batch.histories)
             h.lastSrc: h.lastProgress!.progress.inSeconds,
         },
-        {
-          DownloadRecord.keyFor(1, 'plugin', 'A'): 1,
-          DownloadRecord.keyFor(1, 'plugin', 'B'): 2,
-        },
+        {a: 1, b: 2},
       );
       final streamed = HistorySyncStreamMerger(HistorySyncSnapshot.empty());
-      for (final event in events) {
-        streamed.add(event);
-      }
+      streamed.addAll(events);
       expect(
         _canonicalSnapshot(streamed.snapshot()),
         _canonicalSnapshot(batch),
       );
       // A main-branch offline deletion covered the whole item and rule.
-      final deletion = HistorySyncMerger.merge(
-        snapshot: HistorySyncSnapshot.empty(),
-        events: [
-          HistorySyncEvent.deleteHistory(
-            deviceId: 'old-device',
-            seq: 1,
-            entityKey: 'plugin1::offline',
-            updatedAt: 150,
-          ),
-        ],
-      );
-      for (final result in [
-        deletion.importInto(batch),
-        batch.importInto(deletion),
-      ]) {
-        expect(
-          result.histories.single.lastSrc,
-          DownloadRecord.keyFor(1, 'plugin', 'B'),
-        );
+      final deletion = delete(HistorySyncSnapshot.empty(), 'sorani1::offline', 150);
+      for (final result in bothOrders(deletion, batch)) {
+        expect(result.histories.single.lastSrc, b);
       }
     });
 

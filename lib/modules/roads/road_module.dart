@@ -14,21 +14,15 @@ class Road {
     if (page.isEmpty) return null;
     final key = episodeUrlKey(page);
     final matches = <({int road, int episode})>[];
-    for (var road = 0; road < roads.length; road++) {
-      final items = roads[road];
-      for (
-        var i = 0;
-        i < items.data.length && i < items.identifier.length;
-        i++
-      ) {
-        if (items.data[i].isNotEmpty && episodeUrlKey(items.data[i]) == key) {
-          matches.add((road: road, episode: i + 1));
+    for (final (road, items) in roads.indexed) {
+      for (final (index, url) in items.data.take(items.identifier.length).indexed) {
+        if (url.isNotEmpty && episodeUrlKey(url) == key) {
+          matches.add((road: road, episode: index + 1));
         }
       }
     }
-    final preferred = matches.where((match) => match.road == preferredRoad);
-    if (preferred.length == 1) return preferred.single;
-    return matches.length == 1 ? matches.single : null;
+    return matches.where((match) => match.road == preferredRoad).singleOrNull ??
+        matches.singleOrNull;
   }
 
   Road({

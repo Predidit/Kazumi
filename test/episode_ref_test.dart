@@ -76,6 +76,35 @@ void main() {
   });
 
   group('OfflineRoadListSnapshot', () {
+    test('source titles do not identify downloads and playlist slots may overlap',
+        () {
+      DownloadRecord season(String source) => DownloadRecord(
+        10639, 'Subject', '', 'rule', {}, DateTime(2026),
+        sourceId: source, sourceTitle: 'Season A',
+      );
+      final record = season('series/A');
+      expect(record.key, isNot(season('series/B').key));
+
+      DownloadEpisode add(String url, int road) {
+        final id = record.availableEpisodeId(1);
+        return record.episodes[id] = _episode(1, 'EP1', road, storageId: id)
+          ..episodePageUrl = url;
+      }
+
+      final first = add('/season/a/ep1', 0);
+      final alternate = add('/alternate/ep1', 1);
+      expect(first.id, isNot(alternate.id));
+      expect(first.episodeNumber, alternate.episodeNumber);
+      expect(
+        first.relativeDirectory(record.key, 10639, 'rule'),
+        isNot(alternate.relativeDirectory(record.key, 10639, 'rule')),
+      );
+      final snapshot = buildOfflineRoadListSnapshot(record.completedEpisodes);
+      expect(snapshot.roads.map((r) => r.data.single),
+          [first.id.toString(), alternate.id.toString()]);
+      expect(snapshot.episodesById[alternate.id]?.episodePageUrl, '/alternate/ep1');
+    });
+
     test('groups downloaded episodes by original road', () {
       final snapshot = buildOfflineRoadListSnapshot([
         _episode(2, '第二话', 2),
@@ -95,7 +124,8 @@ void main() {
   });
 }
 
-DownloadEpisode _episode(int episodeNumber, String name, int road) {
+DownloadEpisode _episode(int episodeNumber, String name, int road,
+    {int? storageId}) {
   return DownloadEpisode(
     episodeNumber,
     name,
@@ -111,5 +141,6 @@ DownloadEpisode _episode(int episodeNumber, String name, int road) {
     '',
     0,
     '/episode/$episodeNumber',
+    storageId: storageId,
   );
 }

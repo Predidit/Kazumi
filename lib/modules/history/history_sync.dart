@@ -102,10 +102,12 @@ class HistorySyncEvent {
     required int episode,
     required int road,
     required int progressMs,
+    String? episodePageUrl,
     required int updatedAt,
+    String? eventId,
   }) {
     return HistorySyncEvent(
-      eventId: '$deviceId:$seq',
+      eventId: eventId ?? '$deviceId:$seq',
       deviceId: deviceId,
       seq: seq,
       op: HistorySyncOp.upsertProgress,
@@ -120,7 +122,7 @@ class HistorySyncEvent {
       road: road,
       progressMs: progressMs,
       entryKind: history.entryKind,
-      episodePageUrl: history.episodePageUrl,
+      episodePageUrl: episodePageUrl ?? history.episodePageUrl,
     );
   }
 
@@ -130,9 +132,10 @@ class HistorySyncEvent {
     required History history,
     required int episode,
     required int updatedAt,
+    String? eventId,
   }) {
     return HistorySyncEvent(
-      eventId: '$deviceId:$seq',
+      eventId: eventId ?? '$deviceId:$seq',
       deviceId: deviceId,
       seq: seq,
       op: HistorySyncOp.upsertWatchState,
@@ -163,50 +166,30 @@ class HistorySyncEvent {
       final progress = entry.value;
       final version = progressVersion?.call(entry.key, progress);
       final clock = version == null ? null : HistorySyncVersion.parse(version);
-      yield HistorySyncEvent(
+      yield HistorySyncEvent.upsertProgress(
         eventId: clock?.eventId ?? '!local-state:${history.key}:${entry.key}',
         updatedAt:
             clock?.updatedAt ??
             progress.effectiveUpdatedAtMs(history.lastWatchTime),
         deviceId: 'local-state',
         seq: 0,
-        op: HistorySyncOp.upsertProgress,
-        entityKey: history.key,
-        bangumiItem: history.bangumiItem,
-        adapterName: history.adapterName,
-        entryKind: history.entryKind,
-        identityVersion: history.identityVersion,
-        entrySource: history.lastSrc,
-        sourceTitle: history.sourceTitle,
+        history: history,
         episode: progress.episode,
         road: progress.road,
         progressMs: progress.progress.inMilliseconds,
-        episodePageUrl: history.usesPages
-            ? History.pageForSlot(entry.key)
-            : history.episodePageUrl,
+        episodePageUrl: history.usesPages ? History.pageForSlot(entry.key) : null,
       );
     }
     final clock = watchVersion == null
         ? null
         : HistorySyncVersion.parse(watchVersion);
-    yield HistorySyncEvent(
+    yield HistorySyncEvent.upsertWatchState(
       eventId: clock?.eventId ?? '!local-state:${history.key}:watch-state',
       updatedAt: clock?.updatedAt ?? time,
       deviceId: 'local-state',
       seq: 0,
-      op: HistorySyncOp.upsertWatchState,
-      entityKey: history.key,
-      bangumiItem: history.bangumiItem,
-      adapterName: history.adapterName,
-      entryKind: history.entryKind,
-      identityVersion: history.identityVersion,
-      entrySource: history.lastSrc,
-      sourceTitle: history.sourceTitle,
-      lastSrc: history.lastSrc,
+      history: history,
       episode: history.lastWatchEpisode,
-      episodePageUrl: history.episodePageUrl,
-      lastWatchEpisodeName: history.lastWatchEpisodeName,
-      carriesWatchState: true,
     );
   }
 
@@ -522,9 +505,8 @@ class HistorySyncState {
   void apply(HistorySyncEvent event) {
     switch (event.op) {
       case HistorySyncOp.upsertProgress:
-        _applyUpsertProgress(event);
       case HistorySyncOp.upsertWatchState:
-        _applyUpsertWatchState(event);
+        _applyUpsert(event);
       case HistorySyncOp.deleteHistory:
         _applyDelete(event);
       case HistorySyncOp.clearAll:
@@ -543,18 +525,16 @@ class HistorySyncState {
     );
   }
 
-  void _applyUpsertProgress(HistorySyncEvent event) {
+  void _applyUpsert(HistorySyncEvent event) {
     final bangumiItem = event.bangumiItem;
     final adapterName = event.adapterName;
     final episode = event.episode;
-    final road = event.road;
-    final progressMs = event.progressMs;
+    final isProgress = event.op == HistorySyncOp.upsertProgress;
     if (bangumiItem == null ||
         adapterName == null ||
         episode == null ||
-        road == null ||
-        progressMs == null) {
-      throw const FormatException('Invalid upsertProgress history event');
+        (isProgress && (event.road == null || event.progressMs == null))) {
+      throw FormatException('Invalid ${event.op.value} history event');
     }
     if (!_isNewerThanClear(event.version)) {
       return;
@@ -568,97 +548,13 @@ class HistorySyncState {
       source: event.source,
       identityVersion: event.identityVersion,
     );
-    final legacyEntityKey = History.legacyKey(adapterName, bangumiItem);
-    final oldKey = History.getKey(adapterName, bangumiItem,
-        entryKind: entryKind);
-    final deletedVersion = _newerVersion(
-      deletedVersions[entityKey],
-      _newerVersion(
-        deletedVersions[oldKey],
-        entryKind == HistoryEntryKind.online
-            ? deletedVersions[legacyEntityKey]
-            : null,
-      ),
-    );
-    if (deletedVersion != null &&
-        HistorySyncVersion.compare(event.version, deletedVersion) <= 0) {
-      return;
-    }
-
-    final current = histories[entityKey] ??
-        History(
-          bangumiItem,
-          episode,
-          adapterName,
-          DateTime.fromMillisecondsSinceEpoch(event.updatedAt),
-          event.source,
-          event.lastWatchEpisodeName ?? '',
-          entryKind: entryKind,
-          identityVersion: event.identityVersion,
-          sourceTitle: event.sourceTitle ?? '',
-          episodePageUrl: event.episodePageUrl ?? '',
-        );
-
-    final episodeVersions = progressVersions.putIfAbsent(entityKey, () => {});
-    final slot = event.progressKey;
-    final progressVersion = episodeVersions[slot];
-    if (progressVersion == null ||
-        HistorySyncVersion.compare(event.version, progressVersion) >= 0) {
-      current.progresses[slot] = Progress(
-        episode,
-        road,
-        progressMs,
-        updatedAtMs: event.updatedAt,
-      );
-      episodeVersions[slot] = event.version;
-    }
-    histories[entityKey] = current;
-    if (event.identityVersion == History.legacyIdentity) {
-      deletedVersions.remove(entityKey);
-      if (entryKind == HistoryEntryKind.online) {
-        deletedVersions.remove(legacyEntityKey);
+    final legacyKeys = _legacyKeys(adapterName, bangumiItem, entryKind);
+    for (final key in [entityKey, ...legacyKeys]) {
+      final deleted = deletedVersions[key];
+      if (deleted != null && HistorySyncVersion.compare(event.version, deleted) <= 0) {
+        return;
       }
     }
-    if (_carriesLegacyWatchState(event)) {
-      _applyUpsertWatchState(event);
-    }
-  }
-
-  void _applyUpsertWatchState(HistorySyncEvent event) {
-    final bangumiItem = event.bangumiItem;
-    final adapterName = event.adapterName;
-    final episode = event.episode;
-    if (bangumiItem == null || adapterName == null || episode == null) {
-      throw const FormatException('Invalid upsertWatchState history event');
-    }
-    if (!_isNewerThanClear(event.version)) {
-      return;
-    }
-    final entryKind =
-        HistoryEntryKind.normalize(event.entryKind ?? HistoryEntryKind.online);
-    final entityKey = History.scopedKey(
-      adapterName,
-      bangumiItem,
-      entryKind,
-      source: event.source,
-      identityVersion: event.identityVersion,
-    );
-    final legacyEntityKey = History.legacyKey(adapterName, bangumiItem);
-    final oldKey = History.getKey(adapterName, bangumiItem,
-        entryKind: entryKind);
-    final deletedVersion = _newerVersion(
-      deletedVersions[entityKey],
-      _newerVersion(
-        deletedVersions[oldKey],
-        entryKind == HistoryEntryKind.online
-            ? deletedVersions[legacyEntityKey]
-            : null,
-      ),
-    );
-    if (deletedVersion != null &&
-        HistorySyncVersion.compare(event.version, deletedVersion) <= 0) {
-      return;
-    }
 
     final current = histories[entityKey] ??
         History(
@@ -674,9 +570,26 @@ class HistorySyncState {
           episodePageUrl: event.episodePageUrl ?? '',
         );
 
+    if (isProgress) {
+      final versions = progressVersions.putIfAbsent(entityKey, () => {});
+      final slot = event.progressKey;
+      final previous = versions[slot];
+      if (previous == null ||
+          HistorySyncVersion.compare(event.version, previous) >= 0) {
+        current.progresses[slot] = Progress(
+          episode,
+          event.road!,
+          event.progressMs!,
+          updatedAtMs: event.updatedAt,
+        );
+        versions[slot] = event.version;
+      }
+    }
+
     final itemVersion = itemVersions[entityKey];
-    if (itemVersion == null ||
-        HistorySyncVersion.compare(event.version, itemVersion) >= 0) {
+    if ((!isProgress || _carriesLegacyWatchState(event)) &&
+        (itemVersion == null ||
+            HistorySyncVersion.compare(event.version, itemVersion) >= 0)) {
       if ((event.sourceTitle ?? '').isNotEmpty) {
         current.sourceTitle = event.sourceTitle!;
       }
@@ -700,9 +613,8 @@ class HistorySyncState {
     }
     histories[entityKey] = current;
     if (event.identityVersion == History.legacyIdentity) {
-      deletedVersions.remove(entityKey);
-      if (entryKind == HistoryEntryKind.online) {
-        deletedVersions.remove(legacyEntityKey);
+      for (final key in legacyKeys) {
+        deletedVersions.remove(key);
       }
     }
   }
@@ -718,18 +630,12 @@ class HistorySyncState {
     // to all matching migrated rows, regardless of checkpoint arrival order.
     for (final history in histories.values.toList()) {
       if (history.identityVersion == History.legacyIdentity) continue;
-      final oldKey = History.getKey(
+      final keys = _legacyKeys(
         history.adapterName,
         history.bangumiItem,
-        entryKind: history.entryKind,
+        history.entryKind,
       );
-      final oldestKey = History.legacyKey(
-        history.adapterName,
-        history.bangumiItem,
-      );
-      if (rawEntityKey == oldKey ||
-          (history.entryKind == HistoryEntryKind.online &&
-              rawEntityKey == oldestKey)) {
+      if (keys.contains(rawEntityKey)) {
         _discardOlder(history.key, event.version);
       }
     }
@@ -788,15 +694,11 @@ class HistorySyncState {
     return key;
   }
 
-  String? _newerVersion(String? a, String? b) {
-    if (a == null) {
-      return b;
-    }
-    if (b == null) {
-      return a;
-    }
-    return HistorySyncVersion.compare(a, b) >= 0 ? a : b;
-  }
+  // Before entry kinds were added, only online watches used the unscoped key.
+  static List<String> _legacyKeys(String adapter, BangumiItem item, String kind) => [
+    History.getKey(adapter, item, entryKind: kind),
+    if (kind == HistoryEntryKind.online) History.legacyKey(adapter, item),
+  ];
 
   static Map<String, String> _canonicalizeVersionMap(
     Map<String, String> versions,

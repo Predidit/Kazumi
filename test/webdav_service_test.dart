@@ -82,24 +82,19 @@ void main() {
     expect(GStorage.getSetting(SettingsKeys.webDavEnable), isFalse);
   });
 
+  History historyRow(int version) => History(
+    BangumiItem.fromJson({'id': 1, 'name': 'Test', 'rating': {}, 'images': {}}),
+    1, 'rule', DateTime(2026), '/series', 'EP1',
+    identityVersion: version,
+    episodePageUrl: '/ep1',
+  );
+
   test(
     'sync retries a failed startup migration before exporting history',
     () async {
       final box = GStorage.histories;
-      final row = History(
-        BangumiItem.fromJson({
-          'id': 1,
-          'name': 'Test',
-          'rating': {},
-          'images': {},
-        }),
-        1,
-        'rule',
-        DateTime(2026),
-        '/series',
-        'EP1',
-        episodePageUrl: '/ep1',
-      )..progresses[1] = Progress(1, 0, 600000);
+      final row = historyRow(History.legacyIdentity)
+        ..progresses[1] = Progress(1, 0, 600000);
       await box.put(row.key, row);
       final obstacle = await Directory('${box.path}.v1.bak.tmp').create();
       final service = HistorySyncService();
@@ -140,21 +135,7 @@ void main() {
     PathProviderPlatform.instance = _TestPaths('${directory.path}/offline');
     await GStorage.putSetting(SettingsKeys.historySyncDeviceId, '');
     final repo = HistoryRepository();
-    final row = History(
-      BangumiItem.fromJson({
-        'id': 1,
-        'name': 'Test',
-        'rating': {},
-        'images': {},
-      }),
-      1,
-      'rule',
-      DateTime(2026),
-      '/series',
-      'EP1',
-      identityVersion: History.sourceIdentity,
-      episodePageUrl: '/ep1',
-    );
+    final row = historyRow(History.sourceIdentity);
     final log = await HistorySyncService().localChangeLogFile();
     await GStorage.histories.put(row.key, row);
     await repo.deleteHistory(row);
@@ -191,39 +172,28 @@ void main() {
     () async {
       const v1 = '/kazumiSync/history';
       const v2 = '/kazumiSync/history-v2';
+      const checkpointA = '$v2/checkpoints/$deviceA.json';
+      const checkpointB = '$v2/checkpoints/$deviceB.json';
       final client = _MemoryWebDavClient();
       // Keep v1 fixtures independent of the serializer used by current clients.
-      const item = {'id': 1, 'type': 2};
       const snapshotPath = '$v1/snapshot.json';
-      final firstSnapshot = jsonEncode({
-        'schemaVersion': 1,
-        'generatedAt': 100,
-        'histories': [
-          {
-            'bangumiItem': item,
-            'adapterName': 'sorani',
-            'entryKind': 'online',
-            'lastWatchTime': 100,
-            'lastWatchEpisode': 1,
-            'lastWatchEpisodeName': 'EP1',
-            'lastSrc': 'A',
-            'episodePageUrl': '/A/1',
-            'progresses': {
-              '1': {
-                'episode': 1,
-                'road': 0,
-                'progressMs': 100,
-                'updatedAtMs': 100,
-              },
-            },
-          },
-        ],
-        'itemVersions': {'sorani1::online': '0000000000000100|old-a:2'},
-        'progressVersions': {
-          'sorani1::online': {'1': '0000000000000100|old-a:1'},
-        },
-        'deletedVersions': {},
-      });
+      const firstSnapshot = '''
+      {
+        "schemaVersion": 1, "generatedAt": 100,
+        "histories": [{
+          "bangumiItem": {"id": 1, "type": 2},
+          "adapterName": "sorani", "entryKind": "online", "lastSrc": "A",
+          "lastWatchTime": 100, "lastWatchEpisode": 1,
+          "lastWatchEpisodeName": "EP1", "episodePageUrl": "/A/1",
+          "progresses": {
+            "1": {"episode": 1, "road": 0, "progressMs": 100, "updatedAtMs": 100}
+          }
+        }],
+        "itemVersions": {"sorani1::online": "0000000000000100|old-a:2"},
+        "progressVersions": {"sorani1::online": {"1": "0000000000000100|old-a:1"}},
+        "deletedVersions": {}
+      }
+      ''';
       client.files[snapshotPath] = firstSnapshot;
       await client.mkdir(v1);
       await client.mkdir('$v1/changes');
@@ -246,7 +216,7 @@ void main() {
       client.files[invalidLog] = 'truncated';
       client.files['$v2/checkpoints/$deviceC.json'] = '{';
       client.files['$v2/checkpoints/not-a-device.json'] = firstSnapshot;
-      client.files['$v2/checkpoints/$deviceB.json'] =
+      client.files[checkpointB] =
           '{"schemaVersion":999,"histories":[]}';
       await device(deviceA);
       await webDav.syncHistory();
@@ -258,36 +228,25 @@ void main() {
       );
       expect(GStorage.histories.values.single.lastSrc, 'A');
       expect(client.files[snapshotPath], firstSnapshot);
+      // Older clients wrote the position and watch state as separate events.
       const baseEvent = {
-        'deviceId': 'old-b',
-        'updatedAt': 200,
-        'entityKey': 'sorani1::online',
-        'bangumiItem': item,
-        'adapterName': 'sorani',
-        'episode': 1,
-        'entryKind': 'online',
+        'deviceId': 'old-b', 'updatedAt': 200, 'entityKey': 'sorani1::online',
+        'bangumiItem': {'id': 1, 'type': 2},
+        'adapterName': 'sorani', 'episode': 1, 'entryKind': 'online',
         'episodePageUrl': '/B/1',
       };
       final events = [
         {
-          ...baseEvent,
-          'eventId': 'old-b:1',
-          'seq': 1,
-          'op': 'upsertProgress',
-          'road': 0,
-          'progressMs': 200,
+          ...baseEvent, 'eventId': 'old-b:1', 'seq': 1,
+          'op': 'upsertProgress', 'road': 0, 'progressMs': 200,
         },
         {
-          ...baseEvent,
-          'eventId': 'old-b:2',
-          'seq': 2,
-          'op': 'upsertWatchState',
-          'lastSrc': 'B',
-          'lastWatchEpisodeName': 'EP1',
-          'carriesWatchState': true,
+          ...baseEvent, 'eventId': 'old-b:2', 'seq': 2,
+          'op': 'upsertWatchState', 'lastSrc': 'B',
+          'lastWatchEpisodeName': 'EP1', 'carriesWatchState': true,
         },
       ];
-      client.files.remove('$v2/checkpoints/$deviceB.json');
+      client.files.remove(checkpointB);
       client.files[snapshotPath] = '{';
       client.files['/kazumiSync/histories.tmp'] = 'bad legacy backup';
       await device(deviceB);
@@ -298,14 +257,8 @@ void main() {
       await oldLog.writeAsString(events.map(jsonEncode).join('\n'));
       client.failRename = true;
       await expectLater(webDav.syncHistory(), throwsStateError);
-      expect(
-        client.files.containsKey('$v2/checkpoints/$deviceB.json'),
-        isFalse,
-      );
-      expect(
-        client.files.containsKey('$v2/checkpoints/$deviceB.json.cache'),
-        isFalse,
-      );
+      expect(client.files.containsKey(checkpointB), isFalse);
+      expect(client.files.containsKey('$checkpointB.cache'), isFalse);
       client.failRename = false;
       await webDav.syncHistory();
       expect(client.reads, contains('/kazumiSync/histories.tmp'));
@@ -328,7 +281,7 @@ void main() {
       await device(deviceA);
       await webDav.syncHistory();
       expect(GStorage.histories.values.single.lastSrc, 'B');
-      final prior = client.files['$v2/checkpoints/$deviceA.json'];
+      final prior = client.files[checkpointA];
       // Force a checkpoint while its predecessor is still published.
       final log = await HistorySyncService().localChangeLogFile();
       await log.parent.create(recursive: true);
@@ -336,24 +289,15 @@ void main() {
         '${log.parent.path}/history.local.pending.interrupted.jsonl',
       );
       await pending.writeAsString('');
-      client.files['$v2/checkpoints/$deviceA.json.cache'] = 'partial';
-      client.failUpload = true;
-      await expectLater(webDav.syncHistory(), throwsStateError);
-      expect(client.files['$v2/checkpoints/$deviceA.json'], prior);
-      expect(
-        client.files.containsKey('$v2/checkpoints/$deviceA.json.cache'),
-        isFalse,
-      );
-      expect(await pending.exists(), isTrue);
-      client.failUpload = false;
-      client.failRename = true;
-      await expectLater(webDav.syncHistory(), throwsStateError);
-      expect(client.files['$v2/checkpoints/$deviceA.json'], prior);
-      expect(await pending.exists(), isTrue);
-      expect(
-        client.files.containsKey('$v2/checkpoints/$deviceA.json.cache'),
-        isFalse,
-      );
+      client.files['$checkpointA.cache'] = 'partial';
+      for (final failUpload in [true, false]) {
+        client.failUpload = failUpload;
+        client.failRename = !failUpload;
+        await expectLater(webDav.syncHistory(), throwsStateError);
+        expect(client.files[checkpointA], prior);
+        expect(client.files.containsKey('$checkpointA.cache'), isFalse);
+        expect(await pending.exists(), isTrue);
+      }
       client.failRename = false;
       await webDav.syncHistory();
       expect(await pending.exists(), isFalse);

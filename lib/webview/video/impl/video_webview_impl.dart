@@ -35,7 +35,9 @@ class VideoWebviewImpl
           initEventController.add(true);
         },
         shouldInterceptRequest: (controller, request) async {
-          if (useLegacyParser || isVideoSourceLoaded) return null;
+          if (useLegacyParser || isVideoSourceLoaded || hasCustomVideoScript) {
+            return null;
+          }
           final url = request.url.toString();
           final lower = url.toLowerCase();
           if (_isAdUrl(lower)) return null;
@@ -77,7 +79,7 @@ class VideoWebviewImpl
 
   @override
   Future<void> loadUrl(String url, bool useLegacyParser,
-      {int offset = 0}) async {
+      {int offset = 0, String videoScript = ''}) async {
     await unloadPage();
     if (!hasRegisteredHandlers) {
       _addJavaScriptHandlers(useLegacyParser);
@@ -86,6 +88,7 @@ class VideoWebviewImpl
     count = 0;
     this.offset = offset;
     this.useLegacyParser = useLegacyParser;
+    customVideoScript = videoScript;
     isIframeLoaded = false;
     isVideoSourceLoaded = false;
     videoLoadingEventController.add(true);
@@ -104,12 +107,14 @@ class VideoWebviewImpl
           }
           logEventController.add(message);
         });
+    registerVideoScriptHandler();
 
     if (useLegacyParser) {
       logEventController.add('Adding JSBridgeDebug handler');
       webviewController?.addJavaScriptHandler(
           handlerName: 'JSBridgeDebug',
           callback: (args) {
+            if (hasCustomVideoScript) return;
             String message = args[0].toString();
             logEventController.add('Callback received: $message');
             logEventController.add(
@@ -139,6 +144,7 @@ class VideoWebviewImpl
       webviewController?.addJavaScriptHandler(
           handlerName: 'VideoBridgeDebug',
           callback: (args) {
+            if (hasCustomVideoScript) return;
             String message = args[0].toString();
             logEventController.add('Callback received: $message');
             if (message.contains('http') && !isVideoSourceLoaded) {
@@ -158,6 +164,7 @@ class VideoWebviewImpl
   }
 
   Future<void> _onLoadStart() async {
+    if (hasCustomVideoScript) return;
     if (!useLegacyParser) {
       logEventController.add('Injecting blob parser script (onLoadStart)');
       await webviewController?.evaluateJavascript(source: """
@@ -284,6 +291,10 @@ class VideoWebviewImpl
   }
 
   Future<void> _onLoadStop() async {
+    if (hasCustomVideoScript) {
+      await injectCustomVideoScript();
+      return;
+    }
     if (!useLegacyParser) {
       logEventController.add('Injecting video tag parser script (onLoadStop)');
       await webviewController?.evaluateJavascript(source: """
@@ -402,7 +413,7 @@ class VideoWebviewImpl
   }
 
   Future<void> _pollVideoSource() async {
-    if (isVideoSourceLoaded) return;
+    if (isVideoSourceLoaded || hasCustomVideoScript) return;
 
     if (useLegacyParser) {
       await webviewController?.evaluateJavascript(source: """
@@ -448,6 +459,7 @@ class VideoWebviewImpl
 
   @override
   Future<void> unloadPage() async {
+    customVideoScript = '';
     videoParserTimer?.cancel();
     videoParserTimer = null;
     await webviewController?.loadUrl(

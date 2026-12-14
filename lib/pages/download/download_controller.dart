@@ -582,6 +582,7 @@ abstract class _DownloadController with Store {
           'DownloadController: resolving video URL for episode ${request.episodeNumber} from $fullUrl');
 
       String? m3u8Url;
+      String failReason = '解析视频源超时';
       try {
         if (lease.isCancelled) {
           throw const VideoSourceCancelledException();
@@ -589,9 +590,18 @@ abstract class _DownloadController with Store {
         final source = await lease.resolve(
           fullUrl,
           useLegacyParser: plugin.useLegacyParser,
+          videoScript: plugin.videoScript,
           timeout: const Duration(seconds: 30),
         );
         m3u8Url = source.url;
+      } on VideoSourceNotFoundException catch (e) {
+        if (lease.isCancelled) {
+          wasCancelled = true;
+        } else {
+          failReason = e.message;
+          KazumiLogger()
+              .w('DownloadController: WebView script failed: ${e.message}');
+        }
       } on VideoSourceTimeoutException {
         if (lease.isCancelled) {
           wasCancelled = true;
@@ -616,7 +626,7 @@ abstract class _DownloadController with Store {
       }
 
       if (m3u8Url == null || m3u8Url.isEmpty) {
-        _failEpisode(request.recordKey, request.episodeNumber, '解析视频源超时');
+        _failEpisode(request.recordKey, request.episodeNumber, failReason);
         return;
       }
 

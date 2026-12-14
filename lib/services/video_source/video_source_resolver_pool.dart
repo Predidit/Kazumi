@@ -111,6 +111,7 @@ class VideoSourceResolverLease {
     String episodeUrl, {
     required bool useLegacyParser,
     int offset = 0,
+    String videoScript = '',
     Duration timeout = const Duration(seconds: 30),
   }) async {
     if (_isCancelled) {
@@ -120,6 +121,7 @@ class VideoSourceResolverLease {
       episodeUrl,
       useLegacyParser: useLegacyParser,
       offset: offset,
+      videoScript: videoScript,
       timeout: timeout,
     );
   }
@@ -146,12 +148,14 @@ class _VideoSourceResolverWorker {
     String episodeUrl, {
     required bool useLegacyParser,
     int offset = 0,
+    String videoScript = '',
     Duration timeout = const Duration(seconds: 30),
   }) {
     return _service.resolve(
       episodeUrl,
       useLegacyParser: useLegacyParser,
       offset: offset,
+      videoScript: videoScript,
       timeout: timeout,
     );
   }

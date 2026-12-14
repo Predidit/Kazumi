@@ -607,6 +607,7 @@ abstract class _VideoPageController with Store implements Disposable {
         url,
         useLegacyParser: currentPlugin.useLegacyParser,
         offset: offset,
+        videoScript: currentPlugin.videoScript,
       );
 
       if (session.isStale) {

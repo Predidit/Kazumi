@@ -98,20 +98,18 @@ String? chapterSourceFallback(String source, String page, String baseUrl) {
       old.host != Uri.tryParse(page)?.host ||
       base == null ||
       base.host.isEmpty ||
-      !_isHttpScheme(base.scheme) ||
-      (old.host == base.host &&
-          old.port == base.port &&
-          old.scheme == base.scheme)) {
+      !_isHttpScheme(base.scheme)) {
     return null;
   }
-  return Uri(
+  final fallback = old.replace(
     scheme: base.scheme,
+    userInfo: '',
     host: base.host,
-    port: base.hasPort ? base.port : null,
-    path: old.path,
-    query: old.hasQuery ? old.query : null,
-    fragment: old.hasFragment ? old.fragment : null,
+    port: base.port,
   ).toString();
+  // XPath normalizes the scheme before sending either request.
+  final first = normalizeEpisodeUrl(baseUrl, source);
+  return first == normalizeEpisodeUrl(baseUrl, fallback) ? null : fallback;
 }
 
 bool _isHttpScheme(String scheme) => scheme == 'http' || scheme == 'https';

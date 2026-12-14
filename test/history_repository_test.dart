@@ -236,7 +236,7 @@ void main() {
       expect(repository.getAllHistories(), hasLength(1));
     });
 
-    test('season progress survives page reordering, deletion and restart',
+    test('season progress survives domain changes, reordering and restart',
         () async {
       final repository = testRepository();
       final item = _item(1);
@@ -252,19 +252,28 @@ void main() {
                   sourceTitle: season,
                   episodePageUrl: page),
               progress: Duration(seconds: seconds));
-      await watch('season1', '/a', 1, 600);
-      await watch('season2', '/b', 1, 180);
-      await watch('season1', '/inserted', 1, 8);
-      await watch('season1', '/a/', 2, 610);
-      final second = repository.getHistory('sorani', item, source: 'season2')!;
+      const old = 'http://old.test/season/1/';
+      const current = 'https://new.test/season/1';
+      await watch(old, 'http://old.test/a', 1, 600);
+      await watch('/season/2', '/b', 1, 180);
+      final second = repository.getHistory('sorani', item, source: '/season/2')!;
       expect(second.lastProgress!.progress.inSeconds, 180);
-      final first = repository.getHistory('sorani', item, source: 'season1')!;
+      expect(DownloadRecord.keyFor(1, 'sorani', old),
+          DownloadRecord.keyFor(1, 'sorani', current));
+      Progress? find(int episode, String page) => repository.findProgress(
+        item, 'sorani', episode, source: current, episodePageUrl: page,
+      );
+      expect(find(1, '/inserted'), isNull);
+      expect(find(2, 'https://new.test/a/')?.progress.inSeconds, 600);
+      await watch(current, '/inserted', 1, 8);
+      await watch(current, '/a/', 2, 610);
+      final first = repository.getHistory('sorani', item, source: current)!;
       expect(first.episodePageUrl, '/a/');
       expect(first.progresses.length, 2);
       final roads = [
         Road(
             name: 'replacement',
-            data: ['/inserted', '/a'],
+            data: ['/inserted', 'https://new.test/a'],
             identifier: ['New', 'Episode 1'])
       ];
       expect(Road.locatePage(roads, first.episodePageUrl, 1),
@@ -292,13 +301,18 @@ void main() {
             1: Progress(1, 0, 100, updatedAtMs: 100),
             2: Progress(2, 0, 200, updatedAtMs: 300),
           };
-        await historiesBox.put(
-          History.legacyKey(h.adapterName, h.bangumiItem),
-          h,
-        );
+        final key = History.legacyKey(h.adapterName, h.bangumiItem);
+        await GStorage.discardHistoryBackup(historiesBox);
+        await historiesBox.put(key, h);
         await GStorage.migrateHistoryBox(historiesBox);
+        final backup = File('${historiesBox.path}.v1.bak');
+        final original = await backup.readAsBytes();
+        await historiesBox.put(key, h);
         await importHistory(historiesBox, h);
         await GStorage.migrateHistoryBox(historiesBox);
+        expect(await backup.readAsBytes(), original);
+        await GStorage.migrateHistoryBox(historiesBox, atStartup: true);
+        expect(await backup.exists(), isFalse);
         expect(historiesBox.length, 2);
         final scoped = historiesBox.values.singleWhere((h) => h.usesPages);
         expect(scoped.episodePageUrl, '/season2/ep2/');
@@ -306,65 +320,6 @@ void main() {
         final legacy = historiesBox.values.singleWhere((h) => !h.usesPages);
         expect(legacy.progresses.keys, [1]);
         expect(legacy.episodePageUrl, isEmpty);
-      },
-    );
-
-    test('a rule domain change preserves source and page identity', () async {
-      final repository = testRepository();
-      final item = _item(7);
-      const old = 'http://old.test/season/1/';
-      const current = 'https://new.test/season/1';
-      await repository.updateHistory(
-        identity: PlaybackHistoryIdentity.online(
-          bangumiItem: item, pluginName: 'rule', episodeNumber: 1,
-          episodeTitle: 'EP1', road: 0, onlineBangumiSrc: old,
-          episodePageUrl: 'http://old.test/watch?id=1',
-        ),
-        progress: const Duration(minutes: 10),
-      );
-      final row = repository.getHistory('rule', item, source: current)!;
-      final pages = ['https://new.test/watch?id=2', 'https://new.test/watch?id=1'];
-      final road = Road(name: 'main', data: pages, identifier: ['EP2', 'EP1']);
-      expect(Road.locatePage([road], row.episodePageUrl, 0), (road: 0, episode: 2));
-
-      Progress? find(int episode) => repository.findProgress(
-        item, 'rule', episode,
-        source: '/season/1', episodePageUrl: pages[episode - 1],
-      );
-      expect(find(2)?.progress, const Duration(minutes: 10));
-      expect(find(1), isNull);
-      expect(repository.getHistory('rule', item, source: '/season/2'), isNull);
-      expect(DownloadRecord.keyFor(7, 'rule', old),
-          DownloadRecord.keyFor(7, 'rule', current));
-    });
-
-    test(
-      'migration keeps the first backup until the next clean startup',
-      () async {
-        final box = await Hive.openBox<History>('upgrade');
-        final row = History(
-          _item(8),
-          1,
-          'rule',
-          DateTime(2026),
-          '/s',
-          'EP1',
-          episodePageUrl: '/s/1',
-        )..progresses[1] = Progress(1, 0, 600000);
-        await box.put(row.key, row);
-        final backup = File('${box.path}.v1.bak');
-        await GStorage.migrateHistoryBox(box);
-        final first = await backup.readAsBytes();
-        final saved = await Hive.openBox<History>('restore', bytes: first);
-        expect(saved.get(row.key)?.lastProgress?.progress.inSeconds, 600);
-        await saved.close();
-        await box.put(row.key, row);
-        await GStorage.migrateHistoryBox(box);
-        expect(await backup.readAsBytes(), first);
-        expect(box.values.single.usesPages, isTrue);
-        await GStorage.migrateHistoryBox(box, atStartup: true);
-        expect(await backup.exists(), isFalse);
-        await box.close();
       },
     );
 

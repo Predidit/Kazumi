@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:webdav_client/webdav_client.dart' as webdav;
 import 'package:path_provider/path_provider.dart';
 import 'package:kazumi/modules/history/history_sync.dart';
@@ -60,6 +61,14 @@ class WebDav {
     );
     client.setHeaders({'accept-charset': 'utf-8'});
     client.c.options.contentType = 'application/octet-stream';
+    client.c.interceptors.add(
+      InterceptorsWrapper(
+        onResponse: (response, handler) {
+          normalizeWebDavAuthenticateHeaders(response.headers);
+          handler.next(response);
+        },
+      ),
+    );
     try {
       await client.ping();
       await _ensureRemoteDirectory(_syncRootPath);
@@ -700,4 +709,48 @@ class _HistorySnapshotReadResult {
 
   final HistorySyncSnapshot snapshot;
   final bool needsRepair;
+}
+
+final RegExp _digestAlgorithmPattern = RegExp(
+  r'(?:^|,|\s)algorithm\s*=\s*"?([^",\s]+)"?',
+  caseSensitive: false,
+);
+
+bool _hasAuthScheme(String header, String scheme) {
+  final lower = header.trimLeft().toLowerCase();
+  return lower == scheme ||
+      lower.startsWith('$scheme ') ||
+      lower.startsWith('$scheme\t');
+}
+
+bool _isSupportedDigestChallenge(String header) {
+  if (!_hasAuthScheme(header, 'digest')) return false;
+  final algorithm = _digestAlgorithmPattern.firstMatch(header)?.group(1);
+  // webdav_client only implements MD5 and MD5-sess digest hashing.
+  return algorithm == null || algorithm == 'MD5' || algorithm == 'MD5-sess';
+}
+
+// webdav_client reads WWW-Authenticate via Dio Headers.value, which throws
+// when a server sends multiple headers, and DigestParts breaks if challenges
+// are comma-joined because a trailing Basic realm overwrites the Digest realm.
+String selectWebDavAuthenticateHeader(List<String> values) {
+  for (final value in values) {
+    if (_isSupportedDigestChallenge(value)) return value;
+  }
+  for (final value in values) {
+    if (_hasAuthScheme(value, 'basic')) return value;
+  }
+  for (final value in values) {
+    if (_hasAuthScheme(value, 'digest')) return value;
+  }
+  return values.first;
+}
+
+void normalizeWebDavAuthenticateHeaders(Headers headers) {
+  final values = headers[Headers.wwwAuthenticateHeader];
+  if (values == null || values.length <= 1) return;
+  headers.set(
+    Headers.wwwAuthenticateHeader,
+    selectWebDavAuthenticateHeader(values),
+  );
 }

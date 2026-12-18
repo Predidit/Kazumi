@@ -61,6 +61,7 @@ class WebDav {
     );
     client.setHeaders({'accept-charset': 'utf-8'});
     client.c.options.contentType = 'application/octet-stream';
+    // WdDio sets validateStatus to always true, so 401 responses enter onResponse.
     client.c.interceptors.add(
       InterceptorsWrapper(
         onResponse: (response, handler) {
@@ -730,10 +731,10 @@ bool _isSupportedDigestChallenge(String header) {
   return algorithm == null || algorithm == 'MD5' || algorithm == 'MD5-sess';
 }
 
-// webdav_client reads WWW-Authenticate via Dio Headers.value, which throws
-// when a server sends multiple headers, and DigestParts breaks if challenges
-// are comma-joined because a trailing Basic realm overwrites the Digest realm.
-String selectWebDavAuthenticateHeader(List<String> values) {
+// Pick one challenge for Dio Headers.value instead of comma-joining, which
+// lets a trailing realm overwrite the Digest realm in webdav_client. Only
+// multi-header responses are collapsed; single-line folded headers stay as-is.
+String _selectWebDavAuthenticateHeader(List<String> values) {
   for (final value in values) {
     if (_isSupportedDigestChallenge(value)) return value;
   }
@@ -751,6 +752,6 @@ void normalizeWebDavAuthenticateHeaders(Headers headers) {
   if (values == null || values.length <= 1) return;
   headers.set(
     Headers.wwwAuthenticateHeader,
-    selectWebDavAuthenticateHeader(values),
+    _selectWebDavAuthenticateHeader(values),
   );
 }

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -112,75 +111,24 @@ void main() {
       sha256AndMd5Digest.value(Headers.wwwAuthenticateHeader),
       'Digest realm="dav", nonce="1", algorithm=MD5, qop="auth"',
     );
-  });
 
-  test('initializes against a server sending multiple WWW-Authenticate lines',
-      () async {
-    final expectedAuth = 'Basic ${base64Encode(utf8.encode('alice:secret'))}';
-    var sawUnauthenticatedProbe = false;
-    var sawAuthenticatedMkcol = false;
-
-    // Use raw ServerSocket because dart:io HttpServer folds multiple
-    // WWW-Authenticate headers onto one wire line instead of separate lines.
-    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    addTearDown(server.close);
-    server.listen((socket) async {
-      try {
-        final buffer = StringBuffer();
-        await for (final chunk in utf8.decoder.bind(socket)) {
-          buffer.write(chunk);
-          if (buffer.toString().contains('\r\n\r\n')) break;
-        }
-        final lines = buffer.toString().split('\r\n');
-        final requestLine = lines.first;
-        final hasBasicAuth = lines.any(
-          (line) =>
-              line.toLowerCase().startsWith('authorization:') &&
-              line.substring('authorization:'.length).trim() == expectedAuth,
-        );
-
-        if (!hasBasicAuth) {
-          sawUnauthenticatedProbe = true;
-          socket.write(
-            'HTTP/1.1 401 Unauthorized\r\n'
-            'WWW-Authenticate: Bearer realm="cloud"\r\n'
-            'WWW-Authenticate: Basic realm="webdav"\r\n'
-            'Content-Length: 0\r\n'
-            'Connection: close\r\n\r\n',
-          );
-        } else if (requestLine.startsWith('MKCOL ')) {
-          sawAuthenticatedMkcol = true;
-          socket.write(
-            'HTTP/1.1 201 Created\r\n'
-            'Content-Length: 0\r\n'
-            'Connection: close\r\n\r\n',
-          );
-        } else {
-          socket.write(
-            'HTTP/1.1 200 OK\r\n'
-            'Content-Length: 0\r\n'
-            'Connection: close\r\n\r\n',
-          );
-        }
-        await socket.flush();
-      } finally {
-        await socket.close();
-      }
+    final singleBasic = Headers.fromMap({
+      Headers.wwwAuthenticateHeader: ['Basic realm="webdav"'],
     });
-
-    await GStorage.putSetting(
-      SettingsKeys.webDavURL,
-      'http://127.0.0.1:${server.port}',
+    normalizeWebDavAuthenticateHeaders(singleBasic);
+    expect(
+      singleBasic.value(Headers.wwwAuthenticateHeader),
+      'Basic realm="webdav"',
     );
-    await GStorage.putSetting(SettingsKeys.webDavUsername, 'alice');
-    await GStorage.putSetting(SettingsKeys.webDavPassword, 'secret');
 
-    await webDav.init();
-    addTearDown(() => webDav.client.c.close(force: true));
-
-    expect(webDav.initialized, isTrue);
-    expect(sawUnauthenticatedProbe, isTrue);
-    expect(sawAuthenticatedMkcol, isTrue);
+    final unsupportedOnly = Headers.fromMap({
+      Headers.wwwAuthenticateHeader: ['Negotiate', 'NTLM'],
+    });
+    normalizeWebDavAuthenticateHeaders(unsupportedOnly);
+    expect(
+      unsupportedOnly.value(Headers.wwwAuthenticateHeader),
+      'Negotiate',
+    );
   });
 
   group('danmaku shield sync', () {

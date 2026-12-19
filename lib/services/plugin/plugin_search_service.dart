@@ -65,32 +65,57 @@ class PluginSearchService {
       infoController.pluginSearchStatus[plugin.name] =
           PluginSearchStatus.pending;
     }
-    await Future.wait(
-      plugins.map((plugin) => _queryPlugin(plugin, keyword)),
-    );
+    await Future.wait(plugins.map((plugin) => _queryPlugin(plugin, keyword)));
   }
 
   Future<void> _queryPlugin(Plugin plugin, String keyword) async {
     if (_isCancelled) return;
+
     final session = _querySessions
         .putIfAbsent(plugin.name, AsyncSessionOwner.new)
         .begin();
-    try {
-      final result = await plugin.queryBangumi(
-        keyword,
-        shouldRethrow: true,
-        cancelToken: _cancelToken,
-      );
-      if (_isCancelled || session.isStale) return;
-      infoController.pluginSearchStatus[plugin.name] =
-          PluginSearchStatus.success;
-      if (result.data.isNotEmpty) {
-        pluginsController.validityTracker.markSearchValid(plugin.name);
+
+    final fallbackKeyword = keyword.replaceAll(RegExp(r'\s+'), '');
+
+    for (var i = 0; i < 2; i++) {
+      try {
+        final result = await plugin.queryBangumi(
+          keyword,
+          shouldRethrow: true,
+          cancelToken: _cancelToken,
+        );
+
+        if (_isCancelled || session.isStale) return;
+
+        if (result.data.isNotEmpty) {
+          infoController.pluginSearchStatus[plugin.name] =
+              PluginSearchStatus.success;
+          pluginsController.validityTracker.markSearchValid(plugin.name);
+          infoController.pluginSearchResponseList.add(result);
+          return;
+        }
+
+      } catch (error) {
+        if (_isCancelled || session.isStale) return;
+
+        if (error is! NoResultException) {
+          _handleSearchError(plugin, error);
+          return;
+        }
       }
-      infoController.pluginSearchResponseList.add(result);
-    } catch (error) {
-      if (_isCancelled || session.isStale) return;
-      _handleSearchError(plugin, error);
+
+      final canRetry =
+          i == 0 &&
+          fallbackKeyword.isNotEmpty &&
+          fallbackKeyword != keyword;
+
+      if (canRetry) {
+        keyword = fallbackKeyword;
+        continue;
+      }
+      infoController.pluginSearchStatus[plugin.name] =
+          PluginSearchStatus.noResult;
+      return;
     }
   }
 

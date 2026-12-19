@@ -266,7 +266,7 @@ if (!_checkForCaptcha()) {
     await _addCaptchaUserScript();
     try {
       await PlatformCookieManager(const PlatformCookieManagerCreationParams())
-          .deleteAllCookies();
+          .deleteCookies(url: WebUri(url));
       logEventController.add('[Captcha WebView] Cookies cleared before load');
     } catch (_) {}
     await webviewController?.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
@@ -282,7 +282,7 @@ if (!_checkForCaptcha()) {
     await _addButtonClickUserScript(buttonXpath);
     try {
       await PlatformCookieManager(const PlatformCookieManagerCreationParams())
-          .deleteAllCookies();
+          .deleteCookies(url: WebUri(url));
       logEventController.add('[Captcha WebView] Cookies cleared before load');
     } catch (_) {}
     await webviewController?.loadUrl(urlRequest: URLRequest(url: WebUri(url)));
@@ -298,7 +298,7 @@ if (!_checkForCaptcha()) {
     await _addCustomScriptUserScript(script);
     try {
       await PlatformCookieManager(const PlatformCookieManagerCreationParams())
-          .deleteAllCookies();
+          .deleteCookies(url: WebUri(url));
       logEventController.add('[Captcha WebView] Cookies cleared before load');
     } catch (_) {}
     await webviewController?.loadUrl(urlRequest: URLRequest(url: WebUri(url)));

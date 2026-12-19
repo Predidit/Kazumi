@@ -91,16 +91,16 @@ dependencies:
     git:
       url: https://github.com/Predidit/flutter-webview-windows.git
       ref: 742668be8b0ff3c6990431d5cd89c4fd521b598c
-  webkit_webview: ^0.1.0
+  webkit_webview: ^0.1.1
   media_kit:
     git:
       url: https://github.com/Predidit/media-kit.git
-      ref: f8f6cd518b8ae96d1f322dc7a17b2b321b0c2779
+      ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
       path: ./media_kit
   media_kit_video:
     git:
       url: https://github.com/Predidit/media-kit.git
-      ref: f8f6cd518b8ae96d1f322dc7a17b2b321b0c2779
+      ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
       path: ./media_kit_video
   macos_secure_bookmarks: ^0.2.1
 

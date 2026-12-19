@@ -1003,8 +1003,8 @@ packages:
     dependency: "direct main"
     description:
       path: media_kit
-      ref: f8f6cd518b8ae96d1f322dc7a17b2b321b0c2779
-      resolved-ref: f8f6cd518b8ae96d1f322dc7a17b2b321b0c2779
+      ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
+      resolved-ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
       url: "https://github.com/Predidit/media-kit.git"
     source: git
     version: "1.1.11"
@@ -1012,8 +1012,8 @@ packages:
     dependency: "direct main"
     description:
       path: media_kit_video
-      ref: f8f6cd518b8ae96d1f322dc7a17b2b321b0c2779
-      resolved-ref: f8f6cd518b8ae96d1f322dc7a17b2b321b0c2779
+      ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
+      resolved-ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
       url: "https://github.com/Predidit/media-kit.git"
     source: git
     version: "1.2.5"
@@ -1866,10 +1866,10 @@ packages:
     dependency: "direct main"
     description:
       name: webkit_webview
-      sha256: b7308a640eaf6f761189bf689eb857b7e01fc8735704ff58b8ec7ef02559e71d
+      sha256: fce781c542aef0022d41f81c4c7a2047e653829f84ab1243dd6370f13acc9a4c
       url: "https://pub.dev"
     source: hosted
-    version: "0.1.0"
+    version: "0.1.1"
   webview_windows:
     dependency: "direct main"
     description:

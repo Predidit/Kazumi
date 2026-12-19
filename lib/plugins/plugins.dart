@@ -47,6 +47,7 @@ class Plugin {
   ApiSearchConfig searchApiConfig;
   ApiChapterConfig chapterApiConfig;
   AntiCrawlerConfig antiCrawlerConfig;
+  String videoScript;
 
   Plugin({
     required this.api,
@@ -70,6 +71,7 @@ class Plugin {
     required this.referer,
     this.searchMode = RuleMode.xpath,
     this.chapterMode = RuleMode.xpath,
+    this.videoScript = '',
     ApiSearchConfig? searchApiConfig,
     ApiChapterConfig? chapterApiConfig,
     AntiCrawlerConfig? antiCrawlerConfig,
@@ -115,6 +117,7 @@ class Plugin {
               Map<String, dynamic>.from(json['antiCrawlerConfig']),
             )
           : AntiCrawlerConfig.empty(),
+      videoScript: json['videoScript'] as String? ?? '',
     );
   }
 
@@ -178,6 +181,7 @@ class Plugin {
           chapterApiConfig.request.url.isNotEmpty)
         'chapterApiConfig': chapterApiConfig.toJson(),
       'antiCrawlerConfig': antiCrawlerConfig.toJson(),
+      if (videoScript.trim().isNotEmpty) 'videoScript': videoScript,
     };
   }
 

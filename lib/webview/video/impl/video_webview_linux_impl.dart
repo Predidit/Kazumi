@@ -33,6 +33,9 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<WebkitWebview> {
         ],
       ),
     );
+    webviewController!.isNavigating
+      ..removeListener(_onNavigationChanged)
+      ..addListener(_onNavigationChanged);
     bridgeInited = false;
     initEventController.add(true);
   }
@@ -61,26 +64,38 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<WebkitWebview> {
 
   @override
   Future<void> loadUrl(String url, bool useLegacyParser,
-      {int offset = 0}) async {
+      {int offset = 0, String videoScript = ''}) async {
     await unloadPage();
     if (!bridgeInited) {
       await initBridge(useLegacyParser);
     }
     count = 0;
     this.offset = offset;
+    customVideoScript = videoScript;
     isIframeLoaded = false;
     isVideoSourceLoaded = false;
     videoLoadingEventController.add(true);
     webviewController!.launch(url);
   }
 
+  void _onNavigationChanged() {
+    if (webviewController?.isNavigating.value == false) {
+      unawaited(runCustomVideoScript(
+        VideoWebviewController.linuxPostMessageExpr,
+        (js) => webviewController?.evaluateJavaScript(js) ?? Future.value(),
+      ));
+    }
+  }
+
   @override
   Future<void> unloadPage() async {
+    customVideoScript = '';
     await redirect2Blank();
   }
 
   @override
   Future<void> dispose() async {
+    webviewController?.isNavigating.removeListener(_onNavigationChanged);
     webviewController?.close();
     webviewController = null;
     bridgeInited = false;
@@ -89,6 +104,8 @@ class VideoWebviewLinuxImpl extends VideoWebviewController<WebkitWebview> {
 
   Future<void> initJSBridge(bool useLegacyParser) async {
     webviewController!.addOnWebMessageReceivedCallback((message) async {
+      if (handleVideoScriptMessage(message)) return;
+      if (hasCustomVideoScript) return;
       if (message.startsWith('playlistMessage:')) {
         final data = jsonDecode(message.substring('playlistMessage:'.length));
         final String url = data['url'];

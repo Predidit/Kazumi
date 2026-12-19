@@ -39,8 +39,9 @@ class VideoWebviewAndroidImpl
         onLoadStart: (controller, url) async {
           logEventController.add('started loading: $url');
         },
-        onLoadStop: (controller, url) {
+        onLoadStop: (controller, url) async {
           logEventController.add('loading completed: $url');
+          await injectCustomVideoScript(url);
         },
       ),
     );
@@ -49,7 +50,7 @@ class VideoWebviewAndroidImpl
 
   @override
   Future<void> loadUrl(String url, bool useLegacyParser,
-      {int offset = 0}) async {
+      {int offset = 0, String videoScript = ''}) async {
     await unloadPage();
     if (!hasInjectedScripts) {
       addJavaScriptHandlers(useLegacyParser);
@@ -58,6 +59,7 @@ class VideoWebviewAndroidImpl
     }
     count = 0;
     this.offset = offset;
+    customVideoScript = videoScript;
     isIframeLoaded = false;
     isVideoSourceLoaded = false;
     shouldInjectIframeRedirect = true;
@@ -77,12 +79,14 @@ class VideoWebviewAndroidImpl
           }
           logEventController.add(message);
         });
+    registerVideoScriptHandler();
 
     if (useLegacyParser) {
       logEventController.add('Adding JSBridgeDebug handler');
       webviewController?.addJavaScriptHandler(
           handlerName: 'JSBridgeDebug',
           callback: (args) {
+            if (hasCustomVideoScript) return;
             String message = args[0].toString();
             logEventController.add('Callback received: $message');
             logEventController.add(
@@ -112,6 +116,7 @@ class VideoWebviewAndroidImpl
       webviewController?.addJavaScriptHandler(
           handlerName: 'VideoBridgeDebug',
           callback: (args) {
+            if (hasCustomVideoScript) return;
             String message = args[0].toString();
             logEventController.add('Callback received: $message');
             if (message.contains('http') && !isVideoSourceLoaded) {
@@ -294,6 +299,7 @@ class VideoWebviewAndroidImpl
 
   @override
   Future<void> unloadPage() async {
+    customVideoScript = '';
     await webviewController!
         .loadUrl(urlRequest: URLRequest(url: WebUri("about:blank")));
   }

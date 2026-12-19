@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
@@ -37,7 +39,9 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
       KazumiLogger().w('WebDAV settings operation failed', error: e);
       if (mounted) {
         _failed = true;
-        _message = '未能完成，请检查网络或服务器配置后重试。';
+        _message = e is FileSystemException
+            ? '无法读写本地同步文件，请检查存储空间和读写权限后重试。'
+            : '未能完成，请检查网络或服务器配置后重试。';
       }
     } finally {
       if (mounted) setState(() => _busy = false);

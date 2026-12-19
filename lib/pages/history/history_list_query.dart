@@ -44,10 +44,14 @@ List<HistoryDateGroup> groupHistoryEntries(
     if (!source._matches(entry)) return false;
     final item = entry.bangumiItem;
     return keyword.isEmpty ||
-        [item.name, item.nameCn, ...item.alias, entry.adapterName]
-            .any((value) => value.toLowerCase().contains(keyword));
-  }).toList()
-    ..sort((a, b) => b.lastWatchTime.compareTo(a.lastWatchTime));
+        [
+          item.name,
+          item.nameCn,
+          ...item.alias,
+          entry.adapterName,
+          entry.sourceTitle,
+        ].any((value) => value.toLowerCase().contains(keyword));
+  }).toList()..sort((a, b) => b.lastWatchTime.compareTo(a.lastWatchTime));
 
   final groups = <HistoryDateGroup>[];
   for (final entry in filtered) {

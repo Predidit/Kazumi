@@ -98,35 +98,51 @@ class HistorySyncService {
     });
   }
 
-  Future<void> appendDeleteHistory(History history) async {
-    final event = HistorySyncEvent.deleteHistory(
-      deviceId: await getDeviceId(),
-      seq: await _nextSeq(),
-      entityKey: history.key,
-      updatedAt: DateTime.now().millisecondsSinceEpoch,
-    );
-    await appendEvent(event);
-  }
+  Future<void> appendDeleteHistory(History history) => _appendDeletion(history);
 
-  Future<void> appendClearAll() async {
-    final event = HistorySyncEvent.clearAll(
-      deviceId: await getDeviceId(),
-      seq: await _nextSeq(),
-      updatedAt: DateTime.now().millisecondsSinceEpoch,
-    );
-    await appendEvent(event);
-  }
+  Future<void> appendClearAll() => _appendDeletion(null);
 
-  Future<HistorySyncSnapshot> buildSnapshotFromLocal() {
-    return HistoryStorageCoordinator().run(() async {
-      return HistorySyncSnapshot.fromHistories(
-        GStorage.histories.values.toList(),
+  Future<void> _appendDeletion(History? history) async {
+    final enabled = _historySyncEnabled;
+    // Never-synced devices have no remote records to invalidate. Keep a
+    // best-effort tombstone for devices that temporarily disabled sync.
+    if (!enabled &&
+        GStorage.getSetting(SettingsKeys.historySyncDeviceId).isEmpty) {
+      return;
+    }
+    try {
+      final deviceId = await getDeviceId();
+      final seq = await _nextSeq();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await appendEvent(
+        history == null
+            ? HistorySyncEvent.clearAll(
+                deviceId: deviceId,
+                seq: seq,
+                updatedAt: now,
+              )
+            : HistorySyncEvent.deleteHistory(
+                deviceId: deviceId,
+                seq: seq,
+                updatedAt: now,
+                entityKey: history.key,
+              ),
       );
-    });
+    } catch (error, stackTrace) {
+      if (enabled) rethrow;
+      KazumiLogger().w(
+        'HistorySync: unable to record offline deletion',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   Future<List<HistorySyncEvent>> buildLocalStateEvents() {
     return HistoryStorageCoordinator().run(() async {
+      // Startup tolerates a failed backup. Do not let reconciliation replace
+      // v1 rows unless the backup and migration have since succeeded.
+      await GStorage.migrateHistoryBox(GStorage.histories);
       return buildStateEventsFromHistories(GStorage.histories.values);
     });
   }
@@ -134,61 +150,23 @@ class HistorySyncService {
   static List<HistorySyncEvent> buildStateEventsFromHistories(
     Iterable<History> histories,
   ) {
-    final events = <HistorySyncEvent>[];
-    for (final history in histories) {
-      history.entryKind = HistoryEntryKind.normalize(history.entryKind);
-      for (final progress in history.progresses.values) {
-        final updatedAt = progress.effectiveUpdatedAtMs(history.lastWatchTime);
-        events.add(
-          HistorySyncEvent(
-            eventId:
-                'local-state:${history.key}:${progress.episode}:${progress.road}',
-            deviceId: 'local-state',
-            seq: 0,
-            op: HistorySyncOp.upsertProgress,
-            updatedAt: updatedAt,
-            entityKey: history.key,
-            bangumiItem: history.bangumiItem,
-            adapterName: history.adapterName,
-            episode: progress.episode,
-            road: progress.road,
-            progressMs: progress.progress.inMilliseconds,
-            lastSrc: history.lastSrc,
-            lastWatchEpisodeName: history.lastWatchEpisodeName,
-            entryKind: history.entryKind,
-            episodePageUrl: history.episodePageUrl,
-          ),
-        );
-      }
-      events.add(
-        HistorySyncEvent(
-          eventId: 'local-state:${history.key}:watch-state',
-          deviceId: 'local-state',
-          seq: 0,
-          op: HistorySyncOp.upsertWatchState,
-          updatedAt: history.lastWatchTime.millisecondsSinceEpoch,
-          entityKey: history.key,
-          bangumiItem: history.bangumiItem,
-          adapterName: history.adapterName,
-          episode: history.lastWatchEpisode,
-          lastSrc: history.lastSrc,
-          lastWatchEpisodeName: history.lastWatchEpisodeName,
-          entryKind: history.entryKind,
-          episodePageUrl: history.episodePageUrl,
-          carriesWatchState: true,
-        ),
-      );
-    }
-    return events;
+    return histories
+        .expand((history) => HistorySyncEvent.fromHistory(history))
+        .toList();
   }
 
   Future<HistorySyncSnapshot> reconcileAndApplySnapshot(
     HistorySyncSnapshot snapshot,
   ) {
     return HistoryStorageCoordinator().run(() async {
-      final reconciled = HistorySyncMerger.merge(
+      final active = await localChangeLogFile();
+      final reconciled = await mergeEventFiles(
         snapshot: snapshot,
-        events: buildStateEventsFromHistories(GStorage.histories.values),
+        eventFiles: [if (await active.exists()) active],
+        tolerateMalformedLines: true,
+        inMemoryEvents: buildStateEventsFromHistories(
+          GStorage.histories.values,
+        ),
       );
       await _applySnapshotToLocal(reconciled);
       return reconciled;
@@ -207,6 +185,7 @@ class HistorySyncService {
       await GStorage.histories.putAll(historiesByKey);
     }
     if (staleKeys.isNotEmpty) {
+      await GStorage.discardHistoryBackup(GStorage.histories);
       await GStorage.histories.deleteAll(staleKeys);
     }
     await GStorage.histories.flush();
@@ -331,7 +310,28 @@ class HistorySyncService {
   Future<HistorySyncSnapshot> readSnapshotFile(File file) async {
     final path = file.path;
     final json = await Isolate.run(() => _readSnapshotFile(path));
-    return HistorySyncSnapshot.fromJson(json);
+    final schema = json['schemaVersion'];
+    if (schema is! int) {
+      throw const FormatException('Missing history snapshot version');
+    }
+    if (schema != 1 && schema != 2) {
+      throw UnsupportedError('Unsupported history snapshot version: $schema');
+    }
+    if (json['histories'] is! List) {
+      throw const FormatException('Missing histories in snapshot');
+    }
+    final snapshot = HistorySyncSnapshot.fromJson(json);
+    // A v1 snapshot is merged with its logs before being imported. Validate
+    // the clocks now so a broken snapshot cannot poison otherwise valid logs.
+    for (final version in [
+      ...snapshot.itemVersions.values,
+      ...snapshot.progressVersions.values.expand((row) => row.values),
+      ...snapshot.deletedVersions.values,
+      if (snapshot.clearVersion != null) snapshot.clearVersion!,
+    ]) {
+      HistorySyncVersion.parse(version);
+    }
+    return snapshot;
   }
 
   /// Optionally skip malformed lines while logging each failure.
@@ -403,7 +403,7 @@ class HistorySyncService {
 
   Future<File> localChangeLogFile() async {
     final directory = await _applicationSupportDirectoryProvider();
-    return File('${directory.path}/webdavTemp/history.local.jsonl');
+    return File('${directory.path}/webdavTemp/history-v2/history.local.jsonl');
   }
 
   Future<int> _nextSeq() async {
@@ -415,13 +415,22 @@ class HistorySyncService {
     });
   }
 
+  Future<List<File>> legacyLogFiles() async {
+    final root = await _applicationSupportDirectoryProvider();
+    final directory = Directory('${root.path}/webdavTemp');
+    final active = File('${directory.path}/history.local.jsonl');
+    return [
+      ...await _pendingLocalLogFiles(directory),
+      if (await active.exists()) active,
+    ];
+  }
+
+  bool get _historySyncEnabled =>
+      GStorage.getSetting(SettingsKeys.webDavEnable) &&
+      GStorage.getSetting(SettingsKeys.webDavEnableHistory);
+
   Future<void> appendSafely(Future<void> Function() append) async {
-    final webDavEnable = GStorage.getSetting(SettingsKeys.webDavEnable);
-    final historySyncEnable =
-        GStorage.getSetting(SettingsKeys.webDavEnableHistory);
-    if (webDavEnable != true || historySyncEnable != true) {
-      return;
-    }
+    if (!_historySyncEnabled) return;
     try {
       await append();
     } catch (e, stackTrace) {

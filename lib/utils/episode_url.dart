@@ -57,19 +57,59 @@ String normalizeEpisodeUrl(String baseUrl, String raw) {
   return normalized.toString();
 }
 
-/// Identity key for comparing [normalizeEpisodeUrl] results; ignores trailing
-/// slashes in the path.
+/// Only for comparisons inside a rule. Keep the original URL for requests.
+/// A rule can change domains while paths, queries and fragments identify
+/// distinct source entries and episodes.
 String episodeUrlKey(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri != null &&
+      uri.host.isNotEmpty &&
+      (_isHttpScheme(uri.scheme) || !uri.hasScheme)) {
+    url =
+        (uri.path.isEmpty ? '/' : uri.path) +
+        (uri.hasQuery ? '?${uri.query}' : '') +
+        (uri.hasFragment ? '#${uri.fragment}' : '');
+  }
+  // Sync may feed a stored key back into this function. A leading // must
+  // not be interpreted as a new authority on that second pass.
+  if (url.startsWith('//')) {
+    url = url.replaceFirst(RegExp(r'^/+'), '/');
+  }
   int pathEnd = url.length;
   for (final separator in const ['?', '#']) {
     final index = url.indexOf(separator);
     if (index >= 0 && index < pathEnd) pathEnd = index;
   }
   int end = pathEnd;
-  while (end > 0 && url[end - 1] == '/') {
+  while (end > 1 && url[end - 1] == '/') {
     end--;
   }
   return url.substring(0, end) + url.substring(pathEnd);
+}
+
+/// A fallback for a failed absolute XPath source on the old episode host.
+/// Do not rewrite other sites, opaque API identifiers, or relative links.
+String? chapterSourceFallback(String source, String page, String baseUrl) {
+  final old = Uri.tryParse(source);
+  final base = Uri.tryParse(baseUrl);
+  if (old == null ||
+      old.host.isEmpty ||
+      (old.hasScheme && !_isHttpScheme(old.scheme)) ||
+      old.host != Uri.tryParse(page)?.host ||
+      base == null ||
+      base.host.isEmpty ||
+      !_isHttpScheme(base.scheme)) {
+    return null;
+  }
+  final fallback = old.replace(
+    scheme: base.scheme,
+    userInfo: '',
+    host: base.host,
+    port: base.port,
+  ).toString();
+  // XPath normalizes the scheme before sending either request.
+  final first = normalizeEpisodeUrl(baseUrl, source);
+  return first == normalizeEpisodeUrl(baseUrl, fallback) ? null : fallback;
 }
 
 bool _isHttpScheme(String scheme) => scheme == 'http' || scheme == 'https';

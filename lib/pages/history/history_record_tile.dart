@@ -30,7 +30,7 @@ class HistoryRecordTile extends StatelessWidget {
   final bool busy;
 
   String get _position {
-    final progress = history.progresses[history.lastWatchEpisode]?.progress;
+    final progress = history.lastProgress?.progress;
     if (progress == null || progress.inSeconds <= 0) return '';
     final seconds = (progress.inSeconds % 60).toString().padLeft(2, '0');
     final minutes = (progress.inMinutes % 60).toString().padLeft(2, '0');
@@ -44,18 +44,17 @@ class HistoryRecordTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final title = history.bangumiItem.nameCn.isEmpty
-        ? history.bangumiItem.name
-        : history.bangumiItem.nameCn;
+    final title = history.displayTitle;
     final episode = history.lastWatchEpisodeName.isEmpty
         ? '第 ${history.lastWatchEpisode} 话'
         : history.lastWatchEpisodeName;
     final source = HistoryEntryKind.normalize(history.entryKind) ==
             HistoryEntryKind.offline
         ? '缓存'
-        : '在线';
-    final time =
-        TimeOfDay.fromDateTime(history.lastWatchTime.toLocal()).format(context);
+        : (history.usesPages ? '在线' : '旧历史');
+    final time = TimeOfDay.fromDateTime(
+      history.lastWatchTime.toLocal(),
+    ).format(context);
     final image = history.bangumiItem.images['large'] ?? '';
     final position = _position;
 

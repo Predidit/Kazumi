@@ -74,6 +74,63 @@ void main() {
     expect(GStorage.getSetting(SettingsKeys.webDavEnable), isFalse);
   });
 
+  test('normalizes multiple WWW-Authenticate headers to a supported challenge',
+      () {
+    final bearerAndBasic = Headers.fromMap({
+      Headers.wwwAuthenticateHeader: [
+        'Bearer realm="cloud"',
+        'Basic realm="webdav"',
+      ],
+    });
+    normalizeWebDavAuthenticateHeaders(bearerAndBasic);
+    expect(
+      bearerAndBasic.value(Headers.wwwAuthenticateHeader),
+      'Basic realm="webdav"',
+    );
+
+    final digestAndBasic = Headers.fromMap({
+      Headers.wwwAuthenticateHeader: [
+        'Basic realm="basic-realm"',
+        'Digest realm="digest-realm", nonce="123", qop="auth"',
+      ],
+    });
+    normalizeWebDavAuthenticateHeaders(digestAndBasic);
+    expect(
+      digestAndBasic.value(Headers.wwwAuthenticateHeader),
+      'Digest realm="digest-realm", nonce="123", qop="auth"',
+    );
+
+    final sha256AndMd5Digest = Headers.fromMap({
+      Headers.wwwAuthenticateHeader: [
+        'Digest realm="dav", nonce="1", algorithm=SHA-256, qop="auth"',
+        'Digest realm="dav", nonce="1", algorithm=MD5, qop="auth"',
+      ],
+    });
+    normalizeWebDavAuthenticateHeaders(sha256AndMd5Digest);
+    expect(
+      sha256AndMd5Digest.value(Headers.wwwAuthenticateHeader),
+      'Digest realm="dav", nonce="1", algorithm=MD5, qop="auth"',
+    );
+
+    final singleBasic = Headers.fromMap({
+      Headers.wwwAuthenticateHeader: ['Basic realm="webdav"'],
+    });
+    normalizeWebDavAuthenticateHeaders(singleBasic);
+    expect(
+      singleBasic.value(Headers.wwwAuthenticateHeader),
+      'Basic realm="webdav"',
+    );
+
+    final unsupportedOnly = Headers.fromMap({
+      Headers.wwwAuthenticateHeader: ['Negotiate', 'NTLM'],
+    });
+    normalizeWebDavAuthenticateHeaders(unsupportedOnly);
+    expect(
+      unsupportedOnly.value(Headers.wwwAuthenticateHeader),
+      'Negotiate',
+    );
+  });
+
   group('danmaku shield sync', () {
     late DanmakuShieldRepository repository;
     late DanmakuShieldSyncService service;

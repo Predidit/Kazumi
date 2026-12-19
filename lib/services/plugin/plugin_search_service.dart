@@ -65,33 +65,71 @@ class PluginSearchService {
       infoController.pluginSearchStatus[plugin.name] =
           PluginSearchStatus.pending;
     }
-    await Future.wait(
-      plugins.map((plugin) => _queryPlugin(plugin, keyword)),
-    );
+    await Future.wait(plugins.map((plugin) => _queryPlugin(plugin, keyword)));
   }
 
   Future<void> _queryPlugin(Plugin plugin, String keyword) async {
     if (_isCancelled) return;
+
     final session = _querySessions
         .putIfAbsent(plugin.name, AsyncSessionOwner.new)
         .begin();
-    try {
-      final result = await plugin.queryBangumi(
-        keyword,
-        shouldRethrow: true,
-        cancelToken: _cancelToken,
-      );
-      if (_isCancelled || session.isStale) return;
-      infoController.pluginSearchStatus[plugin.name] =
-          PluginSearchStatus.success;
-      if (result.data.isNotEmpty) {
-        pluginsController.validityTracker.markSearchValid(plugin.name);
+
+    final fallbackKeyword = keyword.replaceAll(RegExp(r'\s+'), '');
+    var searchKeyword = keyword;
+
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final result = await plugin.queryBangumi(
+          searchKeyword,
+          shouldRethrow: true,
+          cancelToken: _cancelToken,
+        );
+
+        if (_isCancelled || session.isStale) return;
+
+        if (result.data.isNotEmpty) {
+          infoController.pluginSearchStatus[plugin.name] =
+              PluginSearchStatus.success;
+          pluginsController.validityTracker.markSearchValid(plugin.name);
+          infoController.pluginSearchResponseList.add(result);
+          return;
+        }
+      } catch (error) {
+        if (_isCancelled || session.isStale) return;
+
+        if (error is! NoResultException) {
+          if (attempt == 0) {
+            _handleSearchError(plugin, error);
+            return;
+          }
+
+          KazumiLogger().i(
+            'PluginSearchService: fallback search failed for ${plugin.name}',
+            error: error,
+          );
+          break;
+        }
       }
-      infoController.pluginSearchResponseList.add(result);
-    } catch (error) {
-      if (_isCancelled || session.isStale) return;
-      _handleSearchError(plugin, error);
+
+      final canRetry =
+          attempt == 0 &&
+          fallbackKeyword.isNotEmpty &&
+          fallbackKeyword != searchKeyword;
+
+      if (canRetry) {
+        searchKeyword = fallbackKeyword;
+        continue;
+      }
+      break;
     }
+
+    KazumiLogger().i(
+      'PluginSearchService: no results for ${plugin.name}, '
+      'keyword="$searchKeyword", fallback=${searchKeyword != keyword}',
+    );
+    infoController.pluginSearchStatus[plugin.name] =
+        PluginSearchStatus.noResult;
   }
 
   void _handleSearchError(Plugin plugin, Object error) {
@@ -101,14 +139,6 @@ class PluginSearchService {
       );
       infoController.pluginSearchStatus[error.pluginName] =
           PluginSearchStatus.captcha;
-      return;
-    }
-    if (error is NoResultException) {
-      KazumiLogger().i(
-        'PluginSearchService: no results for ${error.pluginName}',
-      );
-      infoController.pluginSearchStatus[error.pluginName] =
-          PluginSearchStatus.noResult;
       return;
     }
     final name = error is SearchErrorException ? error.pluginName : plugin.name;

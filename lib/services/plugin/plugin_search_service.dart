@@ -76,11 +76,12 @@ class PluginSearchService {
         .begin();
 
     final fallbackKeyword = keyword.replaceAll(RegExp(r'\s+'), '');
+    var searchKeyword = keyword;
 
-    for (var i = 0; i < 2; i++) {
+    for (var attempt = 0; attempt < 2; attempt++) {
       try {
         final result = await plugin.queryBangumi(
-          keyword,
+          searchKeyword,
           shouldRethrow: true,
           cancelToken: _cancelToken,
         );
@@ -94,29 +95,41 @@ class PluginSearchService {
           infoController.pluginSearchResponseList.add(result);
           return;
         }
-
       } catch (error) {
         if (_isCancelled || session.isStale) return;
 
         if (error is! NoResultException) {
-          _handleSearchError(plugin, error);
-          return;
+          if (attempt == 0) {
+            _handleSearchError(plugin, error);
+            return;
+          }
+
+          KazumiLogger().i(
+            'PluginSearchService: fallback search failed for ${plugin.name}',
+            error: error,
+          );
+          break;
         }
       }
 
       final canRetry =
-          i == 0 &&
+          attempt == 0 &&
           fallbackKeyword.isNotEmpty &&
-          fallbackKeyword != keyword;
+          fallbackKeyword != searchKeyword;
 
       if (canRetry) {
-        keyword = fallbackKeyword;
+        searchKeyword = fallbackKeyword;
         continue;
       }
-      infoController.pluginSearchStatus[plugin.name] =
-          PluginSearchStatus.noResult;
-      return;
+      break;
     }
+
+    KazumiLogger().i(
+      'PluginSearchService: no results for ${plugin.name}, '
+      'keyword="$searchKeyword", fallback=${searchKeyword != keyword}',
+    );
+    infoController.pluginSearchStatus[plugin.name] =
+        PluginSearchStatus.noResult;
   }
 
   void _handleSearchError(Plugin plugin, Object error) {
@@ -126,14 +139,6 @@ class PluginSearchService {
       );
       infoController.pluginSearchStatus[error.pluginName] =
           PluginSearchStatus.captcha;
-      return;
-    }
-    if (error is NoResultException) {
-      KazumiLogger().i(
-        'PluginSearchService: no results for ${error.pluginName}',
-      );
-      infoController.pluginSearchStatus[error.pluginName] =
-          PluginSearchStatus.noResult;
       return;
     }
     final name = error is SearchErrorException ? error.pluginName : plugin.name;

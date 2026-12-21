@@ -336,6 +336,11 @@ abstract class _PlayerPlaybackController with Store {
       if (!isCurrentPlayer(player)) {
         return await _discardIfNotCurrent(candidate);
       }
+      await pp.setProperty(
+          "gpu-shader-cache-dir", await getPlayerShaderCachePath());
+      if (!isCurrentPlayer(player)) {
+        return await _discardIfNotCurrent(candidate);
+      }
       await cachePolicy.apply();
       if (!isCurrentPlayer(player)) {
         return await _discardIfNotCurrent(candidate);

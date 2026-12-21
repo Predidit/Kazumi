@@ -135,6 +135,19 @@ const List<String> mpvAnime4KShaders = [
   'Anime4K_Restore_CNN_VL.glsl',
 ];
 
+/// 超分辨率滤镜 (仅优化)
+const List<String> mpvAnime4KShadersOptimize = [
+  'Anime4K_Restore_CNN_S.glsl',
+];
+
+const List<String> mpvAnime4KShadersOptimizeCompute = [
+  'Anime4K_Restore_CNN_S_Compute.glsl',
+];
+
+const List<String> mpvAnime4KShadersOptimizeComputeMobile = [
+  'Anime4K_Restore_CNN_S_Compute_Mobile.glsl',
+];
+
 /// 超分辨率滤镜 (轻量)
 const List<String> mpvAnime4KShadersLite = [
   'Anime4K_Clamp_Highlights.glsl',

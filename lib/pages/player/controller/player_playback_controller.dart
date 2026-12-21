@@ -515,10 +515,10 @@ abstract class _PlayerPlaybackController with Store {
 
       final shaders = switch (mode) {
         SuperResolutionMode.off => null,
-        SuperResolutionMode.optimize => selectShaders(
-            mpvAnime4KShadersOptimize,
-            mpvAnime4KShadersOptimizeCompute,
-            mpvAnime4KShadersOptimizeComputeMobile,
+        SuperResolutionMode.sharpen => selectShaders(
+            mpvAnime4KShadersSharpen,
+            mpvAnime4KShadersSharpenCompute,
+            mpvAnime4KShadersSharpenComputeMobile,
           ),
         SuperResolutionMode.efficiency => selectShaders(
             mpvAnime4KShadersLite,

@@ -5,9 +5,9 @@ enum SuperResolutionMode {
     storageValue: 1,
     label: '关闭',
   ),
-  optimize(
+  sharpen(
     storageValue: 4,
-    label: '仅优化',
+    label: '仅锐化',
     description: '仅使用 Anime4K S 模型修复画面，保持原始分辨率',
   ),
   efficiency(

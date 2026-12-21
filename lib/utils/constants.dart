@@ -135,16 +135,16 @@ const List<String> mpvAnime4KShaders = [
   'Anime4K_Restore_CNN_VL.glsl',
 ];
 
-/// 超分辨率滤镜 (仅优化)
-const List<String> mpvAnime4KShadersOptimize = [
+/// 超分辨率滤镜 (仅锐化)
+const List<String> mpvAnime4KShadersSharpen = [
   'Anime4K_Restore_CNN_S.glsl',
 ];
 
-const List<String> mpvAnime4KShadersOptimizeCompute = [
+const List<String> mpvAnime4KShadersSharpenCompute = [
   'Anime4K_Restore_CNN_S_Compute.glsl',
 ];
 
-const List<String> mpvAnime4KShadersOptimizeComputeMobile = [
+const List<String> mpvAnime4KShadersSharpenComputeMobile = [
   'Anime4K_Restore_CNN_S_Compute_Mobile.glsl',
 ];
 

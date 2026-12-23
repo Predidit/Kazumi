@@ -5,7 +5,7 @@ version: 2.5.1+20501
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
-  flutter: ">=3.50.3"
+  flutter: ">=3.50.4"
 
 dependencies:
   flutter:

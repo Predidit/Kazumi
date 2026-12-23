@@ -91,7 +91,7 @@ dependencies:
     git:
       url: https://github.com/Predidit/flutter-webview-windows.git
       ref: 742668be8b0ff3c6990431d5cd89c4fd521b598c
-  webkit_webview: ^0.1.1
+  webkit_webview: ^0.1.2
   media_kit:
     git:
       url: https://github.com/Predidit/media-kit.git

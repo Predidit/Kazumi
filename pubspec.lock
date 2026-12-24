@@ -1003,8 +1003,8 @@ packages:
     dependency: "direct main"
     description:
       path: media_kit
-      ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
-      resolved-ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
+      ref: "733f5d6b87fdec8773bd13b89225cbd54df2ccc3"
+      resolved-ref: "733f5d6b87fdec8773bd13b89225cbd54df2ccc3"
       url: "https://github.com/Predidit/media-kit.git"
     source: git
     version: "1.1.11"
@@ -1012,8 +1012,8 @@ packages:
     dependency: "direct main"
     description:
       path: media_kit_video
-      ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
-      resolved-ref: cb24ad3ba9b3095ff1f6737d756a5f67cdb0796b
+      ref: "733f5d6b87fdec8773bd13b89225cbd54df2ccc3"
+      resolved-ref: "733f5d6b87fdec8773bd13b89225cbd54df2ccc3"
       url: "https://github.com/Predidit/media-kit.git"
     source: git
     version: "1.2.5"

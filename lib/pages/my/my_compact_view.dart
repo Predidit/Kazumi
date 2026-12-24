@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/modules/my/watch_stats.dart';
 import 'package:kazumi/pages/my/my_space_view.dart';
-import 'package:kazumi/utils/constants.dart';
 
 const _gap = 8.0;
 const _padding = EdgeInsets.fromLTRB(16, 0, 16, 16);
@@ -89,27 +88,20 @@ class MyCompactView extends StatelessWidget {
       ],
     );
     return LayoutBuilder(builder: (context, constraints) {
-      final stacked = constraints.maxWidth < LayoutBreakpoint.compact['width']!;
       final viewport = constraints.maxHeight - _padding.vertical;
       // Fill the screen, so the page only scrolls when space runs out.
-      final heroHeight = stacked
-          ? (viewport - tileHeight * 3 - _gap * 2 - _sectionGap)
-              .clamp((320 * textScale).clamp(320.0, 480.0), 520.0)
-          : viewport.clamp(280.0, 520.0);
-      final hero = SizedBox(
-        height: heroHeight,
-        child: _WeekChart(week: stats.week),
-      );
+      final heroHeight = (viewport - tileHeight * 3 - _gap * 2 - _sectionGap)
+          .clamp((320 * textScale).clamp(320.0, 480.0), 520.0);
       return SingleChildScrollView(
-        key: const PageStorageKey('my-space'),
+        key: const PageStorageKey('my-compact'),
         padding: _padding,
-        child: stacked
-            ? Column(spacing: _sectionGap, children: [hero, tiles])
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: _sectionGap,
-                children: [Expanded(child: hero), Expanded(child: tiles)],
-              ),
+        child: Column(
+          spacing: _sectionGap,
+          children: [
+            SizedBox(height: heroHeight, child: _WeekChart(week: stats.week)),
+            tiles,
+          ],
+        ),
       );
     });
   }
@@ -189,9 +181,10 @@ class _WeekChart extends StatelessWidget {
         children: [
           Expanded(
             child: LayoutBuilder(builder: (context, constraints) {
-              final width = constraints.maxWidth;
+              final width = math.min(constraints.maxWidth, 64.0);
               final height = constraints.maxHeight * day.episodes / most;
               return Container(
+                width: width,
                 alignment: Alignment.bottomCenter,
                 decoration: ShapeDecoration(
                   color: colors.surfaceContainerHigh,

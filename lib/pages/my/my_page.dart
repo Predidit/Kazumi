@@ -8,6 +8,7 @@ import 'package:kazumi/pages/my/my_compact_view.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
 import 'package:kazumi/pages/my/my_space_view.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
+import 'package:kazumi/utils/device.dart';
 
 class MyPage extends StatefulWidget {
   const MyPage({
@@ -72,20 +73,29 @@ class _MyPageState extends State<MyPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Follows the navigation shell, so both switch in the same frame.
+    final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
     return Scaffold(
       appBar: SysAppBar(
         toolbarHeight: 72,
-        title: Text(
-          '我的',
-          style: Theme.of(context)
-              .textTheme
-              .headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w700),
+        title: Padding(
+          padding: EdgeInsets.only(
+              left: wide
+                  ? MySpaceView.inset - NavigationToolbar.kMiddleSpacing
+                  : 0),
+          child: Text(
+            '我的',
+            style: Theme.of(context)
+                .textTheme
+                .headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
         ),
         needTopOffset: false,
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: EdgeInsets.only(
+                right: wide && !isDesktop() ? MySpaceView.inset : 8),
             child: MySettingsButton(
               onTap: () => context.pushNamed('/settings/'),
             ),
@@ -95,18 +105,16 @@ class _MyPageState extends State<MyPage> {
       body: SafeArea(
         top: false,
         bottom: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) => Observer(builder: (context) {
-            final stats = widget.controller.watchStats;
-            return MySpaceView.fits(context, constraints.maxWidth)
-                ? MySpaceView(stats: stats, onOpen: _open)
-                : MyCompactView(
-                    stats: stats,
-                    ruleCount: widget.pluginsController.pluginList.length,
-                    onOpen: _open,
-                  );
-          }),
-        ),
+        child: Observer(builder: (context) {
+          final stats = widget.controller.watchStats;
+          return wide
+              ? MySpaceView(stats: stats, onOpen: _open)
+              : MyCompactView(
+                  stats: stats,
+                  ruleCount: widget.pluginsController.pluginList.length,
+                  onOpen: _open,
+                );
+        }),
       ),
     );
   }

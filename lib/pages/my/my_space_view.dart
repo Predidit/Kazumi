@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kazumi/bean/widget/expressive_motion.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/modules/my/watch_stats.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
@@ -15,7 +16,11 @@ enum MyDestination {
   about,
 }
 
+const _gap = 8.0;
 const _tileRadius = BorderRadius.all(Radius.circular(28));
+const _pressedShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.all(Radius.circular(16)),
+);
 
 class MySpaceView extends StatelessWidget {
   const MySpaceView({
@@ -27,21 +32,22 @@ class MySpaceView extends StatelessWidget {
   final WatchStats stats;
   final ValueChanged<MyDestination> onOpen;
 
-  static const _inset = 32.0;
-
-  static bool fits(BuildContext context, double width) =>
-      width - _inset * 2 >= 840 &&
-      MediaQuery.textScalerOf(context).scale(16) <= 24;
+  static const inset = 24.0;
 
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       key: const PageStorageKey('my-space'),
-      padding: const EdgeInsets.fromLTRB(_inset, 12, _inset, 32),
+      padding: const EdgeInsets.fromLTRB(inset, 12, inset, inset),
       child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
-          child: _WideSpaceLayout(stats: stats, onOpen: onOpen),
+        child: LayoutBuilder(
+          // Scales the layout down below its minimum width.
+          builder: (context, constraints) => FittedBox(
+            child: SizedBox(
+              width: constraints.maxWidth.clamp(512.0, 1600.0),
+              child: _WideSpaceLayout(stats: stats, onOpen: onOpen),
+            ),
+          ),
         ),
       ),
     );
@@ -61,14 +67,13 @@ class _WideSpaceLayout extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _AdaptivePair(
-          gap: 20,
           first: const _SpaceHeading(),
           second: _WatchStatsPanel(
             bangumiCount: stats.watchedBangumiCount,
             episodeCount: stats.watchedEpisodeCount,
           ),
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: 24),
         _AdaptivePair(
           first: _RulesTile(onTap: () => onOpen(MyDestination.rules)),
           second: _AdaptivePair(
@@ -92,7 +97,7 @@ class _WideSpaceLayout extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: _gap),
         _AdaptivePair(
           first: _PreferencesPanel(onOpen: onOpen),
           second: _AdaptivePair(
@@ -120,6 +125,7 @@ class _WideSpaceLayout extends StatelessWidget {
           child: _ExpressiveAction(
             color: colors.surfaceContainerLow,
             foreground: colors.onSurfaceVariant,
+            shape: const StadiumBorder(),
             onTap: () => onOpen(MyDestination.about),
             child: const Padding(
               padding: EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -226,13 +232,17 @@ class _SpaceHeading extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Text(
-            '个人中心',
-            style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: colors.onSurface,
-                  height: 1.2,
-                ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '个人中心',
+              style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: colors.onSurface,
+                    height: 1.2,
+                  ),
+            ),
           ),
         ),
         const SizedBox(width: 12),
@@ -244,6 +254,7 @@ class _SpaceHeading extends StatelessWidget {
           backgroundColor: colors.tertiaryContainer,
           foregroundColor: colors.onTertiaryContainer,
         ),
+        const SizedBox(width: 24),
       ],
     );
   }
@@ -261,11 +272,8 @@ class _RulesTile extends StatelessWidget {
     return _ExpressiveAction(
       color: colors.primary,
       foreground: colors.onPrimary,
-      radius: const BorderRadius.only(
-        topLeft: Radius.circular(28),
-        topRight: Radius.circular(64),
-        bottomLeft: Radius.circular(28),
-        bottomRight: Radius.circular(28),
+      shape: RoundedRectangleBorder(
+        borderRadius: _tileRadius.copyWith(topRight: const Radius.circular(64)),
       ),
       onTap: onTap,
       child: Padding(
@@ -335,16 +343,16 @@ class _ToolTile extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Row(
               children: [
-                Icon(icon, size: 30),
+                Icon(icon, size: 32),
                 const Spacer(),
                 const Icon(Icons.arrow_forward_rounded, size: 20),
               ],
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 24),
+            const Spacer(),
             Text(title,
                 style: text.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w700, color: foreground)),
@@ -359,16 +367,23 @@ class _ToolTile extends StatelessWidget {
   }
 }
 
-class _PreferencesPanel extends StatelessWidget {
+class _PreferencesPanel extends StatefulWidget {
   const _PreferencesPanel({required this.onOpen});
 
   final ValueChanged<MyDestination> onOpen;
 
+  @override
+  State<_PreferencesPanel> createState() => _PreferencesPanelState();
+}
+
+class _PreferencesPanelState extends State<_PreferencesPanel> {
   static const _entries = [
     ('外观', Icons.palette_rounded, MyDestination.theme),
     ('播放', Icons.play_circle_rounded, MyDestination.player),
     ('弹幕', Icons.subtitles_rounded, MyDestination.danmaku),
   ];
+
+  int? _pressed;
 
   @override
   Widget build(BuildContext context) {
@@ -392,11 +407,18 @@ class _PreferencesPanel extends StatelessWidget {
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: _gap,
                 children: [
-                  for (var i = 0; i < _entries.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 4),
-                    Expanded(child: _button(i)),
-                  ],
+                  for (var i = 0; i < _entries.length; i++)
+                    SpringBuilder(
+                      value: _widthOf(i),
+                      spring: ExpressiveMotion.fastSpatial,
+                      builder: (context, width, child) => Expanded(
+                        flex: (width * 1000).round(),
+                        child: child!,
+                      ),
+                      child: _button(i),
+                    ),
                 ],
               ),
             ),
@@ -406,56 +428,39 @@ class _PreferencesPanel extends StatelessWidget {
     );
   }
 
+  /// M3 button groups widen the pressed button by 15%, taken from its neighbors.
+  double _widthOf(int index) {
+    const growth = 0.15;
+    final pressed = _pressed;
+    if (pressed == null || (pressed - index).abs() > 1) return 1;
+    if (pressed == index) return 1 + growth;
+    final isEdge = pressed == 0 || pressed == _entries.length - 1;
+    return 1 - (isEdge ? growth : growth / 2);
+  }
+
   Widget _button(int index) {
     final (label, icon, destination) = _entries[index];
-    return _PreferenceAction(
-      icon: icon,
-      label: label,
-      first: index == 0,
-      last: index == _entries.length - 1,
-      onTap: () => onOpen(destination),
-    );
-  }
-}
-
-class _PreferenceAction extends StatelessWidget {
-  const _PreferenceAction({
-    required this.icon,
-    required this.label,
-    required this.first,
-    required this.last,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool first;
-  final bool last;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return _ExpressiveAction(
       color: colors.secondaryContainer,
       foreground: colors.onSecondaryContainer,
-      radius: BorderRadius.horizontal(
-        left: Radius.circular(first ? 24 : 8),
-        right: Radius.circular(last ? 24 : 8),
-      ),
-      onTap: onTap,
+      shape: const StadiumBorder(),
+      onPressedChanged: (value) {
+        if (value || _pressed == index) {
+          setState(() => _pressed = value ? index : null);
+        }
+      },
+      onTap: () => widget.onOpen(destination),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 28),
-            const SizedBox(height: 10),
+            Icon(icon, size: 32),
+            const SizedBox(height: 8),
             Text(label,
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: colors.onSecondaryContainer)),
+                style: const TextStyle(fontWeight: FontWeight.w700)),
           ],
         ),
       ),
@@ -503,10 +508,10 @@ class _ArrowCue extends StatelessWidget {
   Widget build(BuildContext context) => ExcludeSemantics(
         child: Container(
           width: 52,
-          height: 32,
+          height: 40,
           decoration: BoxDecoration(
               color: color, borderRadius: BorderRadius.circular(20)),
-          child: Icon(Icons.arrow_forward_rounded, color: foreground, size: 20),
+          child: Icon(Icons.arrow_forward_rounded, color: foreground, size: 24),
         ),
       );
 }
@@ -517,14 +522,16 @@ class _ExpressiveAction extends StatefulWidget {
     required this.foreground,
     required this.onTap,
     required this.child,
-    this.radius = _tileRadius,
+    this.shape = const RoundedRectangleBorder(borderRadius: _tileRadius),
+    this.onPressedChanged,
   });
 
   final Color color;
   final Color foreground;
   final VoidCallback onTap;
   final Widget child;
-  final BorderRadius radius;
+  final OutlinedBorder shape;
+  final ValueChanged<bool>? onPressedChanged;
 
   @override
   State<_ExpressiveAction> createState() => _ExpressiveActionState();
@@ -535,50 +542,41 @@ class _ExpressiveActionState extends State<_ExpressiveAction> {
 
   @override
   Widget build(BuildContext context) {
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final duration = reducedMotion
-        ? Duration.zero
-        : Duration(milliseconds: _pressed ? 150 : 300);
     return Semantics(
       button: true,
-      child: AnimatedScale(
-        scale: _pressed && !reducedMotion ? .97 : 1,
-        duration: duration,
-        curve: _pressed ? Curves.easeOutCubic : Curves.easeOutBack,
-        child: AnimatedContainer(
-          duration: duration,
-          curve: Curves.easeOutCubic,
+      child: SpringBuilder(
+        value: _pressed ? 1 : 0,
+        spring: ExpressiveMotion.fastSpatial,
+        builder: (context, press, child) => Material(
+          color: widget.color,
+          shape: OutlinedBorder.lerp(widget.shape, _pressedShape, press),
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: widget.color,
-            borderRadius: _pressed ? BorderRadius.circular(16) : widget.radius,
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: widget.onTap,
-              onHighlightChanged: (value) => setState(() => _pressed = value),
-              overlayColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.pressed)) {
-                  return widget.foreground.withValues(alpha: .10);
-                }
-                if (states.contains(WidgetState.focused)) {
-                  return widget.foreground.withValues(alpha: .12);
-                }
-                if (states.contains(WidgetState.hovered)) {
-                  return widget.foreground.withValues(alpha: .08);
-                }
-                return null;
-              }),
-              child: IconTheme.merge(
-                data: IconThemeData(color: widget.foreground),
-                child: DefaultTextStyle.merge(
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: widget.foreground,
-                      ),
-                  child: widget.child,
-                ),
-              ),
+          animationDuration: Duration.zero,
+          child: child,
+        ),
+        child: InkWell(
+          onTap: widget.onTap,
+          onHighlightChanged: (value) {
+            setState(() => _pressed = value);
+            widget.onPressedChanged?.call(value);
+          },
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed) ||
+                states.contains(WidgetState.focused)) {
+              return widget.foreground.withValues(alpha: .10);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return widget.foreground.withValues(alpha: .08);
+            }
+            return null;
+          }),
+          child: IconTheme.merge(
+            data: IconThemeData(color: widget.foreground),
+            child: DefaultTextStyle.merge(
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: widget.foreground,
+                  ),
+              child: widget.child,
             ),
           ),
         ),
@@ -591,21 +589,19 @@ class _AdaptivePair extends StatelessWidget {
   const _AdaptivePair({
     required this.first,
     required this.second,
-    this.gap = 12,
   });
 
   final Widget first;
   final Widget second;
-  final double gap;
 
   @override
   Widget build(BuildContext context) {
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: _gap,
         children: [
           Expanded(child: first),
-          SizedBox(width: gap),
           Expanded(child: second),
         ],
       ),

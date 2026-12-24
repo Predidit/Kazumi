@@ -77,25 +77,33 @@ class _MyPageState extends State<MyPage> {
     final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
     return Scaffold(
       appBar: SysAppBar(
-        toolbarHeight: 72,
-        title: Padding(
-          padding: EdgeInsets.only(
-              left: wide
-                  ? MySpaceView.inset - NavigationToolbar.kMiddleSpacing
-                  : 0),
-          child: Text(
-            '我的',
-            style: Theme.of(context)
-                .textTheme
-                .headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
+        toolbarHeight: wide ? 72 : 64,
+        title: wide
+            ? Padding(
+                padding: const EdgeInsets.only(
+                    left: MySpaceView.inset - NavigationToolbar.kMiddleSpacing),
+                child: Text(
+                  '我的',
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              )
+            // Full width keeps it start-aligned on iOS, above the total.
+            : const SizedBox(
+                width: double.infinity,
+                child: Text('近 7 天观看'),
+              ),
         needTopOffset: false,
         actions: [
           Padding(
             padding: EdgeInsets.only(
-                right: wide && !isDesktop() ? MySpaceView.inset : 8),
+                right: isDesktop()
+                    ? 8
+                    : wide
+                        ? MySpaceView.inset
+                        : NavigationToolbar.kMiddleSpacing),
             child: MySettingsButton(
               onTap: () => context.pushNamed('/settings/'),
             ),

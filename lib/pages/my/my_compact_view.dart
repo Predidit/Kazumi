@@ -7,7 +7,8 @@ import 'package:kazumi/pages/my/my_space_view.dart';
 
 const _gap = 8.0;
 const _padding = EdgeInsets.fromLTRB(16, 0, 16, 16);
-const _sectionGap = 16.0;
+const _sectionGap = 24.0;
+const _maxBarWidth = 64.0;
 
 class MyCompactView extends StatelessWidget {
   const MyCompactView({
@@ -24,7 +25,7 @@ class MyCompactView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    final tileHeight = math.max(80.0, 64 * textScale);
+    final minTilesHeight = math.max(80.0, 64 * textScale) * 3 + _gap * 2;
     final colors = Theme.of(context).colorScheme;
     final rows = [
       [
@@ -77,8 +78,7 @@ class MyCompactView extends StatelessWidget {
       spacing: _gap,
       children: [
         for (final row in rows)
-          SizedBox(
-            height: tileHeight,
+          Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: _gap,
@@ -89,17 +89,20 @@ class MyCompactView extends StatelessWidget {
     );
     return LayoutBuilder(builder: (context, constraints) {
       final viewport = constraints.maxHeight - _padding.vertical;
-      // Fill the screen, so the page only scrolls when space runs out.
-      final heroHeight = (viewport - tileHeight * 3 - _gap * 2 - _sectionGap)
-          .clamp((320 * textScale).clamp(320.0, 480.0), 520.0);
+      final barWidth = math.min(_maxBarWidth,
+          (constraints.maxWidth - _padding.horizontal - _gap * 6) / 7);
+      // The total, the bars at a 1:4 ratio and the day labels.
+      final chartHeight = 88 + 12 + barWidth * 4 + 8 + 20 * textScale;
+      final tilesHeight = (viewport - chartHeight - _sectionGap)
+          .clamp(minTilesHeight, minTilesHeight + 48);
       return SingleChildScrollView(
         key: const PageStorageKey('my-compact'),
         padding: _padding,
         child: Column(
           spacing: _sectionGap,
           children: [
-            SizedBox(height: heroHeight, child: _WeekChart(week: stats.week)),
-            tiles,
+            SizedBox(height: chartHeight, child: _WeekChart(week: stats.week)),
+            SizedBox(height: tilesHeight, child: tiles),
           ],
         ),
       );
@@ -121,10 +124,6 @@ class _WeekChart extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '近 7 天观看',
-          style: text.titleMedium?.copyWith(color: colors.onSurfaceVariant),
-        ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
@@ -139,7 +138,7 @@ class _WeekChart extends StatelessWidget {
                   style: text.displayLarge?.copyWith(
                     color: colors.onSurface,
                     fontSize: 88,
-                    height: 1.1,
+                    height: 1,
                     letterSpacing: -3,
                     fontWeight: FontWeight.w700,
                   ),
@@ -148,7 +147,7 @@ class _WeekChart extends StatelessWidget {
             ),
             Text(
               '集',
-              style: text.headlineSmall?.copyWith(color: colors.onSurface),
+              style: text.titleLarge?.copyWith(color: colors.onSurface),
             ),
           ],
         ),
@@ -181,7 +180,7 @@ class _WeekChart extends StatelessWidget {
         children: [
           Expanded(
             child: LayoutBuilder(builder: (context, constraints) {
-              final width = math.min(constraints.maxWidth, 64.0);
+              final width = math.min(constraints.maxWidth, _maxBarWidth);
               final height = constraints.maxHeight * day.episodes / most;
               return Container(
                 width: width,

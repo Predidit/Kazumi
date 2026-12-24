@@ -4,13 +4,20 @@ import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/appbar/sys_app_bar.dart';
 import 'package:kazumi/pages/menu/route_visibility.dart';
+import 'package:kazumi/pages/my/my_compact_view.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
 import 'package:kazumi/pages/my/my_space_view.dart';
+import 'package:kazumi/plugins/plugins_controller.dart';
 
 class MyPage extends StatefulWidget {
-  const MyPage({super.key, required this.controller});
+  const MyPage({
+    super.key,
+    required this.controller,
+    required this.pluginsController,
+  });
 
   final MyController controller;
+  final PluginsController pluginsController;
 
   @override
   State<MyPage> createState() => _MyPageState();
@@ -88,11 +95,17 @@ class _MyPageState extends State<MyPage> {
       body: SafeArea(
         top: false,
         bottom: false,
-        child: Observer(
-          builder: (context) => MySpaceView(
-            stats: widget.controller.watchStats,
-            onOpen: _open,
-          ),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Observer(builder: (context) {
+            final stats = widget.controller.watchStats;
+            return MySpaceView.fits(context, constraints.maxWidth)
+                ? MySpaceView(stats: stats, onOpen: _open)
+                : MyCompactView(
+                    stats: stats,
+                    ruleCount: widget.pluginsController.pluginList.length,
+                    onOpen: _open,
+                  );
+          }),
         ),
       ),
     );

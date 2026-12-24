@@ -89,6 +89,7 @@ abstract class IVideoSourceService {
     String episodeUrl, {
     required bool useLegacyParser,
     int offset = 0,
+    String videoScript = '',
     Duration timeout = const Duration(seconds: 30),
   });
 

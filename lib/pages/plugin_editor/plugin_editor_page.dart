@@ -130,6 +130,10 @@ abstract final class _RuleEditorText {
   static const captchaScript = '验证脚本（JavaScript）';
   static const captchaScriptHelper =
       '可调用 KazumiCaptcha.log、clicked、done 和 fail。';
+  static const videoScript = '播放页解析脚本（JavaScript，可选）';
+  static const videoScriptHint = 'KazumiVideo.resolve(url);';
+  static const videoScriptHelper =
+      '填写后接管播放页解析，屏蔽内置嗅探；支持 await、return url 及 KazumiVideo.resolve/log/fail。';
 }
 
 class PluginEditorPage extends StatefulWidget {
@@ -233,6 +237,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
   final TextEditingController captchaDetectValueController =
       TextEditingController();
   final TextEditingController captchaScriptController = TextEditingController();
+  final TextEditingController videoScriptController = TextEditingController();
   bool antiCrawlerEnabled = false;
   int captchaType = CaptchaType.imageCaptcha;
   int captchaDetectType = CaptchaDetectType.xpath;
@@ -348,6 +353,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     captchaDetectValueController.text =
         plugin.antiCrawlerConfig.captchaDetectValue;
     captchaScriptController.text = plugin.antiCrawlerConfig.captchaScript;
+    videoScriptController.text = plugin.videoScript;
   }
 
   @override
@@ -394,6 +400,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     captchaButtonController.dispose();
     captchaDetectValueController.dispose();
     captchaScriptController.dispose();
+    videoScriptController.dispose();
     super.dispose();
   }
 
@@ -615,6 +622,14 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
             subtitle: const Text(_RuleEditorText.adBlockerDesc),
             value: adBlocker,
             onChanged: (value) => setState(() => adBlocker = value),
+          ),
+          const SizedBox(height: 12),
+          EditorTextField(
+            controller: videoScriptController,
+            label: _RuleEditorText.videoScript,
+            hint: _RuleEditorText.videoScriptHint,
+            helper: _RuleEditorText.videoScriptHelper,
+            maxLines: 8,
           ),
           const EditorSubheader(label: _RuleEditorText.groupNetwork),
           EditorTextField(
@@ -973,7 +988,9 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     final searchConfig = _buildSearchApiConfig();
     final chapterConfig = _buildChapterApiConfig();
     return Plugin(
-      api: searchMode == RuleMode.api || chapterMode == RuleMode.api
+      api: searchMode == RuleMode.api ||
+              chapterMode == RuleMode.api ||
+              videoScriptController.text.trim().isNotEmpty
           ? ApiEndpoints.apiLevel.toString()
           : _api,
       type: _type,
@@ -1008,6 +1025,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
         captchaDetectValue: captchaDetectValueController.text,
         captchaScript: captchaScriptController.text,
       ),
+      videoScript: videoScriptController.text,
     );
   }
 

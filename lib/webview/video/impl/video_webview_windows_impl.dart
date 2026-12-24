@@ -45,13 +45,28 @@ class VideoWebviewWindowsImpl
 
   @override
   Future<void> loadUrl(String url, bool useLegacyParser,
-      {int offset = 0}) async {
+      {int offset = 0, String videoScript = ''}) async {
     await unloadPage();
     count = 0;
     this.offset = offset;
+    customVideoScript = videoScript;
     isIframeLoaded = false;
     isVideoSourceLoaded = false;
     videoLoadingEventController.add(true);
+    if (hasCustomVideoScript) {
+      subscriptions.add(headlessWebview!.webMessage
+          .listen((m) => handleVideoScriptMessage(m.toString())));
+      subscriptions.add(headlessWebview!.loadingState.listen((state) {
+        if (state == LoadingState.navigationCompleted) {
+          unawaited(runCustomVideoScript(
+            VideoWebviewController.windowsPostMessageExpr,
+            (js) => headlessWebview?.executeScript(js) ?? Future.value(),
+          ));
+        }
+      }));
+      await headlessWebview!.loadUrl(url);
+      return;
+    }
     subscriptions.add(headlessWebview!.onM3USourceLoaded.listen((data) {
       if (headlessWebview == null) return;
       String url = data['url'] ?? '';
@@ -88,6 +103,7 @@ class VideoWebviewWindowsImpl
 
   @override
   Future<void> unloadPage() async {
+    customVideoScript = '';
     for (final s in subscriptions) {
       try {
         s.cancel();

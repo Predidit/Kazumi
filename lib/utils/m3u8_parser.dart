@@ -26,17 +26,45 @@ class M3u8Key {
   }
 }
 
+typedef M3u8ByteRange = ({int offset, int length});
+
+/// Media initialization section declared by `#EXT-X-MAP`.
+class M3u8Map {
+  final String uri;
+  final M3u8ByteRange? byteRange;
+
+  /// Key in effect where the tag appears, which may differ from segment keys.
+  final M3u8Key? key;
+
+  M3u8Map({required this.uri, this.byteRange, this.key});
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is M3u8Map &&
+          uri == other.uri &&
+          byteRange == other.byteRange &&
+          key == other.key;
+
+  @override
+  int get hashCode => Object.hash(uri, byteRange, key);
+}
+
 class M3u8Segment {
   final double duration;
   final String uri;
+  final M3u8ByteRange? byteRange;
   final int discontinuityGroup;
   final M3u8Key? key;
+  final M3u8Map? map;
 
   M3u8Segment({
     required this.duration,
     required this.uri,
+    this.byteRange,
     required this.discontinuityGroup,
     this.key,
+    this.map,
   });
 }
 
@@ -44,14 +72,23 @@ class M3u8Variant {
   final int bandwidth;
   final String? resolution;
   final String uri;
+  final String? audioGroup;
 
-  M3u8Variant({required this.bandwidth, this.resolution, required this.uri});
+  M3u8Variant({
+    required this.bandwidth,
+    this.resolution,
+    required this.uri,
+    this.audioGroup,
+  });
 }
 
 class M3u8MasterPlaylist {
   final List<M3u8Variant> variants;
 
-  M3u8MasterPlaylist({required this.variants});
+  /// Default audio playlist per group, null when muxed into the variant.
+  final Map<String, String?> audioUris;
+
+  M3u8MasterPlaylist({required this.variants, required this.audioUris});
 
   M3u8Variant get bestVariant {
     return variants.reduce((a, b) => a.bandwidth > b.bandwidth ? a : b);
@@ -119,6 +156,7 @@ class M3u8Parser {
       String content, String baseUrl) {
     final lines = content.split('\n').map((l) => l.trim()).toList();
     final variants = <M3u8Variant>[];
+    final audioUris = <String, String?>{};
 
     for (int i = 0; i < lines.length; i++) {
       final line = lines[i];
@@ -141,13 +179,29 @@ class M3u8Parser {
         if (i + 1 < lines.length && !lines[i + 1].startsWith('#')) {
           final uri = resolveUrl(baseUrl, lines[i + 1]);
           variants.add(M3u8Variant(
-              bandwidth: bandwidth, resolution: resolution, uri: uri));
+              bandwidth: bandwidth,
+              resolution: resolution,
+              uri: uri,
+              audioGroup: _quotedAttribute(attrs, 'AUDIO')));
+        }
+      } else if (line.startsWith('#EXT-X-MEDIA:')) {
+        final attrs = line.substring('#EXT-X-MEDIA:'.length);
+        final groupId = _quotedAttribute(attrs, 'GROUP-ID');
+        if (groupId != null &&
+            attrs.contains('TYPE=AUDIO') &&
+            (attrs.contains('DEFAULT=YES') ||
+                !audioUris.containsKey(groupId))) {
+          final uri = _quotedAttribute(attrs, 'URI');
+          audioUris[groupId] = uri != null ? resolveUrl(baseUrl, uri) : null;
         }
       }
     }
 
-    return M3u8MasterPlaylist(variants: variants);
+    return M3u8MasterPlaylist(variants: variants, audioUris: audioUris);
   }
+
+  static String? _quotedAttribute(String attrs, String name) =>
+      RegExp('(?:^|,)\\s*$name="([^"]*)"').firstMatch(attrs)?.group(1);
 
   static M3u8MediaPlaylist parseMediaPlaylist(String content, String baseUrl) {
     final lines = content.split('\n').map((l) => l.trim()).toList();
@@ -158,6 +212,8 @@ class M3u8Parser {
     bool isLiveEvent = false;
     int currentDiscontinuityGroup = 0;
     M3u8Key? currentKey;
+    M3u8Map? currentMap;
+    String? currentByteRange;
     double currentDuration = 0;
 
     for (int i = 0; i < lines.length; i++) {
@@ -176,18 +232,37 @@ class M3u8Parser {
         currentDiscontinuityGroup++;
       } else if (line.startsWith('#EXT-X-KEY:')) {
         currentKey = _parseKey(line, baseUrl);
+      } else if (line.startsWith('#EXT-X-MAP:')) {
+        final attrs = line.substring('#EXT-X-MAP:'.length);
+        final uri = _quotedAttribute(attrs, 'URI');
+        if (uri != null) {
+          currentMap = M3u8Map(
+            uri: resolveUrl(baseUrl, uri),
+            byteRange: _parseByteRange(_quotedAttribute(attrs, 'BYTERANGE')),
+            key: currentKey,
+          );
+        }
+      } else if (line.startsWith('#EXT-X-BYTERANGE:')) {
+        currentByteRange = line.substring('#EXT-X-BYTERANGE:'.length);
       } else if (line.startsWith('#EXTINF:')) {
         final durationStr = line.substring('#EXTINF:'.length).split(',')[0];
         currentDuration = double.parse(durationStr);
       } else if (line.isNotEmpty && !line.startsWith('#')) {
         final uri = resolveUrl(baseUrl, line);
+        final previous = segments.lastOrNull;
         segments.add(M3u8Segment(
           duration: currentDuration,
           uri: uri,
+          byteRange: _parseByteRange(
+            currentByteRange,
+            previous: previous?.uri == uri ? previous?.byteRange : null,
+          ),
           discontinuityGroup: currentDiscontinuityGroup,
           key: currentKey,
+          map: currentMap,
         ));
         currentDuration = 0;
+        currentByteRange = null;
       }
     }
 
@@ -203,6 +278,22 @@ class M3u8Parser {
       segments: segments,
       targetDuration: targetDuration,
       isVod: isVod,
+    );
+  }
+
+  /// Without an explicit offset, the range continues from [previous].
+  static M3u8ByteRange? _parseByteRange(String? value,
+      {M3u8ByteRange? previous}) {
+    final match = RegExp(r'^\s*(\d+)(?:@(\d+))?').firstMatch(value ?? '');
+    if (match == null) return null;
+    final offset = match.group(2);
+    return (
+      offset: offset != null
+          ? int.parse(offset)
+          : previous != null
+              ? previous.offset + previous.length
+              : 0,
+      length: int.parse(match.group(1)!),
     );
   }
 
@@ -227,27 +318,70 @@ class M3u8Parser {
     final seen = <String>{};
     final keys = <M3u8Key>[];
     for (final seg in playlist.segments) {
-      if (seg.key != null && !seen.contains(seg.key!.uri)) {
-        seen.add(seg.key!.uri);
-        keys.add(seg.key!);
+      for (final key in [seg.map?.key, seg.key]) {
+        if (key != null && seen.add(key.uri)) {
+          keys.add(key);
+        }
       }
     }
     return keys;
+  }
+
+  static String localSegmentName(
+      M3u8Segment segment, String prefix, int index) {
+    final extension = segment.map != null ? 'm4s' : 'ts';
+    return '${prefix}_${index.toString().padLeft(5, '0')}.$extension';
+  }
+
+  static String buildLocalMasterM3u8(
+    M3u8Variant variant, {
+    required String videoUri,
+    required String audioUri,
+  }) {
+    final sb = StringBuffer();
+    sb.writeln('#EXTM3U');
+    sb.writeln('#EXT-X-VERSION:7');
+    sb.writeln('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="audio",'
+        'DEFAULT=YES,AUTOSELECT=YES,URI="$audioUri"');
+    sb.writeln(
+        '#EXT-X-STREAM-INF:BANDWIDTH=${variant.bandwidth},AUDIO="audio"');
+    sb.writeln(videoUri);
+    return sb.toString();
   }
 
   static String buildLocalM3u8(
     List<M3u8Segment> segments, {
     required double targetDuration,
     Map<String, String> keyUriToLocal = const {},
+    required Map<M3u8Map, String> mapToLocal,
+    String segmentPrefix = 'seg',
   }) {
+    final hasMap = segments.any((seg) => seg.map != null);
     final sb = StringBuffer();
     sb.writeln('#EXTM3U');
-    sb.writeln('#EXT-X-VERSION:3');
+    sb.writeln('#EXT-X-VERSION:${hasMap ? 7 : 3}');
     sb.writeln('#EXT-X-TARGETDURATION:${targetDuration.ceil()}');
     sb.writeln('#EXT-X-MEDIA-SEQUENCE:0');
 
     int lastDiscontinuityGroup = 0;
     M3u8Key? lastKey;
+    M3u8Map? lastMap;
+
+    void writeKey(M3u8Key? key) {
+      if (key == lastKey) return;
+      if (key == null) {
+        sb.writeln('#EXT-X-KEY:METHOD=NONE');
+      } else {
+        final localUri = keyUriToLocal[key.uri] ?? key.uri;
+        final keySb =
+            StringBuffer('#EXT-X-KEY:METHOD=${key.method},URI="$localUri"');
+        if (key.iv != null) {
+          keySb.write(',IV=${key.iv}');
+        }
+        sb.writeln(keySb.toString());
+      }
+      lastKey = key;
+    }
 
     for (int i = 0; i < segments.length; i++) {
       final seg = segments[i];
@@ -257,23 +391,16 @@ class M3u8Parser {
         lastDiscontinuityGroup = seg.discontinuityGroup;
       }
 
-      if (seg.key != lastKey) {
-        if (seg.key == null) {
-          sb.writeln('#EXT-X-KEY:METHOD=NONE');
-        } else {
-          final localUri = keyUriToLocal[seg.key!.uri] ?? seg.key!.uri;
-          final keySb = StringBuffer(
-              '#EXT-X-KEY:METHOD=${seg.key!.method},URI="$localUri"');
-          if (seg.key!.iv != null) {
-            keySb.write(',IV=${seg.key!.iv}');
-          }
-          sb.writeln(keySb.toString());
-        }
-        lastKey = seg.key;
+      final map = seg.map;
+      if (map != null && map != lastMap) {
+        writeKey(map.key);
+        sb.writeln('#EXT-X-MAP:URI="${mapToLocal[map]!}"');
+        lastMap = map;
       }
+      writeKey(seg.key);
 
       sb.writeln('#EXTINF:${seg.duration.toStringAsFixed(6)},');
-      sb.writeln('seg_${i.toString().padLeft(5, '0')}.ts');
+      sb.writeln(localSegmentName(seg, segmentPrefix, i));
     }
 
     sb.writeln('#EXT-X-ENDLIST');
@@ -304,8 +431,10 @@ class M3u8Parser {
         result.add(M3u8Segment(
           duration: seg.duration,
           uri: seg.uri,
+          byteRange: seg.byteRange,
           discontinuityGroup: seg.discontinuityGroup + groupOffset,
           key: seg.key,
+          map: seg.map,
         ));
         continue;
       }
@@ -334,8 +463,10 @@ class M3u8Parser {
           result.add(M3u8Segment(
             duration: ns.duration,
             uri: ns.uri,
+            byteRange: ns.byteRange,
             discontinuityGroup: ns.discontinuityGroup + nestedBase,
             key: ns.key,
+            map: ns.map,
           ));
         }
 
@@ -346,8 +477,10 @@ class M3u8Parser {
         result.add(M3u8Segment(
           duration: seg.duration,
           uri: seg.uri,
+          byteRange: seg.byteRange,
           discontinuityGroup: seg.discontinuityGroup + groupOffset,
           key: seg.key,
+          map: seg.map,
         ));
       }
     }

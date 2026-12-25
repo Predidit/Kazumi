@@ -21,6 +21,7 @@ import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/plugin/plugin_import_parser.dart';
+import 'package:kazumi/webview/login/plugin_login_page.dart';
 
 class PluginViewPage extends StatefulWidget {
   const PluginViewPage({super.key, required this.controller});
@@ -441,6 +442,27 @@ class _PluginViewPageState extends State<PluginViewPage> {
         ),
       );
 
+  Future<void> _openWebViewLogin(Plugin plugin) async {
+    final url = plugin.baseUrl.trim();
+    final uri = Uri.tryParse(url);
+    final scheme = uri?.scheme.toLowerCase();
+    if (uri == null ||
+        uri.host.isEmpty ||
+        (scheme != 'http' && scheme != 'https')) {
+      KazumiDialog.showToast(message: '规则基础地址无效，无法打开登录页');
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PluginLoginPage(
+          initialUrl: url,
+          userAgent: plugin.userAgent,
+          title: '${plugin.name} 登录',
+        ),
+      ),
+    );
+  }
+
   Widget _menu(Plugin plugin, int index) => KazumiMenuButton(
         style: MenuStyle(
           shape: WidgetStatePropertyAll(
@@ -460,6 +482,9 @@ class _PluginViewPageState extends State<PluginViewPage> {
               onPressed: () =>
                   context.pushNamed('/settings/plugin/test', arguments: plugin),
               label: '测试规则'),
+          KazumiMenuItem(
+              onPressed: () => _openWebViewLogin(plugin),
+              label: 'WebView 登录'),
           KazumiMenuItem(
               onPressed: _updating ? null : () => _updateOne(plugin),
               label: '检查更新'),

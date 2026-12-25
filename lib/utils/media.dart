@@ -40,6 +40,11 @@ Future<String> getPlayerTempPath() async {
   return directory.path;
 }
 
+Future<String> getPlayerShaderCachePath() async {
+  final directory = await getApplicationCacheDirectory();
+  return directory.path;
+}
+
 String buildShadersAbsolutePath(String baseDirectory, List<String> shaders) {
   final absolutePaths = shaders.map((shader) {
     return path.join(baseDirectory, shader);

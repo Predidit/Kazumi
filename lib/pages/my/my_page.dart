@@ -4,13 +4,21 @@ import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/appbar/sys_app_bar.dart';
 import 'package:kazumi/pages/menu/route_visibility.dart';
+import 'package:kazumi/pages/my/my_compact_view.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
 import 'package:kazumi/pages/my/my_space_view.dart';
+import 'package:kazumi/plugins/plugins_controller.dart';
+import 'package:kazumi/utils/device.dart';
 
 class MyPage extends StatefulWidget {
-  const MyPage({super.key, required this.controller});
+  const MyPage({
+    super.key,
+    required this.controller,
+    required this.pluginsController,
+  });
 
   final MyController controller;
+  final PluginsController pluginsController;
 
   @override
   State<MyPage> createState() => _MyPageState();
@@ -65,20 +73,37 @@ class _MyPageState extends State<MyPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Follows the navigation shell, so both switch in the same frame.
+    final wide = MediaQuery.orientationOf(context) == Orientation.landscape;
     return Scaffold(
       appBar: SysAppBar(
-        toolbarHeight: 72,
-        title: Text(
-          '我的',
-          style: Theme.of(context)
-              .textTheme
-              .headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        toolbarHeight: wide ? 72 : 64,
+        title: wide
+            ? Padding(
+                padding: const EdgeInsets.only(
+                    left: MySpaceView.inset - NavigationToolbar.kMiddleSpacing),
+                child: Text(
+                  '我的',
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              )
+            // Full width keeps it start-aligned on iOS, above the total.
+            : const SizedBox(
+                width: double.infinity,
+                child: Text('近 7 天观看'),
+              ),
         needTopOffset: false,
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: EdgeInsets.only(
+                right: isDesktop()
+                    ? 8
+                    : wide
+                        ? MySpaceView.inset
+                        : NavigationToolbar.kMiddleSpacing),
             child: MySettingsButton(
               onTap: () => context.pushNamed('/settings/'),
             ),
@@ -88,12 +113,16 @@ class _MyPageState extends State<MyPage> {
       body: SafeArea(
         top: false,
         bottom: false,
-        child: Observer(
-          builder: (context) => MySpaceView(
-            stats: widget.controller.watchStats,
-            onOpen: _open,
-          ),
-        ),
+        child: Observer(builder: (context) {
+          final stats = widget.controller.watchStats;
+          return wide
+              ? MySpaceView(stats: stats, onOpen: _open)
+              : MyCompactView(
+                  stats: stats,
+                  ruleCount: widget.pluginsController.pluginList.length,
+                  onOpen: _open,
+                );
+        }),
       ),
     );
   }

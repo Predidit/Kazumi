@@ -336,6 +336,11 @@ abstract class _PlayerPlaybackController with Store {
       if (!isCurrentPlayer(player)) {
         return await _discardIfNotCurrent(candidate);
       }
+      await pp.setProperty(
+          "gpu-shader-cache-dir", await getPlayerShaderCachePath());
+      if (!isCurrentPlayer(player)) {
+        return await _discardIfNotCurrent(candidate);
+      }
       await cachePolicy.apply();
       if (!isCurrentPlayer(player)) {
         return await _discardIfNotCurrent(candidate);
@@ -504,42 +509,45 @@ abstract class _PlayerPlaybackController with Store {
       final useCompute = SuperResolutionShader.fromStorageValue(
               GStorage.getSetting(SettingsKeys.superResolutionShader)) ==
           SuperResolutionShader.compute;
-      final efficiencyShaders = useCompute
-          ? (Platform.isAndroid
-              ? mpvAnime4KShadersLiteComputeMobile
-              : mpvAnime4KShadersLiteCompute)
-          : mpvAnime4KShadersLite;
-      final qualityShaders = useCompute
-          ? (Platform.isAndroid
-              ? mpvAnime4KShadersComputeMobile
-              : mpvAnime4KShadersCompute)
-          : mpvAnime4KShaders;
-      switch (mode) {
-        case SuperResolutionMode.efficiency:
-          await pp.command([
-            'change-list',
-            'glsl-shaders',
-            'set',
-            buildShadersAbsolutePath(
-              shaderAssetService.shadersDirectory.path,
-              efficiencyShaders,
-            ),
-          ]);
-          break;
-        case SuperResolutionMode.quality:
-          await pp.command([
-            'change-list',
-            'glsl-shaders',
-            'set',
-            buildShadersAbsolutePath(
-              shaderAssetService.shadersDirectory.path,
-              qualityShaders,
-            ),
-          ]);
-          break;
-        case SuperResolutionMode.off:
-          await pp.command(['change-list', 'glsl-shaders', 'clr', '']);
-          break;
+      List<String> selectShaders(
+        List<String> fragment,
+        List<String> compute,
+        List<String> computeMobile,
+      ) {
+        if (!useCompute) return fragment;
+        return Platform.isAndroid ? computeMobile : compute;
+      }
+
+      final shaders = switch (mode) {
+        SuperResolutionMode.off => null,
+        SuperResolutionMode.sharpen => selectShaders(
+            mpvAnime4KShadersSharpen,
+            mpvAnime4KShadersSharpenCompute,
+            mpvAnime4KShadersSharpenComputeMobile,
+          ),
+        SuperResolutionMode.efficiency => selectShaders(
+            mpvAnime4KShadersLite,
+            mpvAnime4KShadersLiteCompute,
+            mpvAnime4KShadersLiteComputeMobile,
+          ),
+        SuperResolutionMode.quality => selectShaders(
+            mpvAnime4KShaders,
+            mpvAnime4KShadersCompute,
+            mpvAnime4KShadersComputeMobile,
+          ),
+      };
+      if (shaders == null) {
+        await pp.command(['change-list', 'glsl-shaders', 'clr', '']);
+      } else {
+        await pp.command([
+          'change-list',
+          'glsl-shaders',
+          'set',
+          buildShadersAbsolutePath(
+            shaderAssetService.shadersDirectory.path,
+            shaders,
+          ),
+        ]);
       }
       superResolutionMode = mode;
     } catch (e) {

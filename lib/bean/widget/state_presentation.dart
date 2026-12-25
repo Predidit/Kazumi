@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kazumi/bean/widget/expressive_motion.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
 
 class StateIconBadge extends StatelessWidget {
@@ -115,6 +116,64 @@ class StateActionButton extends StatelessWidget {
                 label,
               ],
             ),
+    );
+  }
+}
+
+/// Springs a button between the resting and pressed shapes of [style].
+class SpringButtonShape extends StatefulWidget {
+  const SpringButtonShape({
+    super.key,
+    required this.style,
+    required this.builder,
+  });
+
+  final ButtonStyle style;
+  final Widget Function(ButtonStyle style, WidgetStatesController states)
+      builder;
+
+  @override
+  State<SpringButtonShape> createState() => _SpringButtonShapeState();
+}
+
+class _SpringButtonShapeState extends State<SpringButtonShape> {
+  final _states = WidgetStatesController();
+  bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _states.addListener(_handleStates);
+  }
+
+  @override
+  void dispose() {
+    _states.dispose();
+    super.dispose();
+  }
+
+  void _handleStates() => runOutsideBuild(() {
+        if (!mounted) return;
+        final pressed = _states.value.contains(WidgetState.pressed);
+        if (pressed != _pressed) setState(() => _pressed = pressed);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = widget.style.shape!;
+    final rest = shape.resolve(const {});
+    final pressed = shape.resolve(const {WidgetState.pressed});
+    return SpringBuilder(
+      value: _pressed ? 1 : 0,
+      spring: ExpressiveMotion.fastSpatial,
+      builder: (context, press, _) => widget.builder(
+        widget.style.copyWith(
+          shape:
+              WidgetStatePropertyAll(OutlinedBorder.lerp(rest, pressed, press)),
+          animationDuration: Duration.zero,
+        ),
+        _states,
+      ),
     );
   }
 }

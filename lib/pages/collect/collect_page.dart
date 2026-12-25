@@ -89,7 +89,8 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
       bangumiEnabled: GStorage.getSetting(SettingsKeys.bangumiSyncEnable),
     );
     await dialogs.run((task) async {
-      final destination = await task.show<CollectSyncDestination>(
+      // Only the settings entries close the dialog with a result.
+      await task.show<bool>(
         builder: (_) => CollectSyncDialog(
           plan: plan,
           priority: BangumiSyncPriority.fromValue(
@@ -98,10 +99,7 @@ class _CollectPageState extends State<CollectPage> with KazumiDialogOwner {
           onSync: _syncStep,
         ),
       );
-      task.withContext((context) => context.pushNamed(switch (destination) {
-            CollectSyncDestination.webDavSettings => '/settings/webdav/',
-            CollectSyncDestination.bangumiSettings => '/settings/bangumi/',
-          }));
+      task.withContext((context) => context.pushNamed('/settings/sync'));
     }, errorMessage: '同步未完成，请稍后重试');
   }
 

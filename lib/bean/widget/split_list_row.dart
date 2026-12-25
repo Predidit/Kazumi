@@ -19,6 +19,26 @@ BorderRadius splitListRowRadius({required bool first, required bool last}) {
   );
 }
 
+/// For a text field that fills a [SplitListRow].
+InputDecoration splitListFieldDecoration({
+  required String label,
+  String? hint,
+  String? helper,
+  Widget? suffixIcon,
+}) =>
+    InputDecoration(
+      labelText: label,
+      hintText: hint,
+      helperText: helper,
+      helperMaxLines: 4,
+      suffixIcon: suffixIcon,
+      filled: false,
+      border: InputBorder.none,
+      visualDensity: VisualDensity.standard,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      contentPadding: EdgeInsets.fromLTRB(16, 12, 16, helper == null ? 12 : 4),
+    );
+
 class SplitListRow extends StatefulWidget {
   const SplitListRow({
     super.key,

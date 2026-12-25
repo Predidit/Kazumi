@@ -134,10 +134,6 @@ String _categoryPath(String location) {
   if (location == '/settings') {
     return '/settings/player';
   }
-  if (_isWithinPath(location, '/settings/bangumi') ||
-      _isWithinPath(location, '/settings/webdav')) {
-    return '/settings/sync';
-  }
   for (final group in _settingsGroups) {
     for (final category in group.categories) {
       if (_isWithinPath(location, category.path)) {

@@ -33,17 +33,10 @@ class EditorTextField extends StatelessWidget {
         style: maxLines > 1
             ? text.bodyMedium?.copyWith(fontFamily: 'monospace')
             : text.bodyLarge,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint ?? '未填写',
-          helperText: helper,
-          helperMaxLines: 4,
-          filled: false,
-          border: InputBorder.none,
-          visualDensity: VisualDensity.standard,
-          floatingLabelBehavior: FloatingLabelBehavior.always,
-          contentPadding:
-              EdgeInsets.fromLTRB(16, 12, 16, helper == null ? 12 : 4),
+        decoration: splitListFieldDecoration(
+          label: label,
+          hint: hint ?? '未填写',
+          helper: helper,
         ),
       ),
     );

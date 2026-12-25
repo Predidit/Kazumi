@@ -15,6 +15,7 @@ import 'package:kazumi/bean/widget/floating_toolbar.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
+import 'package:kazumi/bean/widget/two_pane_layout.dart';
 import 'package:kazumi/pages/plugin_editor/plugin_detail_view.dart';
 import 'package:kazumi/pages/plugin_editor/plugin_update_actions.dart';
 import 'package:kazumi/pages/plugin_editor/rule_dialogs.dart';
@@ -172,12 +173,12 @@ class _PluginViewPageState extends State<PluginViewPage> {
         child: LayoutBuilder(
           builder: (context, constraints) => Observer(builder: (context) {
             final all = _controller.pluginList.toList();
-            if (all.isEmpty || !RuleTwoPane.fits(constraints)) {
+            if (all.isEmpty || !TwoPaneLayout.fits(constraints)) {
               return _buildList(all);
             }
             final current = _controller.pluginNamed(_detailName ?? '')?.name ??
                 all.first.name;
-            return RuleTwoPane(
+            return TwoPaneLayout(
               leading: _buildList(all, current: current),
               detail: SingleChildScrollView(
                 key: ValueKey(current),
@@ -257,11 +258,9 @@ class _PluginViewPageState extends State<PluginViewPage> {
                 icon: const Icon(Icons.search_rounded),
               ),
               IconButton(
-                tooltip: _selecting ? '退出多选' : '批量选择',
-                isSelected: _selecting,
-                onPressed: _selecting
-                    ? _leaveSelection
-                    : () => setState(() => _selecting = true),
+                tooltip: '批量选择',
+                onPressed:
+                    _selecting ? null : () => setState(() => _selecting = true),
                 icon: const Icon(Icons.checklist_rounded),
               ),
             ],
@@ -457,29 +456,12 @@ class _PluginViewPageState extends State<PluginViewPage> {
 
   Widget _buildSelectionToolbar(List<Plugin> visible) {
     final count = _selectedNames.length;
-    return FloatingToolbar(
-      vibrant: true,
-      children: [
-        IconButton(
-          tooltip: '退出多选',
-          onPressed: _leaveSelection,
-          icon: const Icon(Icons.close_rounded),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text('已选 $count 条'),
-        ),
-        IconButton(
-          tooltip: visible.every(_isSelected) ? '取消全选' : '全选',
-          onPressed: visible.isEmpty ? null : () => _toggleSelectAll(visible),
-          icon: const Icon(Icons.select_all_rounded),
-        ),
-        IconButton(
-          tooltip: '删除所选规则',
-          onPressed: count == 0 || _deleting ? null : _deleteSelected,
-          icon: const Icon(Icons.delete_rounded),
-        ),
-      ],
+    return SelectionToolbar(
+      label: '已选 $count 条',
+      allSelected: visible.every(_isSelected),
+      onClose: _leaveSelection,
+      onToggleAll: visible.isEmpty ? null : () => _toggleSelectAll(visible),
+      onDelete: count == 0 || _deleting ? null : _deleteSelected,
     );
   }
 }

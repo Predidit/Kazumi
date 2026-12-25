@@ -30,32 +30,6 @@ String ruleHostOf(String url) {
   return host.isEmpty ? url : host;
 }
 
-/// List-detail layout for panes that [fits] accepts.
-class RuleTwoPane extends StatelessWidget {
-  const RuleTwoPane({super.key, required this.leading, required this.detail});
-
-  final Widget leading;
-  final Widget detail;
-
-  static bool fits(BoxConstraints constraints) => constraints.maxWidth >= 720;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: LayoutBuilder(
-          builder: (context, constraints) => Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                width: (constraints.maxWidth * 0.42).clamp(320, 420),
-                child: leading,
-              ),
-              Expanded(child: detail),
-            ],
-          ),
-        ),
-      );
-}
-
 class RuleRowTitle extends StatelessWidget {
   const RuleRowTitle({super.key, required this.name, required this.subtitle});
 

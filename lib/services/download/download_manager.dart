@@ -192,6 +192,9 @@ class DownloadManager implements IDownloadManager {
   final DownloadDirectoryService _directoryService = DownloadDirectoryService();
 
   final Map<String, DownloadTask> _activeTasks = {};
+
+  /// Last worker of each episode, which may still be unwinding after a pause.
+  final Map<String, Completer<void>> _workers = {};
   final List<DownloadRequest> _queue = [];
   final Map<String, _SpeedTracker> _speedTrackers = {};
   int maxParallelEpisodes = 2;
@@ -309,7 +312,7 @@ class DownloadManager implements IDownloadManager {
   @override
   Future<void> enqueue(DownloadRequest request) async {
     final key = _taskKey(request.recordKey, request.episodeNumber);
-    if (_activeTasks.containsKey(key)) return;
+    if (_activeTasks[key]?.isPaused == false) return;
 
     final task = DownloadTask(
       recordKey: request.recordKey,
@@ -338,13 +341,7 @@ class DownloadManager implements IDownloadManager {
   @override
   Future<void> enqueuePriority(DownloadRequest request) async {
     final key = _taskKey(request.recordKey, request.episodeNumber);
-
-    _queue.removeWhere(
-      (r) =>
-          r.recordKey == request.recordKey &&
-          r.episodeNumber == request.episodeNumber,
-    );
-    _activeTasks.remove(key);
+    pause(request.recordKey, request.episodeNumber);
 
     final task = DownloadTask(
       recordKey: request.recordKey,
@@ -372,6 +369,12 @@ class DownloadManager implements IDownloadManager {
     if (task != null) {
       task.isPaused = true;
       task.cancelToken.cancel('paused');
+      final queued = _queue.length;
+      _queue.removeWhere(
+        (r) => r.recordKey == recordKey && r.episodeNumber == episodeNumber,
+      );
+      // A queued task has no worker to release its key.
+      if (_queue.length != queued) _activeTasks.remove(key);
     }
   }
 
@@ -452,7 +455,16 @@ class DownloadManager implements IDownloadManager {
     required DownloadEpisode episode,
   }) async {
     final key = _taskKey(task.recordKey, task.episodeNumber);
+    final previous = _workers[key];
+    final worker = _workers[key] = Completer<void>();
     try {
+      await previous?.future;
+      if (task.cancelToken.isCancelled) {
+        episode.status = DownloadStatus.paused;
+        _notifyProgress(task, episode);
+        return;
+      }
+
       final episodeDir = await _prepareEpisodeDir(
           episode, bangumiId, pluginName, task.episodeNumber);
 
@@ -615,58 +627,40 @@ class DownloadManager implements IDownloadManager {
       }
 
       var sessionBytes = 0;
-      final completer = Completer<void>();
-      int completedCount = 0;
       int failedCount = 0;
+      final transfers = <Future<void>>[];
       final semaphore = _Semaphore(maxParallelSegments);
 
       _speedTrackers[key] = _SpeedTracker();
 
-      if (pendingIndices.isEmpty) {
-      } else {
-        for (final idx in pendingIndices) {
-          if (task.isPaused || task.cancelToken.isCancelled) break;
+      for (final idx in pendingIndices) {
+        if (task.isPaused || task.cancelToken.isCancelled) break;
 
-          await semaphore.acquire();
-          if (task.isPaused || task.cancelToken.isCancelled) {
-            semaphore.release();
-            break;
-          }
-
-          _downloadSegmentWithRetry(
-            files[idx].uri,
-            path.join(episodeDir, files[idx].name),
-            httpHeaders,
-            task.cancelToken,
-            range: files[idx].range,
-          ).then((bytes) {
-            sessionBytes += bytes;
-            episode.downloadedSegments++;
-            episode.totalBytes = existingBytes + sessionBytes;
-            episode.progressPercent =
-                episode.downloadedSegments / episode.totalSegments;
-            _speedTrackers[key]?.update(sessionBytes);
-            _notifyProgress(task, episode);
-            completedCount++;
-            semaphore.release();
-            if (completedCount + failedCount == pendingIndices.length) {
-              completer.complete();
-            }
-          }).catchError((e) {
-            failedCount++;
-            semaphore.release();
-            if (completedCount + failedCount == pendingIndices.length) {
-              completer.complete();
-            }
-          });
+        await semaphore.acquire();
+        if (task.isPaused || task.cancelToken.isCancelled) {
+          semaphore.release();
+          break;
         }
 
-        if (!task.isPaused &&
-            !task.cancelToken.isCancelled &&
-            pendingIndices.isNotEmpty) {
-          await completer.future;
-        }
+        transfers.add(_downloadSegmentWithRetry(
+          files[idx].uri,
+          path.join(episodeDir, files[idx].name),
+          httpHeaders,
+          task.cancelToken,
+          range: files[idx].range,
+        ).then((bytes) {
+          sessionBytes += bytes;
+          episode.downloadedSegments++;
+          episode.totalBytes = existingBytes + sessionBytes;
+          episode.progressPercent =
+              episode.downloadedSegments / episode.totalSegments;
+          _speedTrackers[key]?.update(sessionBytes);
+          _notifyProgress(task, episode);
+        }).catchError((e) {
+          failedCount++;
+        }).whenComplete(semaphore.release));
       }
+      await Future.wait(transfers);
 
       if (task.isPaused || task.cancelToken.isCancelled) {
         if (task.isPaused) {
@@ -753,6 +747,12 @@ class DownloadManager implements IDownloadManager {
       _notifyProgress(task, episode);
       KazumiLogger().e('DownloadManager: episode download failed', error: e);
     } finally {
+      final owner = _activeTasks[key];
+      if (owner != null && !identical(owner, task)) {
+        episode.status = DownloadStatus.pending;
+      }
+      worker.complete();
+      if (identical(_workers[key], worker)) _workers.remove(key);
       _onTaskComplete(task);
     }
   }
@@ -1029,6 +1029,7 @@ class DownloadManager implements IDownloadManager {
       String url, Map<String, String> headers, CancelToken cancelToken) async {
     if (path.isAbsolute(url)) return File(url).readAsString();
     final fetchToken = CancelToken();
+    unawaited(cancelToken.whenCancel.then(fetchToken.cancel));
 
     if (cancelToken.isCancelled) {
       throw NetworkException(
@@ -1044,10 +1045,6 @@ class DownloadManager implements IDownloadManager {
         receiveTimeout: const Duration(seconds: 15),
         cancelToken: fetchToken,
         onReceiveProgress: (received, total) {
-          if (cancelToken.isCancelled) {
-            fetchToken.cancel('task cancelled');
-            return;
-          }
           if (received > 2 * 1024 * 1024) {
             fetchToken.cancel('too large');
           }
@@ -1153,7 +1150,8 @@ class DownloadManager implements IDownloadManager {
         retryCount++;
         if (retryCount >= maxRetries) rethrow;
         final delay = Duration(seconds: [1, 3, 9][retryCount - 1]);
-        await Future.delayed(delay);
+        await Future.any([Future.delayed(delay), cancelToken.whenCancel]);
+        if (cancelToken.isCancelled) rethrow;
       }
     }
   }
@@ -1162,11 +1160,21 @@ class DownloadManager implements IDownloadManager {
   Future<void> deleteEpisodeFiles(
       int bangumiId, String pluginName, int episodeNumber,
       {DownloadEpisode? episode}) async {
+    await _deleteEpisodeDir(episode, bangumiId, pluginName, episodeNumber);
+  }
+
+  Future<String> _deleteEpisodeDir(DownloadEpisode? episode, int bangumiId,
+      String pluginName, int episodeNumber) async {
+    final recordKey = '${pluginName}_$bangumiId';
+    cancel(recordKey, episodeNumber);
+    // The cancelled worker may still hold files open.
+    await _workers[_taskKey(recordKey, episodeNumber)]?.future;
     final dir = Directory(await _episodeDirForDeletion(
         episode, bangumiId, pluginName, episodeNumber));
     if (await dir.exists()) {
       await dir.delete(recursive: true);
     }
+    return dir.path;
   }
 
   @override
@@ -1185,13 +1193,8 @@ class DownloadManager implements IDownloadManager {
     // episode directory individually.
     final parentDirs = <String>{};
     for (final entry in record.episodes.entries) {
-      final episodeDir = await _episodeDirForDeletion(
-          entry.value, bangumiId, pluginName, entry.key);
-      final dir = Directory(episodeDir);
-      if (await dir.exists()) {
-        await dir.delete(recursive: true);
-      }
-      parentDirs.add(path.dirname(episodeDir));
+      parentDirs.add(path.dirname(await _deleteEpisodeDir(
+          entry.value, bangumiId, pluginName, entry.key)));
     }
 
     for (final parentDir in parentDirs) {

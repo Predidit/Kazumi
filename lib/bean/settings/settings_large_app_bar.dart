@@ -16,6 +16,7 @@ class SettingsLargeAppBar extends StatelessWidget {
     this.subtitle,
     this.actions = const [],
     this.searchField,
+    this.showWindowButton = true,
   });
 
   final String title;
@@ -24,6 +25,9 @@ class SettingsLargeAppBar extends StatelessWidget {
 
   /// Replaces the titles and keeps the bar collapsed.
   final Widget? searchField;
+
+  /// False when another pane holds the top right corner of the window.
+  final bool showWindowButton;
 
   static const _toolbarHeight = 64.0;
 
@@ -36,7 +40,10 @@ class SettingsLargeAppBar extends StatelessWidget {
     final embedded = scope?.embedded ?? false;
     final showBack = scope?.hasBackButton(context) ?? true;
     final showClose =
-        !embedded && isDesktop() && !DesktopWindowConfig.showWindowButton;
+        showWindowButton &&
+        !embedded &&
+        isDesktop() &&
+        !DesktopWindowConfig.showWindowButton;
     final toolbarHeight =
         _toolbarHeight + (embedded ? 0 : EmbeddedNativeControlArea.offset);
     final headline = 44 * scale + (subtitle == null ? 0 : 24 * scale) + 20;
@@ -86,13 +93,13 @@ class SettingsLargeAppBar extends StatelessWidget {
                 child: OverflowBox(
                   alignment: Alignment.bottomLeft,
                   minHeight: 0,
-                  maxHeight: headline,
+                  maxHeight: double.infinity,
                   child: _CollapseFade(
                     showCollapsed: false,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Padding(

@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:window_manager/window_manager.dart';
@@ -14,6 +13,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<Widget>? actions;
   final Widget? leading;
   final bool needTopOffset;
+  final bool automaticallyImplyLeading;
 
   const SysAppBar({
     super.key,
@@ -23,6 +23,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions,
     this.leading,
     this.needTopOffset = true,
+    this.automaticallyImplyLeading = true,
   });
 
   static SystemUiOverlayStyle overlayStyleOf(BuildContext context) =>
@@ -48,9 +49,10 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     }
     final appBarLeading =
         leading ??
-        ((ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+        (automaticallyImplyLeading &&
+                (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
             ? IconButton(
-                onPressed: () => context.maybePop(),
+                onPressed: () => Navigator.maybePop(context),
                 icon: const Icon(Icons.arrow_back),
               )
             : null);

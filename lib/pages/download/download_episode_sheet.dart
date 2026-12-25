@@ -46,8 +46,7 @@ class _DownloadEpisodeSheetState extends State<DownloadEpisodeSheet> {
     if (record != null) {
       for (final entry in record.episodes.entries) {
         if (entry.value.status == DownloadStatus.completed ||
-            entry.value.status == DownloadStatus.downloading ||
-            entry.value.status == DownloadStatus.pending) {
+            DownloadStatus.isActive(entry.value.status)) {
           if (entry.value.episodePageUrl.isNotEmpty) {
             downloadedUrls.add(episodeUrlKey(entry.value.episodePageUrl));
           }
@@ -126,8 +125,8 @@ class _DownloadEpisodeSheetState extends State<DownloadEpisodeSheet> {
                     itemCount: episodeCount,
                     itemBuilder: (context, index) {
                       final episodeNumber = index + 1;
-                      final episodeUrl = currentRoadData.data[index];
-                      final isDownloaded = downloadedUrls.contains(episodeUrl);
+                      final isDownloaded = downloadedUrls
+                          .contains(episodeUrlKey(currentRoadData.data[index]));
                       final isSelected =
                           _selectedEpisodes.contains(episodeNumber);
                       return _EpisodeTile(

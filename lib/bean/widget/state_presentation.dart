@@ -143,6 +143,37 @@ class StateActionButton extends StatelessWidget {
   }
 }
 
+class MediumIconButton extends StatelessWidget {
+  const MediumIconButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.foregroundColor,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IconButton.filledTonal(
+      tooltip: tooltip,
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(56),
+        visualDensity: VisualDensity.standard,
+        backgroundColor: colors.surfaceContainerHigh,
+        foregroundColor: foregroundColor ?? colors.onSurfaceVariant,
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon),
+    );
+  }
+}
+
 /// Springs a button between the resting and pressed shapes of [style].
 class SpringButtonShape extends StatefulWidget {
   const SpringButtonShape({

@@ -123,7 +123,7 @@ class _SplitListRowState extends State<SplitListRow> {
         subtitleTextStyle: theme.textTheme.bodyMedium
             ?.copyWith(color: colors.onSurfaceVariant),
       ),
-      child: widget.onTap == null
+      child: widget.onTap == null && widget.onLongPress == null
           ? widget.child
           : InkWell(
               onTap: widget.onTap,

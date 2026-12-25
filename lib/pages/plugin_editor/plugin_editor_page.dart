@@ -9,6 +9,7 @@ import 'package:kazumi/bean/widget/floating_toolbar.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
+import 'package:kazumi/bean/widget/two_pane_layout.dart';
 import 'package:kazumi/pages/plugin_editor/rule_dialogs.dart';
 import 'package:kazumi/pages/plugin_editor/rule_management_widgets.dart';
 import 'package:kazumi/pages/plugin_editor/editor_form_widgets.dart';
@@ -476,7 +477,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, constraints) {
-          final twoPane = RuleTwoPane.fits(constraints);
+          final twoPane = TwoPaneLayout.fits(constraints);
           final creating = widget.plugin.name.isEmpty;
           final appBar = SettingsLargeAppBar(
             title: creating ? _RuleEditorText.createRule : widget.plugin.name,
@@ -504,7 +505,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
               ]),
             );
           }
-          return RuleTwoPane(
+          return TwoPaneLayout(
             leading: CustomScrollView(slivers: [
               appBar,
               SliverPadding(
@@ -530,29 +531,25 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
-          FloatingToolbar(children: [
-            for (final (index, section) in _sections.indexed)
-              FloatingToolbarTab(
-                label: section.title,
-                selected: _section == index,
-                onPressed: () => _selectSection(index),
-              ),
-          ]),
-          FloatingActionButton(
-            heroTag: null,
-            tooltip: _saving ? '保存中' : '保存规则',
-            backgroundColor: colors.primary,
-            foregroundColor: colors.onPrimary,
-            onPressed: _saving ? null : _save,
-            child: _saving
-                ? LoadingIndicator(size: 32, color: colors.onPrimary)
-                : const Icon(Icons.check_rounded),
+      child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+        Flexible(
+          child: FloatingToolbarTabs(
+            tabs: _sections,
+            selected: _section,
+            onSelected: _selectSection,
           ),
-        ]),
-      ),
+        ),
+        FloatingActionButton(
+          heroTag: null,
+          tooltip: _saving ? '保存中' : '保存规则',
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
+          onPressed: _saving ? null : _save,
+          child: _saving
+              ? LoadingIndicator(size: 32, color: colors.onPrimary)
+              : const Icon(Icons.check_rounded),
+        ),
+      ]),
     );
   }
 

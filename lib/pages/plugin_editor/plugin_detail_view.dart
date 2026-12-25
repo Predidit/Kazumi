@@ -155,20 +155,6 @@ class _PluginDetailViewState extends State<PluginDetailView> {
       );
     }
 
-    Widget iconButton(String tooltip, IconData icon, VoidCallback onPressed,
-            {Color? foreground}) =>
-        IconButton.filledTonal(
-          tooltip: tooltip,
-          style: IconButton.styleFrom(
-            fixedSize: const Size.square(56),
-            visualDensity: VisualDensity.standard,
-            backgroundColor: colors.surfaceContainerHigh,
-            foregroundColor: foreground ?? colors.onSurfaceVariant,
-          ),
-          onPressed: onPressed,
-          icon: Icon(icon),
-        );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 8,
@@ -199,10 +185,17 @@ class _PluginDetailViewState extends State<PluginDetailView> {
                   arguments: plugin),
             ),
           ),
-          iconButton('分享规则', Icons.ios_share_rounded,
-              () => showRuleShareDialog(context, plugin)),
-          iconButton('删除规则', Icons.delete_rounded, () => _delete(plugin),
-              foreground: colors.error),
+          MediumIconButton(
+            tooltip: '分享规则',
+            icon: Icons.ios_share_rounded,
+            onPressed: () => showRuleShareDialog(context, plugin),
+          ),
+          MediumIconButton(
+            tooltip: '删除规则',
+            icon: Icons.delete_rounded,
+            foregroundColor: colors.error,
+            onPressed: () => _delete(plugin),
+          ),
         ]),
       ],
     );

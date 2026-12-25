@@ -25,6 +25,17 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.needTopOffset = true,
   });
 
+  static SystemUiOverlayStyle overlayStyleOf(BuildContext context) =>
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness:
+            Theme.of(context).brightness == Brightness.light
+            ? Brightness.dark
+            : Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+      );
+
   @override
   Widget build(BuildContext context) {
     final desktop = isDesktop();
@@ -70,28 +81,14 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
             : null,
         backgroundColor: backgroundColor,
         automaticallyImplyLeading: false,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness:
-              Theme.of(context).brightness == Brightness.light
-              ? Brightness.dark
-              : Brightness.light,
-          systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarDividerColor: Colors.transparent,
-        ),
+        systemOverlayStyle: overlayStyleOf(context),
       ),
     );
   }
 
   @override
   Size get preferredSize {
-    // Reserve space for native macOS window controls.
-    final topOffset =
-        Platform.isMacOS &&
-            needTopOffset &&
-            DesktopWindowConfig.showWindowButton
-        ? 22.0
-        : 0.0;
+    final topOffset = needTopOffset ? EmbeddedNativeControlArea.offset : 0.0;
     return Size.fromHeight((toolbarHeight ?? kToolbarHeight) + topOffset);
   }
 }

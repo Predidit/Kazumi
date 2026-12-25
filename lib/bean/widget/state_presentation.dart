@@ -24,14 +24,37 @@ class StateIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-        child: ClipPath(
-          clipper: _StateShapeClipper(shape ?? MaterialShapes.cookie4Sided),
-          child: ColoredBox(
-            color: backgroundColor,
-            child: SizedBox.square(
-              dimension: size,
-              child: Icon(icon, size: iconSize, color: foregroundColor),
-            ),
+        child: ShapeBadge(
+          shape: shape ?? MaterialShapes.cookie4Sided,
+          size: size,
+          color: backgroundColor,
+          child: Icon(icon, size: iconSize, color: foregroundColor),
+        ),
+      );
+}
+
+class ShapeBadge extends StatelessWidget {
+  const ShapeBadge({
+    super.key,
+    required this.shape,
+    required this.size,
+    required this.color,
+    required this.child,
+  });
+
+  final RoundedPolygon shape;
+  final double size;
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ClipPath(
+        clipper: _StateShapeClipper(shape),
+        child: ColoredBox(
+          color: color,
+          child: SizedBox.square(
+            dimension: size,
+            child: Center(child: child),
           ),
         ),
       );

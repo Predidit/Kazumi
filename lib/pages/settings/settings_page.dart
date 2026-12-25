@@ -209,9 +209,24 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  void _goBack() {
-    if (_outletKey.currentState?.maybePop() ?? false) return;
-    _exitSettings();
+  /// Honors PopScope, unlike [RouterOutletState.maybePop].
+  NavigatorState? get _outletNavigator {
+    NavigatorState? navigator;
+    void visit(Element element) {
+      if (element case StatefulElement(state: final NavigatorState state)) {
+        navigator = state;
+      } else {
+        element.visitChildElements(visit);
+      }
+    }
+
+    _outletKey.currentContext?.visitChildElements(visit);
+    return navigator;
+  }
+
+  Future<void> _goBack() async {
+    if (await _outletNavigator?.maybePop() ?? false) return;
+    if (mounted) _exitSettings();
   }
 
   void _exitSettings() {

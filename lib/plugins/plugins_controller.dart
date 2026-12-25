@@ -79,7 +79,7 @@ abstract class _PluginsController with Store {
   AsyncSingleFlight<List<PluginHTTPItem>> _catalogRefreshSingleFlight =
       AsyncSingleFlight<List<PluginHTTPItem>>();
   final AsyncSerialQueue _mutations = AsyncSerialQueue();
-  Map<String, PluginHTTPItem> _pluginCatalogByName = const {};
+  final _pluginCatalogByName = ObservableMap<String, PluginHTTPItem>();
   DateTime? _pluginCatalogRefreshedAt;
   int _optimisticReorderRevision = 0;
 
@@ -162,7 +162,7 @@ abstract class _PluginsController with Store {
     await GStorage.putSetting(SettingsKeys.ruleRepositoryUrl, repository);
     // Later refreshes must not join a request for the previous repository.
     _catalogRefreshSingleFlight = AsyncSingleFlight();
-    _pluginCatalogByName = const {};
+    _pluginCatalogByName.clear();
     _pluginCatalogRefreshedAt = null;
     pluginHTTPList.clear();
     return true;
@@ -277,9 +277,11 @@ abstract class _PluginsController with Store {
         final catalog = await _catalogLoader(repository);
         // The repository may have been switched while loading.
         if (repository == ruleRepository) {
-          _pluginCatalogByName = {
-            for (final item in catalog) pluginNameKey(item.name): item,
-          };
+          _pluginCatalogByName
+            ..clear()
+            ..addAll({
+              for (final item in catalog) pluginNameKey(item.name): item,
+            });
           pluginHTTPList
             ..clear()
             ..addAll(catalog);
@@ -314,6 +316,16 @@ abstract class _PluginsController with Store {
     return _updatablePluginNames().length;
   }
 
+  Plugin? pluginNamed(String name) {
+    final key = pluginNameKey(name);
+    return pluginList
+        .where((plugin) => pluginNameKey(plugin.name) == key)
+        .firstOrNull;
+  }
+
+  PluginHTTPItem? catalogItemNamed(String name) =>
+      _pluginCatalogByName[pluginNameKey(name)];
+
   bool _remoteIsNewer(String localVersion, String remoteVersion) {
     try {
       return needUpdate(localVersion, remoteVersion);
@@ -323,25 +335,18 @@ abstract class _PluginsController with Store {
   }
 
   PluginCatalogItemStatus pluginStatus(PluginHTTPItem pluginHTTPItem) {
-    var pluginStatus = PluginCatalogItemStatus.install;
-    for (Plugin plugin in pluginList) {
-      if (pluginNameKey(pluginHTTPItem.name) == pluginNameKey(plugin.name)) {
-        if (_remoteIsNewer(plugin.version, pluginHTTPItem.version)) {
-          pluginStatus = PluginCatalogItemStatus.update;
-        } else {
-          pluginStatus = PluginCatalogItemStatus.installed;
-        }
-        break;
-      }
-    }
-    return pluginStatus;
+    final plugin = pluginNamed(pluginHTTPItem.name);
+    if (plugin == null) return PluginCatalogItemStatus.install;
+    return _remoteIsNewer(plugin.version, pluginHTTPItem.version)
+        ? PluginCatalogItemStatus.update
+        : PluginCatalogItemStatus.installed;
   }
 
   PluginUpdateAvailability pluginUpdateStatus(Plugin plugin) {
+    final remote = catalogItemNamed(plugin.name);
     if (_pluginCatalogRefreshedAt == null) {
       return PluginUpdateAvailability.unknown;
     }
-    final remote = _pluginCatalogByName[pluginNameKey(plugin.name)];
     if (remote == null) {
       return PluginUpdateAvailability.notInCatalog;
     }
@@ -354,14 +359,14 @@ abstract class _PluginsController with Store {
     return [
       for (final plugin in pluginList)
         if (pluginUpdateStatus(plugin) == PluginUpdateAvailability.updatable)
-          _pluginCatalogByName[pluginNameKey(plugin.name)]!.name,
+          catalogItemNamed(plugin.name)!.name,
     ];
   }
 
   Future<PluginUpdateResult> tryUpdatePluginByName(String name) {
     // Captured before queueing so a later switch can't redirect this request.
     final repository = ruleRepository;
-    final catalogName = _pluginCatalogByName[pluginNameKey(name)]?.name ?? name;
+    final catalogName = catalogItemNamed(name)?.name ?? name;
     return _mutations.run(() async {
       final attempt = await _preparePluginUpdate(repository, catalogName);
       if (attempt.result == PluginUpdateResult.updated) {
@@ -420,13 +425,7 @@ abstract class _PluginsController with Store {
       );
       return (result: PluginUpdateResult.failed, plugin: null);
     }
-    Plugin? local;
-    for (final plugin in pluginList) {
-      if (pluginNameKey(plugin.name) == pluginNameKey(name)) {
-        local = plugin;
-        break;
-      }
-    }
+    final local = pluginNamed(name);
     // Never downgrade an installed plugin; mirrors may lag behind upstream.
     if (local != null && !_remoteIsNewer(local.version, remotePlugin.version)) {
       return (result: PluginUpdateResult.notNewer, plugin: null);
@@ -518,16 +517,11 @@ abstract class _PluginsController with Store {
   }
 
   Future<void> removePlugins(Set<String> pluginNames) {
-    final names = Set<String>.of(pluginNames);
+    final keys = pluginNames.map(pluginNameKey).toSet();
     return _mutateAndPersist(
-      () {
-        for (int i = pluginList.length - 1; i >= 0; --i) {
-          var name = pluginList[i].name;
-          if (names.contains(name)) {
-            pluginList.removeAt(i);
-          }
-        }
-      },
+      () => pluginList.removeWhere(
+        (plugin) => keys.contains(pluginNameKey(plugin.name)),
+      ),
       errorMessage: 'Plugin: failed to persist batch rule removal',
     );
   }

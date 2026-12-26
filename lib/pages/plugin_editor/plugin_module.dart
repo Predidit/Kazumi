@@ -1,4 +1,5 @@
 import 'package:flutter_modular/flutter_modular.dart';
+import 'package:kazumi/pages/plugin_editor/plugin_detail_view.dart';
 import 'package:kazumi/pages/plugin_editor/plugin_editor_page.dart';
 import 'package:kazumi/pages/plugin_editor/plugin_shop_page.dart';
 import 'package:kazumi/pages/plugin_editor/plugin_test_page.dart';
@@ -22,6 +23,19 @@ final pluginModule = createModule(
         child: (context, state) => PluginShopPage(
           controller: inject<PluginsController>(),
         ),
+      )
+      ..route(
+        '/detail',
+        child: (context, state) {
+          final name = state.arguments;
+          if (name is! String) {
+            return const RouteErrorPage(message: '规则详情参数无效，请返回后重试。');
+          }
+          return PluginDetailPage(
+            name: name,
+            controller: inject<PluginsController>(),
+          );
+        },
       )
       ..route(
         '/test',

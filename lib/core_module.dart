@@ -3,6 +3,7 @@ import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/history/history_controller.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
+import 'package:kazumi/pages/settings/sync/sync_settings_controller.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/repositories/collect_crud_repository.dart';
 import 'package:kazumi/repositories/collect_repository.dart';
@@ -42,6 +43,7 @@ final coreModule = createModule(
       // Cross-feature state and coordinators.
       ..addSingleton<PluginsController>(PluginsController.new)
       ..addSingleton<CollectController>(CollectController.new)
+      ..addSingleton<SyncSettingsController>(SyncSettingsController.new)
       ..addSingleton<HistoryController>(HistoryController.new)
       ..addSingleton<MyController>(MyController.new)
       ..addSingleton<DownloadController>(DownloadController.new);

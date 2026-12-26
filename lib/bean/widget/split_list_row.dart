@@ -19,6 +19,26 @@ BorderRadius splitListRowRadius({required bool first, required bool last}) {
   );
 }
 
+/// For a text field that fills a [SplitListRow].
+InputDecoration splitListFieldDecoration({
+  required String label,
+  String? hint,
+  String? helper,
+  Widget? suffixIcon,
+}) =>
+    InputDecoration(
+      labelText: label,
+      hintText: hint,
+      helperText: helper,
+      helperMaxLines: 4,
+      suffixIcon: suffixIcon,
+      filled: false,
+      border: InputBorder.none,
+      visualDensity: VisualDensity.standard,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
+      contentPadding: EdgeInsets.fromLTRB(16, 12, 16, helper == null ? 12 : 4),
+    );
+
 class SplitListRow extends StatefulWidget {
   const SplitListRow({
     super.key,
@@ -28,6 +48,7 @@ class SplitListRow extends StatefulWidget {
     this.selected = false,
     this.color,
     this.onTap,
+    this.onLongPress,
   });
 
   final Widget child;
@@ -36,6 +57,7 @@ class SplitListRow extends StatefulWidget {
   final bool selected;
   final Color? color;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   /// Pass to a child InkWell so its interactions shape the row.
   static WidgetStatesController? statesOf(BuildContext context) {
@@ -101,10 +123,11 @@ class _SplitListRowState extends State<SplitListRow> {
         subtitleTextStyle: theme.textTheme.bodyMedium
             ?.copyWith(color: colors.onSurfaceVariant),
       ),
-      child: widget.onTap == null
+      child: widget.onTap == null && widget.onLongPress == null
           ? widget.child
           : InkWell(
               onTap: widget.onTap,
+              onLongPress: widget.onLongPress,
               statesController: _states,
               child: widget.child,
             ),

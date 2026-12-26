@@ -122,7 +122,7 @@ class BangumiSyncService extends ChangeNotifier {
     if (error is NetworkException) {
       switch (error.statusCode) {
         case 401:
-          return 'Access Token 无效或已过期，请在「Bangumi 账号」中更换';
+          return 'Access Token 无效或已过期，请在同步设置中更换';
         case 403:
           return 'Bangumi 拒绝访问，请检查 Token 权限或稍后重试';
         case 429:

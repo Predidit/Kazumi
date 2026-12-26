@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:kazumi/bean/widget/split_list_row.dart';
+import 'package:kazumi/bean/widget/state_presentation.dart';
+import 'package:kazumi/plugins/anti_crawler_config.dart';
 import 'package:kazumi/plugins/api_rule_config.dart';
+import 'package:material_new_shapes/material_new_shapes.dart';
 
 abstract final class RuleModeText {
   static const xpath = 'XPath';
@@ -7,139 +11,152 @@ abstract final class RuleModeText {
 
   static String labelOf(String mode) =>
       RuleMode.normalize(mode) == RuleMode.api ? api : xpath;
-
-  static String summary({
-    required String searchMode,
-    required String chapterMode,
-    String? host,
-  }) =>
-      [
-        if (host != null && host.isNotEmpty) host,
-        '搜索 ${labelOf(searchMode)}',
-        '选集 ${labelOf(chapterMode)}',
-      ].join(' · ');
 }
 
-class RulePageIntro extends StatelessWidget {
-  const RulePageIntro({
-    super.key,
-    required this.title,
-    required this.description,
-    required this.icon,
-    this.actions = const [],
-  });
+abstract final class CaptchaTypeText {
+  static const image = '图片验证码';
+  static const autoClick = '自动点击';
+  static const script = '自定义脚本';
 
-  final String title;
-  final String description;
-  final IconData icon;
-  final List<Widget> actions;
+  static String labelOf(int type) => switch (type) {
+        CaptchaType.imageCaptcha => image,
+        CaptchaType.autoClickButton => autoClick,
+        _ => script,
+      };
+}
+
+String ruleHostOf(String url) {
+  final host = Uri.tryParse(url)?.host ?? '';
+  return host.isEmpty ? url : host;
+}
+
+class RuleRowTitle extends StatelessWidget {
+  const RuleRowTitle({super.key, required this.name, required this.subtitle});
+
+  final String name;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(32),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: Text(title,
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colors.onPrimaryContainer)),
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: text.titleMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: SplitListRow.contentColorOf(context, colors.onSurface),
+          ),
+        ),
+        if (subtitle.isNotEmpty)
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.bodyMedium?.copyWith(
+              color:
+                  SplitListRow.contentColorOf(context, colors.onSurfaceVariant),
             ),
-            const SizedBox(width: 16),
-            Icon(icon, size: 32, color: colors.onPrimaryContainer),
-          ]),
-          const SizedBox(height: 8),
-          Text(description,
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: colors.onPrimaryContainer)),
-          if (actions.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            Wrap(spacing: 8, runSpacing: 8, children: actions),
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
 
-class RuleSection extends StatelessWidget {
-  const RuleSection({
+class RuleAvatar extends StatelessWidget {
+  const RuleAvatar({
     super.key,
-    required this.title,
-    required this.child,
-    this.description,
-    this.icon,
+    required this.name,
+    required this.size,
+    this.color,
+    this.foreground,
   });
 
-  final String title;
-  final String? description;
-  final IconData? icon;
-  final Widget child;
+  final String name;
+  final double size;
+  final Color? color;
+  final Color? foreground;
+
+  static final _shapes = [
+    MaterialShapes.cookie9Sided,
+    MaterialShapes.clover8Leaf,
+    MaterialShapes.sunny,
+    MaterialShapes.cookie6Sided,
+    MaterialShapes.pentagon,
+    MaterialShapes.cookie4Sided,
+  ];
+
+  static RoundedPolygon shapeOf(String name) => _shapes[
+      name.toLowerCase().codeUnits.fold(0, (a, b) => a + b) % _shapes.length];
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Material(
-      color: theme.colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(28),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(children: [
-              if (icon != null) ...[
-                Icon(icon, color: theme.colorScheme.primary),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                  child: Text(title,
-                      style: theme.textTheme.titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w600))),
-            ]),
-            if (description != null) ...[
-              const SizedBox(height: 6),
-              Text(description!,
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-            ],
-            const SizedBox(height: 24),
-            child,
-          ],
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return ExcludeSemantics(
+      child: ShapeBadge(
+        shape: shapeOf(name),
+        size: size,
+        color: color ?? colors.tertiaryContainer,
+        child: Text(
+          name.characters.take(1).toUpperCase().string,
+          textScaler: TextScaler.noScaling,
+          style: text.titleLarge?.copyWith(
+            fontSize: size * 0.42,
+            height: 1,
+            fontWeight: FontWeight.w700,
+            color: foreground ?? colors.onTertiaryContainer,
+          ),
         ),
       ),
     );
   }
 }
 
-InputDecoration ruleInputDecoration(BuildContext context,
-    {String? label, String? hint, Widget? prefix, Widget? suffix}) {
-  final colors = Theme.of(context).colorScheme;
-  return InputDecoration(
-    labelText: label,
-    hintText: hint,
-    prefixIcon: prefix,
-    suffixIcon: suffix,
-    filled: true,
-    fillColor: colors.surfaceContainerHighest,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-    border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-    enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-    focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: colors.primary, width: 2)),
-  );
+class RuleSearchField extends StatelessWidget {
+  const RuleSearchField({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    required this.onClose,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: controller,
+        builder: (context, value, _) => SearchBar(
+          controller: controller,
+          autoFocus: true,
+          hintText: hint,
+          elevation: const WidgetStatePropertyAll(0),
+          constraints: const BoxConstraints(minHeight: 48, maxWidth: 720),
+          padding: const WidgetStatePropertyAll(
+              EdgeInsetsDirectional.only(start: 16, end: 4)),
+          textInputAction: TextInputAction.search,
+          onChanged: onChanged,
+          leading: const Icon(Icons.search_rounded),
+          trailing: [
+            IconButton(
+              tooltip: value.text.isEmpty ? '退出搜索' : '清除搜索',
+              onPressed: value.text.isEmpty
+                  ? onClose
+                  : () {
+                      controller.clear();
+                      onChanged('');
+                    },
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+      );
 }

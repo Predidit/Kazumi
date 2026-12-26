@@ -13,15 +13,12 @@ class EmbeddedNativeControlArea extends StatelessWidget {
   final Widget child;
   final bool requireOffset;
 
+  static double get offset =>
+      Platform.isMacOS && DesktopWindowConfig.showWindowButton ? 22 : 0;
+
   @override
-  Widget build(BuildContext context) {
-    final needsOffset =
-        Platform.isMacOS &&
-        requireOffset &&
-        DesktopWindowConfig.showWindowButton;
-    return Padding(
-      padding: needsOffset ? const EdgeInsets.only(top: 22) : EdgeInsets.zero,
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(top: requireOffset ? offset : 0),
+    child: child,
+  );
 }

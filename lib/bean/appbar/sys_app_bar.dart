@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:window_manager/window_manager.dart';
@@ -12,8 +11,11 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
   final Widget? title;
   final Color? backgroundColor;
   final List<Widget>? actions;
+  final PreferredSizeWidget? bottom;
   final Widget? leading;
   final bool needTopOffset;
+  final bool automaticallyImplyLeading;
+  final ScrollNotificationPredicate notificationPredicate;
 
   const SysAppBar({
     super.key,
@@ -21,9 +23,23 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.title,
     this.backgroundColor,
     this.actions,
+    this.bottom,
     this.leading,
     this.needTopOffset = true,
+    this.automaticallyImplyLeading = true,
+    this.notificationPredicate = defaultScrollNotificationPredicate,
   });
+
+  static SystemUiOverlayStyle overlayStyleOf(BuildContext context) =>
+      SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness:
+            Theme.of(context).brightness == Brightness.light
+            ? Brightness.dark
+            : Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -37,9 +53,10 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     }
     final appBarLeading =
         leading ??
-        ((ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+        (automaticallyImplyLeading &&
+                (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
             ? IconButton(
-                onPressed: () => context.maybePop(),
+                onPressed: () => Navigator.maybePop(context),
                 icon: const Icon(Icons.arrow_back),
               )
             : null);
@@ -47,8 +64,10 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     return GestureDetector(
       onPanStart: desktop ? (_) => windowManager.startDragging() : null,
       child: AppBar(
-        toolbarHeight: preferredSize.height,
+        toolbarHeight: _toolbarHeight,
         scrolledUnderElevation: 0.0,
+        notificationPredicate: notificationPredicate,
+        bottom: bottom,
         title: title != null
             ? EmbeddedNativeControlArea(
                 requireOffset: needTopOffset,
@@ -70,28 +89,16 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
             : null,
         backgroundColor: backgroundColor,
         automaticallyImplyLeading: false,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness:
-              Theme.of(context).brightness == Brightness.light
-              ? Brightness.dark
-              : Brightness.light,
-          systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarDividerColor: Colors.transparent,
-        ),
+        systemOverlayStyle: overlayStyleOf(context),
       ),
     );
   }
 
+  double get _toolbarHeight =>
+      (toolbarHeight ?? kToolbarHeight) +
+      (needTopOffset ? EmbeddedNativeControlArea.offset : 0.0);
+
   @override
-  Size get preferredSize {
-    // Reserve space for native macOS window controls.
-    final topOffset =
-        Platform.isMacOS &&
-            needTopOffset &&
-            DesktopWindowConfig.showWindowButton
-        ? 22.0
-        : 0.0;
-    return Size.fromHeight((toolbarHeight ?? kToolbarHeight) + topOffset);
-  }
+  Size get preferredSize =>
+      Size.fromHeight(_toolbarHeight + (bottom?.preferredSize.height ?? 0));
 }

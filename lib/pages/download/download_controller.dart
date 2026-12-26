@@ -38,8 +38,7 @@ abstract class _DownloadController with Store {
 
   @observable
   ObservableList<DownloadRecord> records = ObservableList<DownloadRecord>();
-  final ObservableList<String> recordKeys = ObservableList<String>();
-  final ObservableMap<String, DownloadRecord> recordByKey =
+  final ObservableMap<String, DownloadRecord> _recordByKey =
       ObservableMap<String, DownloadRecord>();
 
   final _admissions = AsyncSerialQueue();
@@ -56,9 +55,7 @@ abstract class _DownloadController with Store {
     for (final record in records) {
       bool changed = false;
       for (final entry in record.episodes.entries) {
-        if (entry.value.status == DownloadStatus.downloading ||
-            entry.value.status == DownloadStatus.resolving ||
-            entry.value.status == DownloadStatus.pending) {
+        if (DownloadStatus.isActive(entry.value.status)) {
           entry.value.status = DownloadStatus.paused;
           changed = true;
         }
@@ -273,11 +270,7 @@ abstract class _DownloadController with Store {
         ..clear()
         ..addAll(nextRecords.map(_cloneRecord));
 
-      recordKeys
-        ..clear()
-        ..addAll(nextRecords.map((record) => record.key));
-
-      recordByKey
+      _recordByKey
         ..clear()
         ..addEntries(nextRecords.map(
           (record) => MapEntry(record.key, _cloneRecord(record)),
@@ -289,19 +282,12 @@ abstract class _DownloadController with Store {
     final record = _repository.getRecord(recordKey);
     runInAction(() {
       if (record == null || record.episodes.isEmpty) {
-        recordByKey.remove(recordKey);
-        recordKeys.remove(recordKey);
+        _recordByKey.remove(recordKey);
         records.removeWhere((item) => item.key == recordKey);
         return;
       }
 
-      final snapshot = _cloneRecord(record);
-      recordByKey[recordKey] = snapshot;
-      final keyIndex = recordKeys.indexOf(recordKey);
-      if (keyIndex == -1) {
-        recordKeys.add(recordKey);
-      }
-
+      _recordByKey[recordKey] = _cloneRecord(record);
       final recordIndex = records.indexWhere((item) => item.key == recordKey);
       if (recordIndex == -1) {
         records.add(_cloneRecord(record));
@@ -311,7 +297,8 @@ abstract class _DownloadController with Store {
     });
   }
 
-  DownloadRecord? getRecordSnapshot(String recordKey) => recordByKey[recordKey];
+  DownloadRecord? getRecordSnapshot(String recordKey) =>
+      _recordByKey[recordKey];
 
   DownloadRecord _cloneRecord(DownloadRecord record) {
     return DownloadRecord(
@@ -360,28 +347,35 @@ abstract class _DownloadController with Store {
     return null;
   }
 
-  /// Legacy records have no source ID. Only a matching episode page establishes
-  /// that an episode from one of those records has already been queued.
+  /// Legacy records have no source ID. Only an exact page match can link them
+  /// to a download in the selected source.
+  Iterable<(String, DownloadEpisode)> _sourceEpisodes(
+    int bangumiId,
+    String pluginName,
+    String sourceId,
+  ) sync* {
+    for (final source in <String?>[sourceId, null]) {
+      final key = DownloadRecord.keyFor(bangumiId, pluginName, source);
+      final record = _repository.getRecord(key);
+      if (record == null) continue;
+      for (final episode in record.episodes.values) {
+        if (episode.episodePageUrl.isNotEmpty) yield (key, episode);
+      }
+    }
+  }
+
+  bool _isQueued(DownloadEpisode episode) =>
+      episode.status == DownloadStatus.completed ||
+      DownloadStatus.isActive(episode.status);
+
   Set<String> queuedPageKeys(
     int bangumiId,
     String pluginName,
     String sourceId,
-  ) {
-    final keys = <String>{};
-    for (final source in <String?>[sourceId, null]) {
-      final record = _repository.getRecord(
-        DownloadRecord.keyFor(bangumiId, pluginName, source),
-      );
-      if (record != null) {
-        for (final episode in record.episodes.values) {
-          if (episode.episodePageUrl.isNotEmpty) {
-            keys.add(episodeUrlKey(episode.episodePageUrl));
-          }
-        }
-      }
-    }
-    return keys;
-  }
+  ) => {
+    for (final (_, episode) in _sourceEpisodes(bangumiId, pluginName, sourceId))
+      if (_isQueued(episode)) episodeUrlKey(episode.episodePageUrl),
+  };
 
   String? getLocalVideoPath(DownloadEpisode episode) =>
       _downloadManager.getLocalVideoPath(episode);
@@ -493,12 +487,17 @@ abstract class _DownloadController with Store {
   }) => _admissions.run(() async {
     if (episodePageUrl.isEmpty) return false;
     final recordKey = DownloadRecord.keyFor(bangumiId, pluginName, sourceId);
-    if (queuedPageKeys(
-      bangumiId,
-      pluginName,
-      sourceId,
-    ).contains(episodeUrlKey(episodePageUrl))) {
-      return false;
+    final pageKey = episodeUrlKey(episodePageUrl);
+    (String, int)? retry;
+    for (final (key, episode)
+        in _sourceEpisodes(bangumiId, pluginName, sourceId)) {
+      if (episodeUrlKey(episode.episodePageUrl) != pageKey) continue;
+      if (_isQueued(episode)) return false;
+      retry ??= (key, episode.id);
+    }
+    if (retry case (final key, final id)) {
+      await retryDownload(recordKey: key, episodeId: id);
+      return true;
     }
 
     final record = _repository.getRecord(recordKey) ??
@@ -667,7 +666,7 @@ abstract class _DownloadController with Store {
       bool adBlockerEnabled =
           _repository.getForceAdBlocker() || plugin.adBlocker;
 
-      await _downloadManager.enqueue(DownloadRequest(
+      await _enqueue(DownloadRequest(
         recordKey: request.recordKey,
         bangumiId: request.bangumiId,
         pluginName: request.pluginName,
@@ -680,6 +679,12 @@ abstract class _DownloadController with Store {
     } finally {
       _releaseResolveLease(key, lease);
     }
+  }
+
+  /// Also publishes the pending status set while every slot is taken.
+  Future<void> _enqueue(DownloadRequest request) async {
+    await _downloadManager.enqueue(request);
+    _refreshRecord(request.recordKey);
   }
 
   void _releaseResolveLease(String key, VideoSourceResolverLease lease) {
@@ -791,28 +796,41 @@ abstract class _DownloadController with Store {
     }
   }
 
+  Future<void> toggleRecordDownloads(DownloadRecord record) async {
+    if (!record.episodes.values.any((e) => DownloadStatus.isActive(e.status))) {
+      return resumeAllDownloads(record.key);
+    }
+    _cancelResolveRecord(record.key);
+    await _pauseRecords([?_repository.getRecord(record.key)]);
+    _queueBackgroundNotificationUpdate();
+  }
+
   Future<void> pauseAllDownloads() async {
     KazumiLogger().i('DownloadController: pausing all downloads');
 
     _cancelAllResolves();
-
-    for (final record in records) {
-      for (final entry in record.episodes.entries) {
-        final episode = entry.value;
-        if (episode.status == DownloadStatus.downloading ||
-            episode.status == DownloadStatus.resolving ||
-            episode.status == DownloadStatus.pending) {
-          final recordKey = record.key;
-          _downloadManager.pause(recordKey, entry.key);
-          episode.status = DownloadStatus.paused;
-          await _repository.updateEpisode(recordKey, entry.key, episode);
-        }
-      }
-    }
-
-    refreshRecords();
+    await _pauseRecords(_repository.getAllRecords());
 
     await _backgroundService.stopService();
+  }
+
+  Future<void> _pauseRecords(List<DownloadRecord> records) async {
+    final active = [
+      for (final record in records)
+        for (final MapEntry(key: number, value: episode)
+            in record.episodes.entries)
+          if (DownloadStatus.isActive(episode.status))
+            (record.key, number, episode),
+    ];
+    // Stop every task first, so that none starts in a slot another one frees.
+    for (final (recordKey, number, _) in active) {
+      _downloadManager.pause(recordKey, number);
+    }
+    for (final (recordKey, number, episode) in active) {
+      episode.status = DownloadStatus.paused;
+      await _repository.updateEpisode(recordKey, number, episode);
+    }
+    refreshRecords();
   }
 
   Future<void> retryDownload({
@@ -845,7 +863,7 @@ abstract class _DownloadController with Store {
       bool adBlockerEnabled =
           _repository.getForceAdBlocker() || plugin.adBlocker;
 
-      await _downloadManager.enqueue(DownloadRequest(
+      await _enqueue(DownloadRequest(
         recordKey: recordKey,
           bangumiId: record.bangumiId,
           pluginName: pluginName,
@@ -915,9 +933,7 @@ abstract class _DownloadController with Store {
     }
     for (final entry in episodes.entries) {
       final episode = entry.value;
-      if (episode.status == DownloadStatus.downloading ||
-          episode.status == DownloadStatus.resolving ||
-          episode.status == DownloadStatus.pending) {
+      if (DownloadStatus.isActive(episode.status)) {
         episode.status = DownloadStatus.paused;
         await _repository.updateEpisode(recordKey, entry.key, episode);
       }
@@ -1004,12 +1020,6 @@ abstract class _DownloadController with Store {
         'DownloadController: resumed ${incompleteEpisodes.length} downloads for $recordKey',
       );
     }
-  }
-
-  int completedCount(DownloadRecord record) {
-    return record.episodes.values
-        .where((e) => e.status == DownloadStatus.completed)
-        .length;
   }
 }
 

@@ -134,10 +134,6 @@ String _categoryPath(String location) {
   if (location == '/settings') {
     return '/settings/player';
   }
-  if (_isWithinPath(location, '/settings/bangumi') ||
-      _isWithinPath(location, '/settings/webdav')) {
-    return '/settings/sync';
-  }
   for (final group in _settingsGroups) {
     for (final category in group.categories) {
       if (_isWithinPath(location, category.path)) {
@@ -209,9 +205,24 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  void _goBack() {
-    if (_outletKey.currentState?.maybePop() ?? false) return;
-    _exitSettings();
+  /// Honors PopScope, unlike [RouterOutletState.maybePop].
+  NavigatorState? get _outletNavigator {
+    NavigatorState? navigator;
+    void visit(Element element) {
+      if (element case StatefulElement(state: final NavigatorState state)) {
+        navigator = state;
+      } else {
+        element.visitChildElements(visit);
+      }
+    }
+
+    _outletKey.currentContext?.visitChildElements(visit);
+    return navigator;
+  }
+
+  Future<void> _goBack() async {
+    if (await _outletNavigator?.maybePop() ?? false) return;
+    if (mounted) _exitSettings();
   }
 
   void _exitSettings() {

@@ -24,14 +24,37 @@ class StateIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-        child: ClipPath(
-          clipper: _StateShapeClipper(shape ?? MaterialShapes.cookie4Sided),
-          child: ColoredBox(
-            color: backgroundColor,
-            child: SizedBox.square(
-              dimension: size,
-              child: Icon(icon, size: iconSize, color: foregroundColor),
-            ),
+        child: ShapeBadge(
+          shape: shape ?? MaterialShapes.cookie4Sided,
+          size: size,
+          color: backgroundColor,
+          child: Icon(icon, size: iconSize, color: foregroundColor),
+        ),
+      );
+}
+
+class ShapeBadge extends StatelessWidget {
+  const ShapeBadge({
+    super.key,
+    required this.shape,
+    required this.size,
+    required this.color,
+    required this.child,
+  });
+
+  final RoundedPolygon shape;
+  final double size;
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ClipPath(
+        clipper: _StateShapeClipper(shape),
+        child: ColoredBox(
+          color: color,
+          child: SizedBox.square(
+            dimension: size,
+            child: Center(child: child),
           ),
         ),
       );
@@ -116,6 +139,37 @@ class StateActionButton extends StatelessWidget {
                 label,
               ],
             ),
+    );
+  }
+}
+
+class MediumIconButton extends StatelessWidget {
+  const MediumIconButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+    this.foregroundColor,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final Color? foregroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IconButton.filledTonal(
+      tooltip: tooltip,
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(56),
+        visualDensity: VisualDensity.standard,
+        backgroundColor: colors.surfaceContainerHigh,
+        foregroundColor: foregroundColor ?? colors.onSurfaceVariant,
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon),
     );
   }
 }

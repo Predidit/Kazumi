@@ -274,9 +274,9 @@ class _PluginViewPageState extends State<PluginViewPage> {
             curve: Curves.easeInOutCubicEmphasized,
             alignment: Alignment.topCenter,
             child: _searching || (updates.isEmpty && !_catalogFailed)
-                ? SizedBox(width: double.infinity, height: _searching ? 8 : 0)
+                ? const SizedBox(width: double.infinity, height: 8)
                 : Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                     child: _buildUpdateRow(updates, primary: current == null),
                   ),
           ),

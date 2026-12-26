@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/appbar/drag_to_move_bar.dart';
 import 'package:kazumi/bean/appbar/sys_app_bar.dart';
@@ -47,10 +45,7 @@ class SettingsLargeAppBar extends StatelessWidget {
     final toolbarHeight =
         _toolbarHeight + (embedded ? 0 : EmbeddedNativeControlArea.offset);
     final headline = 44 * scale + (subtitle == null ? 0 : 24 * scale) + 20;
-    // Without a back button the headline shares its row with the actions.
-    final expandedHeight = showBack
-        ? toolbarHeight + headline
-        : math.max(toolbarHeight, 10 + headline);
+    final small = embedded || searchField != null;
     Widget control(Widget child) =>
         EmbeddedNativeControlArea(requireOffset: !embedded, child: child);
     return SliverAppBar(
@@ -60,9 +55,9 @@ class SettingsLargeAppBar extends StatelessWidget {
       centerTitle: false,
       systemOverlayStyle: SysAppBar.overlayStyleOf(context),
       toolbarHeight: toolbarHeight,
-      expandedHeight: searchField == null ? expandedHeight : toolbarHeight,
+      expandedHeight: small ? toolbarHeight : toolbarHeight + headline,
       leading: showBack ? control(BackButton(onPressed: scope?.onBack)) : null,
-      titleSpacing: searchField == null || showBack ? 0 : 16,
+      titleSpacing: embedded ? null : 0,
       title: control(
         searchField ??
             DragToMoveArea(
@@ -70,9 +65,19 @@ class SettingsLargeAppBar extends StatelessWidget {
                 width: double.infinity,
                 child: _CollapseFade(
                   showCollapsed: true,
-                  child: Padding(
-                    padding: EdgeInsets.only(left: showBack ? 0 : 16),
-                    child: Text(title),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title),
+                      if (embedded && subtitle != null)
+                        Text(
+                          subtitle!,
+                          style: text.labelMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -83,10 +88,10 @@ class SettingsLargeAppBar extends StatelessWidget {
         if (showClose) CloseButton(onPressed: () => windowManager.close()),
         if (searchField == null || showClose)
           const SizedBox(width: 8)
-        else if (showBack)
+        else if (!embedded)
           const SizedBox(width: 16),
       ],
-      flexibleSpace: searchField != null
+      flexibleSpace: small
           ? null
           : DragToMoveArea(
               child: ClipRect(
@@ -102,17 +107,12 @@ class SettingsLargeAppBar extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Padding(
-                            padding: EdgeInsets.only(
-                              right: showBack ? 0 : 48.0 * actions.length,
-                            ),
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.displaySmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.displaySmall?.copyWith(
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           if (subtitle != null)

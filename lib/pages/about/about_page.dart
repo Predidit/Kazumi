@@ -104,6 +104,10 @@ class _ProjectHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final embedded = SettingsPaneScope.of(context)?.embedded ?? false;
+    final nameStyle = embedded
+        ? theme.textTheme.headlineSmall
+        : theme.textTheme.displayMedium;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Column(
@@ -113,7 +117,7 @@ class _ProjectHeader extends StatelessWidget {
             header: true,
             child: Text(
               'Kazumi',
-              style: theme.textTheme.displayMedium?.copyWith(
+              style: nameStyle?.copyWith(
                 color: colors.primary,
                 fontWeight: FontWeight.w600,
               ),

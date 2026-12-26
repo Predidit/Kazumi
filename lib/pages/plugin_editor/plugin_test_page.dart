@@ -183,7 +183,7 @@ class _PluginTestPageState extends State<PluginTestPage> {
               ].join(' · '),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               sliver: SliverToBoxAdapter(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -570,7 +570,7 @@ class _StageTile extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 value,
-                style: text.headlineLarge
+                style: (vertical ? text.headlineSmall : text.headlineLarge)
                     ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
               ),
             ),

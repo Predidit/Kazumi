@@ -293,15 +293,13 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   Widget _buildSeasonPicker(BuildContext context,
-      {required bool loading, bool compact = false, bool inAppBar = false}) {
+      {required bool loading, bool inAppBar = false}) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final label = _seasonLabel(_controller.selectedDate);
     final style = inAppBar
-        ? theme.textTheme.titleMedium
-        : compact || MediaQuery.textScalerOf(context).scale(16) > 24
-            ? theme.textTheme.titleLarge
-            : theme.textTheme.headlineMedium;
+        ? theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)
+        : theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w500);
     return Semantics(
       label: '切换放送季度，$label',
       button: true,
@@ -322,9 +320,7 @@ class _TimelinePageState extends State<TimelinePage> {
                   child: Text(label,
                       maxLines: inAppBar ? 1 : null,
                       overflow: inAppBar ? TextOverflow.ellipsis : null,
-                      style: style?.copyWith(
-                          color: colors.onSurface,
-                          fontWeight: FontWeight.w700)),
+                      style: style?.copyWith(color: colors.onSurface)),
                 ),
                 SizedBox(width: inAppBar ? 4 : 12),
                 if (inAppBar)
@@ -353,7 +349,7 @@ class _TimelinePageState extends State<TimelinePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSeasonPicker(context, loading: loading, compact: compact),
+        _buildSeasonPicker(context, loading: loading),
         if (!compact)
           Text(
             loading ? '正在加载放送时间表…' : '$startMonth — ${startMonth + 2} 月 · 每周放送',

@@ -65,12 +65,8 @@ class SettingsDetailScaffold extends StatelessWidget {
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
         toolbarHeight: 64,
-        titleSpacing: paneLeading == null
-            ? 24
-            : NavigationToolbar.kMiddleSpacing,
         leading: paneLeading,
         title: title,
-        titleTextStyle: Theme.of(context).textTheme.headlineSmall,
         actions: actions,
       );
     } else {

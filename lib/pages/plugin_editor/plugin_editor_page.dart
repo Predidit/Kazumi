@@ -509,7 +509,7 @@ class _PluginEditorPageState extends State<PluginEditorPage> {
             leading: CustomScrollView(slivers: [
               appBar,
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 sliver: SliverToBoxAdapter(child: _buildSectionList()),
               ),
             ]),

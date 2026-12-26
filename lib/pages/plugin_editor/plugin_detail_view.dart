@@ -102,6 +102,7 @@ class _PluginDetailViewState extends State<PluginDetailView> {
       });
 
   Widget _buildIdentity(Plugin plugin) {
+    final embedded = SettingsPaneScope.of(context)?.embedded ?? false;
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     return Column(children: [
@@ -110,7 +111,8 @@ class _PluginDetailViewState extends State<PluginDetailView> {
       Text(
         plugin.name,
         textAlign: TextAlign.center,
-        style: text.displaySmall?.copyWith(fontWeight: FontWeight.w700),
+        style: (embedded ? text.headlineSmall : text.displaySmall)
+            ?.copyWith(fontWeight: FontWeight.w700),
       ),
       if (plugin.baseUrl.isNotEmpty) ...[
         const SizedBox(height: 4),
@@ -292,6 +294,7 @@ class _Fact extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
+    final embedded = SettingsPaneScope.of(context)?.embedded ?? false;
     final foreground =
         highlighted ? colors.onPrimaryContainer : colors.onSurface;
     return MergeSemantics(
@@ -320,7 +323,7 @@ class _Fact extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Text(
                 value,
-                style: text.headlineSmall
+                style: (embedded ? text.titleMedium : text.headlineSmall)
                     ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
               ),
             ),

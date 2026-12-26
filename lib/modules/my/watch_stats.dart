@@ -48,10 +48,9 @@ final class WatchStats {
       if (history.progresses.isEmpty) continue;
       final bangumiId = history.bangumiItem.id;
       watchedBangumiIds.add(bangumiId);
-      for (final MapEntry(key: episode, value: progress)
-          in history.progresses.entries) {
+      for (final progress in history.progresses.values) {
         lastPlayed.update(
-          (bangumiId, episode),
+          (bangumiId, progress.episode),
           (value) => math.max(value, progress.updatedAtMs),
           ifAbsent: () => progress.updatedAtMs,
         );

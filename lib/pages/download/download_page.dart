@@ -37,7 +37,7 @@ class _DownloadPageState extends State<DownloadPage> {
 
   Future<void> _resumeAll(List<DownloadRecord> records) async {
     for (final record in records) {
-      await _controller.resumeAllDownloads(record.bangumiId, record.pluginName);
+      await _controller.resumeAllDownloads(record.key);
     }
   }
 
@@ -140,8 +140,7 @@ class _DownloadPageState extends State<DownloadPage> {
       var speed = 0.0;
       for (final record in records) {
         for (final episode in record.episodes.values) {
-          speed += _controller.getSpeed(
-              record.bangumiId, record.pluginName, episode.episodeNumber);
+          speed += _controller.getSpeed(record.key, episode.id);
         }
       }
       return [

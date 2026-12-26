@@ -174,7 +174,7 @@ class DownloadRecordTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                record.bangumiName,
+                record.displayName,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: text.titleMedium?.copyWith(

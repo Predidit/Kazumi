@@ -2,6 +2,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kazumi/utils/episode_url.dart';
 
 void main() {
+  test('章节回退只在原站请求地址改变时重试', () {
+    const base = 'https://new.test';
+    const page = 'http://new.test/play/1';
+    String? retry(String source) => chapterSourceFallback(source, page, base);
+    expect(retry('http://new.test/show'), isNull);
+    expect(retry('//new.test/show'), isNull);
+    expect(retry('https://other.test/show'), isNull);
+    expect(retry('https://new.test:8443/show'), '$base/show');
+    expect(
+      chapterSourceFallback(
+        'http://old.test/show/?s=2#ep', 'http://old.test/1', base,
+      ),
+      '$base/show/?s=2#ep',
+    );
+  });
+
   group('normalizeEpisodeUrl', () {
     const baseUrl = 'https://www.example.com';
 

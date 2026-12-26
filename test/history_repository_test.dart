@@ -5,9 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/bangumi/bangumi_tag.dart';
+import 'package:kazumi/modules/download/download_module.dart';
 import 'package:kazumi/modules/history/history_module.dart';
+import 'package:kazumi/modules/history/history_migration.dart';
+import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/repositories/history_repository.dart';
 import 'package:kazumi/services/storage/history_storage_coordinator.dart';
+import 'package:kazumi/services/storage/storage.dart';
 
 void main() {
   late Directory tempDir;
@@ -73,6 +77,7 @@ void main() {
         'plugin',
         item,
         entryKind: HistoryEntryKind.online,
+        source: 'https://example.com/source',
       );
       final offline = repository.getHistory(
         'plugin',
@@ -84,20 +89,100 @@ void main() {
       expect(offline, isNotNull);
       expect(online!.lastSrc, 'https://example.com/source');
       expect(online.episodePageUrl, '/online/1');
-      expect(online.progresses[1]!.progress.inSeconds, 10);
+      expect(online.lastProgress!.progress.inSeconds, 10);
       expect(offline!.lastSrc, isEmpty);
       expect(offline.episodePageUrl, '/offline/1');
-      expect(offline.progresses[1]!.progress.inSeconds, 20);
-      expect(online.key, History.getKey('plugin', item));
-      expect(
-        offline.key,
-        History.getKey(
-          'plugin',
-          item,
-          entryKind: HistoryEntryKind.offline,
-        ),
-      );
+      expect(offline.lastProgress!.progress.inSeconds, 20);
+      expect(online.key, isNot(offline.key));
     });
+
+    HistoryRepository testRepository() => HistoryRepository(
+      historiesBox: historiesBox,
+      privateModeReader: () => privateMode,
+      progressSyncAppender: _noopHistorySync,
+      deleteSyncAppender: _noopDeleteSync,
+      clearSyncAppender: _noopClearSync,
+    );
+
+    PlaybackHistoryIdentity offlineEpisode(BangumiItem item, String key) =>
+        PlaybackHistoryIdentity.offline(
+          bangumiItem: item,
+          pluginName: 'plugin',
+          recordKey: key,
+          episodeNumber: 1,
+          episodeTitle: 'EP1',
+          road: 0,
+          episodePageUrl: key.isEmpty ? '/ep1' : '/$key/1',
+        );
+
+    test('two offline sources resume episode one at their own positions', () async {
+      final repository = testRepository();
+      final item = _item(1);
+      final positions = {
+        DownloadRecord.keyFor(1, 'plugin', 'A'): 19,
+        DownloadRecord.keyFor(1, 'plugin', 'B'): 4,
+      };
+      for (final entry in positions.entries) {
+        await repository.updateHistory(
+          identity: offlineEpisode(item, entry.key),
+          progress: Duration(seconds: entry.value),
+        );
+      }
+      expect(repository.getAllHistories(), hasLength(2));
+      for (final entry in positions.entries) {
+        final progress = repository.findProgress(
+          item, 'plugin', 1,
+          source: entry.key,
+          episodePageUrl: '/${entry.key}/1',
+          entryKind: HistoryEntryKind.offline,
+        );
+        expect(progress?.progress.inSeconds, entry.value);
+      }
+    });
+
+    test(
+      'only the matching legacy download can resume an archived slot',
+      () async {
+        final repository = testRepository();
+        final item = _item(1);
+        final old = History(
+          item, 2, 'plugin', DateTime(2026, 3), '', 'EP2',
+          entryKind: HistoryEntryKind.offline, episodePageUrl: '/ep2',
+        );
+        old.progresses[1] = Progress(1, 0, 600000,
+            updatedAtMs: DateTime(2026, 2).millisecondsSinceEpoch);
+        old.progresses[2] = Progress(2, 0, 180000);
+        await historiesBox.put(old.key, old);
+        await GStorage.migrateHistoryBox(historiesBox);
+
+        Progress? lookup({
+          String source = '',
+          int episode = 1,
+          int road = 0,
+          DateTime? completedAt,
+        }) => repository.findProgress(
+          item,
+          'plugin',
+          1,
+          source: source,
+          entryKind: HistoryEntryKind.offline,
+          episodePageUrl: '/ep1',
+          legacySlot: (episode: episode, road: road, completedAt: completedAt),
+        );
+        expect(lookup()?.progress.inSeconds, 600);
+        expect(lookup(completedAt: DateTime(2026))?.progress.inSeconds, 600);
+        expect(lookup(source: DownloadRecord.keyFor(1, 'plugin', 'B')), isNull);
+        expect(lookup(episode: 2), isNull);
+        expect(lookup(road: 1), isNull);
+        expect(lookup(completedAt: DateTime(2026, 4)), isNull);
+
+        await repository.updateHistory(
+          identity: offlineEpisode(item, ''),
+          progress: Duration.zero,
+        );
+        expect(lookup()?.progress, Duration.zero);
+      },
+    );
 
     test('does not overwrite existing online source with an empty value',
         () async {
@@ -140,15 +225,103 @@ void main() {
         'plugin',
         item,
         entryKind: HistoryEntryKind.online,
+        source: 'https://example.com/source',
       );
 
       expect(history, isNotNull);
       expect(history!.lastSrc, 'https://example.com/source');
-      expect(history.lastWatchEpisode, 2);
-      expect(history.lastWatchEpisodeName, 'EP2');
-      expect(history.episodePageUrl, '/online/2');
-      expect(history.progresses[2]!.progress.inSeconds, 30);
+      expect(history.lastWatchEpisode, 1);
+      expect(history.episodePageUrl, '/online/1');
+      expect(history.lastProgress!.progress.inSeconds, 10);
+      expect(repository.getAllHistories(), hasLength(1));
     });
+
+    test('season progress survives domain changes, reordering and restart',
+        () async {
+      final repository = testRepository();
+      final item = _item(1);
+      Future<void> watch(String season, String page, int number, int seconds) =>
+          repository.updateHistory(
+              identity: PlaybackHistoryIdentity.online(
+                  bangumiItem: item,
+                  pluginName: 'sorani',
+                  episodeNumber: number,
+                  episodeTitle: 'EP$number',
+                  road: 0,
+                  onlineBangumiSrc: season,
+                  sourceTitle: season,
+                  episodePageUrl: page),
+              progress: Duration(seconds: seconds));
+      const old = 'http://old.test/season/1/';
+      const current = 'https://new.test/season/1';
+      await watch(old, 'http://old.test/a', 1, 600);
+      await watch('/season/2', '/b', 1, 180);
+      final second = repository.getHistory('sorani', item, source: '/season/2')!;
+      expect(second.lastProgress!.progress.inSeconds, 180);
+      expect(DownloadRecord.keyFor(1, 'sorani', old),
+          DownloadRecord.keyFor(1, 'sorani', current));
+      Progress? find(int episode, String page) => repository.findProgress(
+        item, 'sorani', episode, source: current, episodePageUrl: page,
+      );
+      expect(find(1, '/inserted'), isNull);
+      expect(find(2, 'https://new.test/a/')?.progress.inSeconds, 600);
+      await watch(current, '/inserted', 1, 8);
+      await watch(current, '/a/', 2, 610);
+      final first = repository.getHistory('sorani', item, source: current)!;
+      expect(first.episodePageUrl, '/a/');
+      expect(first.progresses.length, 2);
+      final roads = [
+        Road(
+            name: 'replacement',
+            data: ['/inserted', 'https://new.test/a'],
+            identifier: ['New', 'Episode 1'])
+      ];
+      expect(Road.locatePage(roads, first.episodePageUrl, 1),
+          (road: 0, episode: 2));
+      expect(Road.locatePage(roads, '/gone', 0), isNull);
+      expect(Road.locatePage([...roads, ...roads], '/a', 2), isNull);
+      await repository.deleteHistory(second);
+      await historiesBox.close();
+      historiesBox = await Hive.openBox<History>('histories');
+      expect(historiesBox.values.single.lastProgress!.progress.inSeconds, 610);
+    });
+
+    test(
+      'Hive import only attributes the last page and can be retried',
+      () async {
+        final h = History(
+          _item(7),
+          2,
+          'sorani',
+          DateTime.fromMillisecondsSinceEpoch(300),
+          '/season2',
+          'EP2',
+          episodePageUrl: '/season2/ep2/',
+        )..progresses = {
+            1: Progress(1, 0, 100, updatedAtMs: 100),
+            2: Progress(2, 0, 200, updatedAtMs: 300),
+          };
+        final key = History.legacyKey(h.adapterName, h.bangumiItem);
+        await GStorage.discardHistoryBackup(historiesBox);
+        await historiesBox.put(key, h);
+        await GStorage.migrateHistoryBox(historiesBox);
+        final backup = File('${historiesBox.path}.v1.bak');
+        final original = await backup.readAsBytes();
+        await historiesBox.put(key, h);
+        await importHistory(historiesBox, h);
+        await GStorage.migrateHistoryBox(historiesBox);
+        expect(await backup.readAsBytes(), original);
+        await GStorage.migrateHistoryBox(historiesBox, atStartup: true);
+        expect(await backup.exists(), isFalse);
+        expect(historiesBox.length, 2);
+        final scoped = historiesBox.values.singleWhere((h) => h.usesPages);
+        expect(scoped.episodePageUrl, '/season2/ep2/');
+        expect(scoped.progresses.keys, ['page:/season2/ep2']);
+        final legacy = historiesBox.values.singleWhere((h) => !h.usesPages);
+        expect(legacy.progresses.keys, [1]);
+        expect(legacy.episodePageUrl, isEmpty);
+      },
+    );
 
     test('does not record history when private mode is enabled', () async {
       privateMode = true;
@@ -175,7 +348,10 @@ void main() {
       );
 
       expect(historiesBox.values, isEmpty);
-      expect(repository.getHistory('plugin', item), isNull);
+      expect(
+          repository.getHistory('plugin', item,
+              source: 'https://example.com/source'),
+          isNull);
     });
 
     test('stores zero progress when position is near the end of the video',
@@ -203,24 +379,27 @@ void main() {
         progress: const Duration(minutes: 23, seconds: 57),
         duration: const Duration(minutes: 24),
       );
-      var history = repository.getHistory('plugin', item);
-      expect(history!.progresses[1]!.progress, Duration.zero);
+      var history = repository.getHistory('plugin', item,
+          source: 'https://example.com/source');
+      expect(history!.lastProgress!.progress, Duration.zero);
 
       await repository.updateHistory(
         identity: identity,
         progress: const Duration(minutes: 20),
         duration: const Duration(minutes: 24),
       );
-      history = repository.getHistory('plugin', item);
-      expect(history!.progresses[1]!.progress, const Duration(minutes: 20));
+      history = repository.getHistory('plugin', item,
+          source: 'https://example.com/source');
+      expect(history!.lastProgress!.progress, const Duration(minutes: 20));
 
       await repository.updateHistory(
         identity: identity,
         progress: const Duration(minutes: 23, seconds: 57),
       );
-      history = repository.getHistory('plugin', item);
+      history = repository.getHistory('plugin', item,
+          source: 'https://example.com/source');
       expect(
-        history!.progresses[1]!.progress,
+        history!.lastProgress!.progress,
         const Duration(minutes: 23, seconds: 57),
       );
     });

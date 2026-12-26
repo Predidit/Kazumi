@@ -123,7 +123,7 @@ void main() {
       recordKey: 'record',
       bangumiId: 1,
       pluginName: 'test',
-      episodeNumber: 1,
+      episodeId: 1,
       m3u8Url: 'http://127.0.0.1:${server.port}/video.mp4',
       httpHeaders: {},
       adBlockerEnabled: false,

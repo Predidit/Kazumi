@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart' show IconData, Icons;
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
@@ -75,6 +76,8 @@ class SyncProgress {
 /// Lives as long as the app, so a run continues after its page closes.
 abstract class _SyncSettingsController with Store {
   _SyncSettingsController(this._collect, this._webDav, this._danmakuShieldSync);
+
+  static const _localSyncError = '无法读写本地同步文件，请检查存储空间和读写权限后重试。';
 
   final CollectController _collect;
   final WebDav _webDav;
@@ -182,7 +185,8 @@ abstract class _SyncSettingsController with Store {
       return true;
     } catch (e) {
       KazumiLogger().w('WebDav: connection from settings failed', error: e);
-      _webDavError = '连接失败，请检查网络或服务器配置';
+      _webDavError =
+          e is FileSystemException ? _localSyncError : '连接失败，请检查网络或服务器配置';
       return false;
     } finally {
       _connectingWebDav = false;
@@ -199,7 +203,11 @@ abstract class _SyncSettingsController with Store {
         ? await _toggleBangumi(enabled)
         : await _toggleWebDav(item, enabled);
     _enabling = null;
-    if (!applied) _errors[item] = item._connectionError;
+    if (!applied) {
+      _errors[item] = item == SyncItem.bangumi
+          ? item._connectionError
+          : _webDavError ?? item._connectionError;
+    }
     if (applied && enabled && item == SyncItem.danmakuShield) {
       await _sync({item});
     }
@@ -257,7 +265,7 @@ abstract class _SyncSettingsController with Store {
       }
       final error = item == SyncItem.bangumi || webDavReady!
           ? await _run(step)
-          : item._connectionError;
+          : _webDavError ?? item._connectionError;
       if (error == null) {
         _synced.add(item);
       } else {
@@ -306,7 +314,9 @@ abstract class _SyncSettingsController with Store {
       }
     } catch (e) {
       KazumiLogger().w('Sync: ${step.name} failed', error: e);
-      error = '同步失败，请检查网络或服务器配置';
+      error = step.item != SyncItem.bangumi && e is FileSystemException
+          ? _localSyncError
+          : '同步失败，请检查网络或服务器配置';
     }
     return error;
   }

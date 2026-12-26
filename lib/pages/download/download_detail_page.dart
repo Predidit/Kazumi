@@ -56,15 +56,13 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
         _selected.clear();
       });
 
-  void _toggleSelection(int episodeNumber) => setState(() {
-        if (!_selected.remove(episodeNumber)) _selected.add(episodeNumber);
+  void _toggleSelection(int episodeId) => setState(() {
+        if (!_selected.remove(episodeId)) _selected.add(episodeId);
       });
 
   void _play(DownloadEpisode episode) {
     final record = _record;
-    if (_controller.getLocalVideoPath(
-            record.bangumiId, record.pluginName, episode.episodeNumber) ==
-        null) {
+    if (_controller.getLocalVideoPath(episode) == null) {
       KazumiDialog.showToast(message: '本地文件不存在');
       return;
     }
@@ -89,23 +87,25 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
           info: '',
         ),
         pluginName: record.pluginName,
+        sourceTitle: record.displayName,
+        recordKey: record.key,
+        episodeId: episode.id,
         episodeNumber: episode.episodeNumber,
         road: episode.road,
-        downloadedEpisodes: _controller.getCompletedEpisodes(
-            record.bangumiId, record.pluginName),
+        downloadedEpisodes: record.completedEpisodes,
       ),
     );
   }
 
-  Future<void> _delete(Set<int> episodeNumbers) async {
+  Future<void> _delete(Set<int> episodeIds) async {
     final record = _record;
-    final whole = episodeNumbers.containsAll(record.episodes.keys);
+    final whole = episodeIds.containsAll(record.episodes.keys);
     final confirmed = await KazumiDialog.show<bool>(
       context: context,
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.delete_outline_rounded),
-        title: Text(whole ? '删除全部下载？' : '删除 ${episodeNumbers.length} 集？'),
-        content: Text('「${record.bangumiName}」的'
+        title: Text(whole ? '删除全部下载？' : '删除 ${episodeIds.length} 集？'),
+        content: Text('「${record.displayName}」的'
             '${whole ? '下载记录和' : ''}视频文件将被移除，无法撤销。'),
         actions: [
           TextButton(
@@ -127,11 +127,10 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
     setState(() => _deleting = true);
     try {
       if (whole) {
-        await _controller.deleteRecord(record.bangumiId, record.pluginName);
+        await _controller.deleteRecord(record.key);
       } else {
-        for (final episodeNumber in episodeNumbers) {
-          await _controller.deleteEpisode(
-              record.bangumiId, record.pluginName, episodeNumber);
+        for (final episodeId in episodeIds) {
+          await _controller.deleteEpisode(record.key, episodeId);
         }
       }
       if (!mounted) return;
@@ -212,7 +211,7 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
             child: child,
           ),
         ),
-        child: Text(_record.bangumiName),
+        child: Text(_record.displayName),
       );
 
   Widget _buildHeader() {
@@ -237,7 +236,7 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
                     Semantics(
                       header: true,
                       child: Text(
-                        _record.bangumiName,
+                        _record.displayName,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: text.headlineSmall
@@ -337,16 +336,16 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
     required bool first,
     required bool last,
   }) {
-    final number = episode.episodeNumber;
-    final selected = _selected.contains(number);
+    final episodeId = episode.id;
+    final selected = _selected.contains(episodeId);
     final completed = episode.status == DownloadStatus.completed;
     return SplitListRow(
-      key: ValueKey(number),
+      key: ValueKey(episodeId),
       first: first,
       last: last,
       selected: selected,
       onTap: _selecting
-          ? () => _toggleSelection(number)
+          ? () => _toggleSelection(episodeId)
           : completed
               ? () => _play(episode)
               : null,
@@ -354,7 +353,7 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
           ? null
           : () => setState(() {
                 _selecting = true;
-                _selected.add(number);
+                _selected.add(episodeId);
               }),
       child: Semantics(
         selected: _selecting ? selected : null,
@@ -378,7 +377,7 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
     );
     final status = _statusOf(episode);
     final action = _selecting ? null : _actionOf(episode);
-    final selected = _selected.contains(episode.episodeNumber);
+    final selected = _selected.contains(episode.id);
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
@@ -453,8 +452,7 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
       case DownloadStatus.completed:
         return episode.totalBytes > 0 ? formatBytes(episode.totalBytes) : '';
       case DownloadStatus.downloading:
-        final speed = _controller.getSpeed(
-            _record.bangumiId, _record.pluginName, episode.episodeNumber);
+        final speed = _controller.getSpeed(_record.key, episode.id);
         return speed > 0 ? '$percent · ${formatSpeed(speed)}' : percent;
       case DownloadStatus.resolving:
         return '正在解析视频源';
@@ -468,12 +466,11 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
   }
 
   Widget? _actionOf(DownloadEpisode episode) {
-    final id = _record.bangumiId;
-    final plugin = _record.pluginName;
-    final number = episode.episodeNumber;
-    void retry() => _controller.retryDownload(
-        bangumiId: id, pluginName: plugin, episodeNumber: number);
-    void pause() => _controller.pauseDownload(id, plugin, number);
+    final recordKey = _record.key;
+    final episodeId = episode.id;
+    void retry() =>
+        _controller.retryDownload(recordKey: recordKey, episodeId: episodeId);
+    void pause() => _controller.pauseDownload(recordKey, episodeId);
     final (tooltip, icon, onPressed) = switch (episode.status) {
       DownloadStatus.downloading || DownloadStatus.resolving => (
           '暂停',
@@ -486,7 +483,7 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
           '优先下载',
           Icons.vertical_align_top_rounded,
           () => _controller.priorityDownload(
-              bangumiId: id, pluginName: plugin, episodeNumber: number)
+              recordKey: recordKey, episodeId: episodeId)
         ),
       _ => (null, null, null),
     };
@@ -499,16 +496,16 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
   }
 
   Widget _buildToolbar() {
-    final numbers = _record.episodes.keys.toSet();
-    final selected = _selected.intersection(numbers);
-    final all = selected.length == numbers.length;
+    final episodeIds = _record.episodes.keys.toSet();
+    final selected = _selected.intersection(episodeIds);
+    final all = selected.length == episodeIds.length;
     return SelectionToolbar(
       label: '已选 ${selected.length} 集',
       allSelected: all,
       onClose: _leaveSelection,
       onToggleAll: () => setState(() {
         _selected.clear();
-        if (!all) _selected.addAll(numbers);
+        if (!all) _selected.addAll(episodeIds);
       }),
       onDelete: selected.isEmpty || _deleting ? null : () => _delete(selected),
     );

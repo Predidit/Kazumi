@@ -560,11 +560,6 @@ class SettingsKeys {
     0,
     group: SettingGroup.sync,
   );
-  static const historySyncSnapshotInitialized = SettingKey<bool>(
-    _SettingBoxKey.historySyncSnapshotInitialized,
-    false,
-    group: SettingGroup.sync,
-  );
   static const playerControllerLayerDisappearTime = SettingKey<int>(
     'playerControllerLayerDisappearTime',
     4000,
@@ -684,7 +679,6 @@ class SettingsKeys {
     brightnessVolumeGesture,
     historySyncDeviceId,
     historySyncSequence,
-    historySyncSnapshotInitialized,
     playerControllerLayerDisappearTime,
     defaultVolume,
     playerMuted,
@@ -789,6 +783,5 @@ class _SettingBoxKey {
       bangumiImmediateSyncToastEnable = 'bangumiImmediateSyncToastEnable',
       brightnessVolumeGesture = 'brightnessVolumeGesture',
       historySyncDeviceId = 'historySyncDeviceId',
-      historySyncSequence = 'historySyncSequence',
-      historySyncSnapshotInitialized = 'historySyncSnapshotInitialized';
+      historySyncSequence = 'historySyncSequence';
 }

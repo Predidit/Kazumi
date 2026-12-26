@@ -17,6 +17,8 @@ import 'package:kazumi/request/apis/danmaku_api.dart';
 import 'package:mobx/mobx.dart';
 import 'package:path/path.dart' as path;
 
+import 'package:kazumi/utils/async_serial_queue.dart';
+
 part 'download_controller.g.dart';
 
 class DownloadController = _DownloadController with _$DownloadController;
@@ -39,6 +41,7 @@ abstract class _DownloadController with Store {
   final ObservableMap<String, DownloadRecord> _recordByKey =
       ObservableMap<String, DownloadRecord>();
 
+  final _admissions = AsyncSerialQueue();
   final List<_ResolveRequest> _resolveQueue = [];
   final Map<String, VideoSourceResolverLease> _activeResolveLeases = {};
   bool _isBackgroundServiceInitialized = false;
@@ -134,22 +137,28 @@ abstract class _DownloadController with Store {
   DateTime _lastUiUpdateTime = DateTime.now();
   static const _uiUpdateInterval = Duration(milliseconds: 500);
 
-  void _onDownloadProgress(String recordKey, int episodeNumber,
+  void _onDownloadProgress(
+    String recordKey,
+    int episodeId,
       DownloadEpisode episode, double speed) {
     final record = _repository.getRecord(recordKey);
-    if (record == null || !record.episodes.containsKey(episodeNumber)) {
+    if (record == null ||
+        record.episodes[episodeId]?.episodePageUrl != episode.episodePageUrl) {
       return;
     }
-    _repository.updateEpisode(recordKey, episodeNumber, episode);
+    _repository.updateEpisode(recordKey, episodeId, episode);
 
     // 下载目录在实际开始下载时才创建，排队或暂停后恢复的剧集统一在完成时缓存弹幕
     if (episode.status == DownloadStatus.completed &&
         GStorage.getSetting(SettingsKeys.downloadDanmaku)) {
       _fetchAndCacheDanmakuAsync(
-          record.bangumiId, episodeNumber, episode.downloadDirectory);
+        record.bangumiId,
+        episode.episodeNumber,
+        episode.downloadDirectory,
+      );
     }
 
-    final key = '${recordKey}_$episodeNumber';
+    final key = '${recordKey}_$episodeId';
 
     final isFinalState = episode.status == DownloadStatus.completed ||
         episode.status == DownloadStatus.failed ||
@@ -245,8 +254,8 @@ abstract class _DownloadController with Store {
     );
   }
 
-  double getSpeed(int bangumiId, String pluginName, int episodeNumber) {
-    final key = '${pluginName}_${bangumiId}_$episodeNumber';
+  double getSpeed(String recordKey, int episodeId) {
+    final key = '${recordKey}_$episodeId';
     return _speeds[key] ?? 0.0;
   }
 
@@ -304,6 +313,8 @@ abstract class _DownloadController with Store {
         ),
       ),
       record.createdAt,
+      sourceId: record.sourceId,
+      sourceTitle: record.sourceTitle,
     );
   }
 
@@ -323,6 +334,7 @@ abstract class _DownloadController with Store {
       episode.errorMessage,
       episode.totalBytes,
       episode.episodePageUrl,
+      storageId: episode.storageId,
       danmakuData: episode.danmakuData,
       danDanBangumiID: episode.danDanBangumiID,
     );
@@ -335,30 +347,38 @@ abstract class _DownloadController with Store {
     return null;
   }
 
-  DownloadRecord? getRecord(int bangumiId, String pluginName) {
-    return _repository.getRecordByBangumiId(bangumiId, pluginName);
+  /// Legacy records have no source ID. Only an exact page match can link them
+  /// to a download in the selected source.
+  Iterable<(String, DownloadEpisode)> _sourceEpisodes(
+    int bangumiId,
+    String pluginName,
+    String sourceId,
+  ) sync* {
+    for (final source in <String?>[sourceId, null]) {
+      final key = DownloadRecord.keyFor(bangumiId, pluginName, source);
+      final record = _repository.getRecord(key);
+      if (record == null) continue;
+      for (final episode in record.episodes.values) {
+        if (episode.episodePageUrl.isNotEmpty) yield (key, episode);
+      }
+    }
   }
 
-  DownloadEpisode? getEpisode(
-      int bangumiId, String pluginName, int episodeNumber) {
-    return _repository.getEpisode(bangumiId, pluginName, episodeNumber);
-  }
+  bool _isQueued(DownloadEpisode episode) =>
+      episode.status == DownloadStatus.completed ||
+      DownloadStatus.isActive(episode.status);
 
-  DownloadEpisode? getEpisodeByUrl(
-      int bangumiId, String pluginName, String episodePageUrl) {
-    return _repository.getEpisodeByUrl(bangumiId, pluginName, episodePageUrl);
-  }
+  Set<String> queuedPageKeys(
+    int bangumiId,
+    String pluginName,
+    String sourceId,
+  ) => {
+    for (final (_, episode) in _sourceEpisodes(bangumiId, pluginName, sourceId))
+      if (_isQueued(episode)) episodeUrlKey(episode.episodePageUrl),
+  };
 
-  String? getLocalVideoPath(
-      int bangumiId, String pluginName, int episodeNumber) {
-    final episode =
-        _repository.getEpisode(bangumiId, pluginName, episodeNumber);
-    return _downloadManager.getLocalVideoPath(episode);
-  }
-
-  List<DownloadEpisode> getCompletedEpisodes(int bangumiId, String pluginName) {
-    return _repository.getCompletedEpisodes(bangumiId, pluginName);
-  }
+  String? getLocalVideoPath(DownloadEpisode episode) =>
+      _downloadManager.getLocalVideoPath(episode);
 
   /// 弹幕文件路径
   String _danmakuFilePath(String downloadDirectory) {
@@ -409,9 +429,10 @@ abstract class _DownloadController with Store {
   }
 
   Future<List<DanmakuEntry>?> getCachedDanmakus(
-      int bangumiId, String pluginName, int episodeNumber) async {
-    final episode =
-        _repository.getEpisode(bangumiId, pluginName, episodeNumber);
+    String recordKey,
+    int episodeId,
+  ) async {
+    final episode = _repository.getRecord(recordKey)?.episodes[episodeId];
     if (episode == null) return null;
 
     // 从文件读取
@@ -424,16 +445,14 @@ abstract class _DownloadController with Store {
   }
 
   Future<void> updateCachedDanmakus(
-    int bangumiId,
-    String pluginName,
-    int episodeNumber,
+    String recordKey,
+    int episodeId,
     List<DanmakuEntry> danmakus,
     int danDanBangumiID,
   ) async {
-    final recordKey = '${pluginName}_$bangumiId';
     final record = _repository.getRecord(recordKey);
     if (record == null) return;
-    final episode = record.episodes[episodeNumber];
+    final episode = record.episodes[episodeId];
     if (episode == null) return;
 
     try {
@@ -443,27 +462,43 @@ abstract class _DownloadController with Store {
       // 确保 Hive 中不存储弹幕大数据
       if (episode.danmakuData.isNotEmpty) {
         episode.danmakuData = '';
-        await _repository.updateEpisode(recordKey, episodeNumber, episode);
+        await _repository.updateEpisode(recordKey, episodeId, episode);
       }
       KazumiLogger().i(
-          'DownloadController: updated cached danmakus for episode $episodeNumber');
+        'DownloadController: updated cached danmakus for episode $episodeId',
+      );
     } catch (e) {
       KazumiLogger()
           .w('DownloadController: failed to update cached danmaku', error: e);
     }
   }
 
-  Future<void> startDownload({
+  Future<bool> startDownload({
     required int bangumiId,
     required String bangumiName,
     required String bangumiCover,
     required String pluginName,
+    required String sourceId,
+    required String sourceTitle,
     required int episodeNumber,
     required String episodeName,
     required int road,
     required String episodePageUrl,
-  }) async {
-    final recordKey = '${pluginName}_$bangumiId';
+  }) => _admissions.run(() async {
+    if (episodePageUrl.isEmpty) return false;
+    final recordKey = DownloadRecord.keyFor(bangumiId, pluginName, sourceId);
+    final pageKey = episodeUrlKey(episodePageUrl);
+    (String, int)? retry;
+    for (final (key, episode)
+        in _sourceEpisodes(bangumiId, pluginName, sourceId)) {
+      if (episodeUrlKey(episode.episodePageUrl) != pageKey) continue;
+      if (_isQueued(episode)) return false;
+      retry ??= (key, episode.id);
+    }
+    if (retry case (final key, final id)) {
+      await retryDownload(recordKey: key, episodeId: id);
+      return true;
+    }
 
     final record = _repository.getRecord(recordKey) ??
         DownloadRecord(
@@ -473,28 +508,11 @@ abstract class _DownloadController with Store {
           pluginName,
           {},
           DateTime.now(),
+          sourceId: sourceId,
+          sourceTitle: sourceTitle,
         );
 
-    if (episodePageUrl.isNotEmpty) {
-      final urlKey = episodeUrlKey(episodePageUrl);
-      for (final entry in record.episodes.entries) {
-        if (episodeUrlKey(entry.value.episodePageUrl) == urlKey) {
-          final status = entry.value.status;
-          if (status == DownloadStatus.paused ||
-              status == DownloadStatus.failed) {
-            return retryDownload(
-              bangumiId: bangumiId,
-              pluginName: pluginName,
-              episodeNumber: entry.key,
-            );
-          }
-          KazumiLogger().i(
-              'DownloadController: episode URL already exists at position ${entry.key}, skipping');
-          return;
-        }
-      }
-    }
-
+    final episodeId = record.availableEpisodeId(episodeNumber);
     final episode = DownloadEpisode(
       episodeNumber,
       episodeName,
@@ -510,21 +528,23 @@ abstract class _DownloadController with Store {
       '',
       0,
       episodePageUrl,
+      storageId: episodeId,
     );
 
-    record.episodes[episodeNumber] = episode;
+    record.episodes[episodeId] = episode;
     await _repository.putRecord(record);
-    refreshRecords();
+    _refreshRecord(recordKey);
 
     _resolveQueue.add(_ResolveRequest(
       recordKey: recordKey,
       bangumiId: bangumiId,
       pluginName: pluginName,
-      episodeNumber: episodeNumber,
+      episodeId: episodeId,
       episodePageUrl: episodePageUrl,
     ));
     _processResolveQueue();
-  }
+    return true;
+  });
 
   void _processResolveQueue() {
     if (_resolveQueue.isEmpty) return;
@@ -536,7 +556,7 @@ abstract class _DownloadController with Store {
     var index = 0;
     while (index < _resolveQueue.length) {
       final request = _resolveQueue[index];
-      final key = _resolveTaskKey(request.recordKey, request.episodeNumber);
+      final key = _resolveTaskKey(request.recordKey, request.episodeId);
 
       if (_activeResolveLeases.containsKey(key)) {
         index++;
@@ -554,20 +574,22 @@ abstract class _DownloadController with Store {
 
   Future<void> _resolveAndEnqueue(
       _ResolveRequest request, VideoSourceResolverLease lease) async {
-    final key = _resolveTaskKey(request.recordKey, request.episodeNumber);
+    final key = _resolveTaskKey(request.recordKey, request.episodeId);
     var wasCancelled = false;
 
     try {
       final plugin = _findPlugin(request.pluginName);
       if (plugin == null) {
-        _failEpisode(request.recordKey, request.episodeNumber,
+        _failEpisode(
+          request.recordKey,
+          request.episodeId,
             '找不到插件 ${request.pluginName}');
         return;
       }
 
       final record = _repository.getRecord(request.recordKey);
       if (record == null) return;
-      final episode = record.episodes[request.episodeNumber];
+      final episode = record.episodes[request.episodeId];
       if (episode == null) return;
 
       if (episode.status != DownloadStatus.resolving) return;
@@ -575,7 +597,8 @@ abstract class _DownloadController with Store {
       final fullUrl = plugin.buildFullUrl(request.episodePageUrl);
 
       KazumiLogger().i(
-          'DownloadController: resolving video URL for episode ${request.episodeNumber} from $fullUrl');
+        'DownloadController: resolving video URL for episode ${request.episodeId} from $fullUrl',
+      );
 
       String? m3u8Url;
       try {
@@ -612,16 +635,17 @@ abstract class _DownloadController with Store {
       }
 
       if (m3u8Url == null || m3u8Url.isEmpty) {
-        _failEpisode(request.recordKey, request.episodeNumber, '解析视频源超时');
+        _failEpisode(request.recordKey, request.episodeId, '解析视频源超时');
         return;
       }
 
       KazumiLogger().i(
-          'DownloadController: resolved M3U8 URL for episode ${request.episodeNumber}: $m3u8Url');
+        'DownloadController: resolved M3U8 URL for episode ${request.episodeId}: $m3u8Url',
+      );
 
       final freshRecord = _repository.getRecord(request.recordKey);
       if (freshRecord == null) return;
-      final freshEpisode = freshRecord.episodes[request.episodeNumber];
+      final freshEpisode = freshRecord.episodes[request.episodeId];
       if (freshEpisode == null) return;
 
       if (freshEpisode.status != DownloadStatus.resolving) return;
@@ -630,7 +654,10 @@ abstract class _DownloadController with Store {
       freshEpisode.networkM3u8Url = path.isAbsolute(m3u8Url) ? '' : m3u8Url;
       freshEpisode.status = DownloadStatus.downloading;
       await _repository.updateEpisode(
-          request.recordKey, request.episodeNumber, freshEpisode);
+        request.recordKey,
+        request.episodeId,
+        freshEpisode,
+      );
       _refreshRecord(request.recordKey);
 
       await _startBackgroundServiceIfNeeded();
@@ -643,7 +670,7 @@ abstract class _DownloadController with Store {
         recordKey: request.recordKey,
         bangumiId: request.bangumiId,
         pluginName: request.pluginName,
-        episodeNumber: request.episodeNumber,
+        episodeId: request.episodeId,
         m3u8Url: m3u8Url,
         httpHeaders: httpHeaders,
         adBlockerEnabled: adBlockerEnabled,
@@ -668,16 +695,17 @@ abstract class _DownloadController with Store {
     _processResolveQueue();
   }
 
-  String _resolveTaskKey(String recordKey, int episodeNumber) =>
-      '${recordKey.length}:$recordKey:$episodeNumber';
+  String _resolveTaskKey(String recordKey, int episodeId) =>
+      '${recordKey.length}:$recordKey:$episodeId';
 
   bool _resolveTaskKeyBelongsToRecord(String key, String recordKey) =>
       key.startsWith('${recordKey.length}:$recordKey:');
 
-  void _cancelResolve(String recordKey, int episodeNumber) {
-    final key = _resolveTaskKey(recordKey, episodeNumber);
+  void _cancelResolve(String recordKey, int episodeId) {
+    final key = _resolveTaskKey(recordKey, episodeId);
     _resolveQueue.removeWhere(
-        (r) => r.recordKey == recordKey && r.episodeNumber == episodeNumber);
+      (r) => r.recordKey == recordKey && r.episodeId == episodeId,
+    );
     _activeResolveLeases.remove(key)?.cancel();
     _resolverPool.cancel(key);
   }
@@ -740,31 +768,28 @@ abstract class _DownloadController with Store {
     });
   }
 
-  void _failEpisode(String recordKey, int episodeNumber, String message) {
+  void _failEpisode(String recordKey, int episodeId, String message) {
     final record = _repository.getRecord(recordKey);
     if (record == null) return;
-    final episode = record.episodes[episodeNumber];
+    final episode = record.episodes[episodeId];
     if (episode == null) return;
     episode.status = DownloadStatus.failed;
     episode.errorMessage = message;
-    _repository.updateEpisode(recordKey, episodeNumber, episode);
+    _repository.updateEpisode(recordKey, episodeId, episode);
     _refreshRecord(recordKey);
-    KazumiLogger()
-        .w('DownloadController: episode $episodeNumber failed: $message');
+    KazumiLogger().w('DownloadController: episode $episodeId failed: $message');
   }
 
-  Future<void> pauseDownload(
-      int bangumiId, String pluginName, int episodeNumber) async {
-    final recordKey = '${pluginName}_$bangumiId';
-    _downloadManager.pause(recordKey, episodeNumber);
-    _cancelResolve(recordKey, episodeNumber);
+  Future<void> pauseDownload(String recordKey, int episodeId) async {
+    _downloadManager.pause(recordKey, episodeId);
+    _cancelResolve(recordKey, episodeId);
 
     final record = _repository.getRecord(recordKey);
     if (record != null) {
-      final episode = record.episodes[episodeNumber];
+      final episode = record.episodes[episodeId];
       if (episode != null) {
         episode.status = DownloadStatus.paused;
-        await _repository.updateEpisode(recordKey, episodeNumber, episode);
+        await _repository.updateEpisode(recordKey, episodeId, episode);
         _refreshRecord(recordKey);
         _queueBackgroundNotificationUpdate();
       }
@@ -773,7 +798,7 @@ abstract class _DownloadController with Store {
 
   Future<void> toggleRecordDownloads(DownloadRecord record) async {
     if (!record.episodes.values.any((e) => DownloadStatus.isActive(e.status))) {
-      return resumeAllDownloads(record.bangumiId, record.pluginName);
+      return resumeAllDownloads(record.key);
     }
     _cancelResolveRecord(record.key);
     await _pauseRecords([?_repository.getRecord(record.key)]);
@@ -809,19 +834,18 @@ abstract class _DownloadController with Store {
   }
 
   Future<void> retryDownload({
-    required int bangumiId,
-    required String pluginName,
-    required int episodeNumber,
+    required String recordKey,
+    required int episodeId,
   }) async {
-    final recordKey = '${pluginName}_$bangumiId';
     final record = _repository.getRecord(recordKey);
     if (record == null) return;
-    final episode = record.episodes[episodeNumber];
+    final episode = record.episodes[episodeId];
     if (episode == null) return;
 
+    final pluginName = record.pluginName;
     final plugin = _findPlugin(pluginName);
     if (plugin == null) {
-      _failEpisode(recordKey, episodeNumber, '找不到插件 $pluginName');
+      _failEpisode(recordKey, episodeId, '找不到插件 $pluginName');
       return;
     }
 
@@ -830,7 +854,7 @@ abstract class _DownloadController with Store {
       episode.errorMessage = '';
       episode.progressPercent = 0.0;
       episode.downloadedSegments = 0;
-      await _repository.updateEpisode(recordKey, episodeNumber, episode);
+      await _repository.updateEpisode(recordKey, episodeId, episode);
       _refreshRecord(recordKey);
 
       await _startBackgroundServiceIfNeeded();
@@ -841,73 +865,63 @@ abstract class _DownloadController with Store {
 
       await _enqueue(DownloadRequest(
         recordKey: recordKey,
-        bangumiId: bangumiId,
-        pluginName: pluginName,
-        episodeNumber: episodeNumber,
+          bangumiId: record.bangumiId,
+          pluginName: pluginName,
+          episodeId: episodeId,
         m3u8Url: episode.networkM3u8Url,
         httpHeaders: httpHeaders,
         adBlockerEnabled: adBlockerEnabled,
         episode: episode,
       ));
     } else {
-      _cancelResolve(recordKey, episodeNumber);
+      _cancelResolve(recordKey, episodeId);
       episode.status = DownloadStatus.resolving;
       episode.errorMessage = '';
       episode.progressPercent = 0.0;
       episode.downloadedSegments = 0;
-      await _repository.updateEpisode(recordKey, episodeNumber, episode);
+      await _repository.updateEpisode(recordKey, episodeId, episode);
       _refreshRecord(recordKey);
 
       _resolveQueue.add(_ResolveRequest(
         recordKey: recordKey,
-        bangumiId: bangumiId,
-        pluginName: pluginName,
-        episodeNumber: episodeNumber,
+          bangumiId: record.bangumiId,
+          pluginName: pluginName,
+          episodeId: episodeId,
         episodePageUrl: episode.episodePageUrl,
       ));
       _processResolveQueue();
     }
   }
 
-  Future<void> deleteRecord(int bangumiId, String pluginName) async {
-    final recordKey = '${pluginName}_$bangumiId';
+  Future<void> deleteRecord(String recordKey) => _admissions.run(() async {
     final record = _repository.getRecord(recordKey);
-    final episodes = <int, DownloadEpisode>{...?record?.episodes};
+    if (record == null) return;
     _cancelResolveRecord(recordKey);
-    await _stopEpisodes(recordKey, episodes);
+    await _stopEpisodes(recordKey, Map.of(record.episodes));
     try {
-      await _downloadManager.deleteRecordFiles(
-        bangumiId,
-        pluginName,
-        record: record,
-      );
+      await _downloadManager.deleteRecordFiles(record);
       await _repository.deleteRecord(recordKey);
     } finally {
       _refreshRecord(recordKey);
       _queueBackgroundNotificationUpdate();
     }
-  }
+  });
 
-  Future<void> deleteEpisode(
-      int bangumiId, String pluginName, int episodeNumber) async {
-    final recordKey = '${pluginName}_$bangumiId';
-    final episode =
-        _repository.getEpisode(bangumiId, pluginName, episodeNumber);
-    _cancelResolve(recordKey, episodeNumber);
-    await _stopEpisodes(recordKey, {episodeNumber: ?episode});
-    try {
-      await _downloadManager.deleteEpisodeFiles(
-        bangumiId,
-        pluginName,
-        episodeNumber,
-        episode: episode,
-      );
-      await _repository.deleteEpisode(recordKey, episodeNumber);
+  Future<void> deleteEpisode(String recordKey, int episodeId) =>
+      _admissions.run(() async {
+        final record = _repository.getRecord(recordKey);
+        final episode = record?.episodes[episodeId];
+        if (record == null || episode == null) return;
+        _cancelResolve(recordKey, episodeId);
+        await _stopEpisodes(recordKey, {episodeId: episode});
+        try {
+          await _downloadManager.deleteEpisodeFiles(record, episode);
+          await _repository.deleteEpisode(recordKey, episodeId);
     } finally {
       _refreshRecord(recordKey);
       _queueBackgroundNotificationUpdate();
     }
-  }
+      });
 
   /// Stops downloads before their files are deleted. Active episodes are
   /// persisted as paused first, so a failed deletion leaves them resumable.
@@ -927,28 +941,27 @@ abstract class _DownloadController with Store {
   }
 
   Future<void> priorityDownload({
-    required int bangumiId,
-    required String pluginName,
-    required int episodeNumber,
+    required String recordKey,
+    required int episodeId,
   }) async {
-    final recordKey = '${pluginName}_$bangumiId';
     final record = _repository.getRecord(recordKey);
     if (record == null) return;
-    final episode = record.episodes[episodeNumber];
+    final episode = record.episodes[episodeId];
     if (episode == null) return;
 
+    final pluginName = record.pluginName;
     final plugin = _findPlugin(pluginName);
     if (plugin == null) {
-      _failEpisode(recordKey, episodeNumber, '找不到插件 $pluginName');
+      _failEpisode(recordKey, episodeId, '找不到插件 $pluginName');
       return;
     }
 
-    _cancelResolve(recordKey, episodeNumber);
+    _cancelResolve(recordKey, episodeId);
 
     if (episode.networkM3u8Url.isNotEmpty) {
       episode.status = DownloadStatus.downloading;
       episode.errorMessage = '';
-      await _repository.updateEpisode(recordKey, episodeNumber, episode);
+      await _repository.updateEpisode(recordKey, episodeId, episode);
       _refreshRecord(recordKey);
 
       await _startBackgroundServiceIfNeeded();
@@ -959,9 +972,9 @@ abstract class _DownloadController with Store {
 
       await _downloadManager.enqueuePriority(DownloadRequest(
         recordKey: recordKey,
-        bangumiId: bangumiId,
-        pluginName: pluginName,
-        episodeNumber: episodeNumber,
+          bangumiId: record.bangumiId,
+          pluginName: pluginName,
+          episodeId: episodeId,
         m3u8Url: episode.networkM3u8Url,
         httpHeaders: httpHeaders,
         adBlockerEnabled: adBlockerEnabled,
@@ -970,24 +983,23 @@ abstract class _DownloadController with Store {
     } else {
       episode.status = DownloadStatus.resolving;
       episode.errorMessage = '';
-      await _repository.updateEpisode(recordKey, episodeNumber, episode);
+      await _repository.updateEpisode(recordKey, episodeId, episode);
       _refreshRecord(recordKey);
 
       _resolveQueue.insert(
           0,
           _ResolveRequest(
             recordKey: recordKey,
-            bangumiId: bangumiId,
-            pluginName: pluginName,
-            episodeNumber: episodeNumber,
+          bangumiId: record.bangumiId,
+          pluginName: pluginName,
+          episodeId: episodeId,
             episodePageUrl: episode.episodePageUrl,
           ));
       _processResolveQueue();
     }
   }
 
-  Future<void> resumeAllDownloads(int bangumiId, String pluginName) async {
-    final recordKey = '${pluginName}_$bangumiId';
+  Future<void> resumeAllDownloads(String recordKey) async {
     final record = _repository.getRecord(recordKey);
     if (record == null) return;
 
@@ -1000,11 +1012,7 @@ abstract class _DownloadController with Store {
       ..sort((a, b) => a.key.compareTo(b.key));
 
     for (final entry in incompleteEpisodes) {
-      await retryDownload(
-        bangumiId: bangumiId,
-        pluginName: pluginName,
-        episodeNumber: entry.key,
-      );
+      await retryDownload(recordKey: recordKey, episodeId: entry.key);
     }
 
     if (incompleteEpisodes.isNotEmpty) {
@@ -1019,14 +1027,14 @@ class _ResolveRequest {
   final String recordKey;
   final int bangumiId;
   final String pluginName;
-  final int episodeNumber;
+  final int episodeId;
   final String episodePageUrl;
 
   _ResolveRequest({
     required this.recordKey,
     required this.bangumiId,
     required this.pluginName,
-    required this.episodeNumber,
+    required this.episodeId,
     required this.episodePageUrl,
   });
 }

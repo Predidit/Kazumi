@@ -415,7 +415,7 @@ class HistorySyncService {
     });
   }
 
-  Future<List<File>> legacyLogFiles() async {
+  Future<List<File>> _legacyLogFiles() async {
     final root = await _applicationSupportDirectoryProvider();
     final directory = Directory('${root.path}/webdavTemp');
     final active = File('${directory.path}/history.local.jsonl');
@@ -423,6 +423,49 @@ class HistorySyncService {
       ...await _pendingLocalLogFiles(directory),
       if (await active.exists()) active,
     ];
+  }
+
+  // Only retire the version we read, never a new log with the same name.
+  Future<String> _legacyLogId(File file) async {
+    final stat = await file.stat();
+    return '${file.path}.${stat.size}.${stat.modified.microsecondsSinceEpoch}';
+  }
+
+  Future<List<File>> legacyLogsForImport() async {
+    final logs = <File>[];
+    for (final file in await _legacyLogFiles()) {
+      final id = await _legacyLogId(file);
+      if (await File('$id.imported').exists()) continue;
+      // A failed MOVE leaves the log eligible for another import.
+      try {
+        await File('$id.importing').create();
+      } on FileSystemException catch (e) {
+        KazumiLogger().w('HistorySync: cannot mark v1 log for cleanup', error: e);
+      }
+      logs.add(file);
+    }
+    return logs;
+  }
+
+  Future<void> retireLegacyLogs() async {
+    try {
+      for (final file in await _legacyLogFiles()) {
+        try {
+          final id = await _legacyLogId(file);
+          final pending = File('$id.importing');
+          final marker = File('$id.imported');
+          // Mark first so a locked log cannot replay on another server.
+          if (await pending.exists()) await pending.rename(marker.path);
+          if (!await marker.exists()) continue;
+          await file.delete();
+          await marker.delete();
+        } on FileSystemException catch (e) {
+          KazumiLogger().w('HistorySync: will retry v1 log cleanup', error: e);
+        }
+      }
+    } on FileSystemException catch (e) {
+      KazumiLogger().w('HistorySync: cannot list v1 logs for cleanup', error: e);
+    }
   }
 
   bool get _historySyncEnabled =>

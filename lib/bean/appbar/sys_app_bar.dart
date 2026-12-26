@@ -11,9 +11,11 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
   final Widget? title;
   final Color? backgroundColor;
   final List<Widget>? actions;
+  final PreferredSizeWidget? bottom;
   final Widget? leading;
   final bool needTopOffset;
   final bool automaticallyImplyLeading;
+  final ScrollNotificationPredicate notificationPredicate;
 
   const SysAppBar({
     super.key,
@@ -21,9 +23,11 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.title,
     this.backgroundColor,
     this.actions,
+    this.bottom,
     this.leading,
     this.needTopOffset = true,
     this.automaticallyImplyLeading = true,
+    this.notificationPredicate = defaultScrollNotificationPredicate,
   });
 
   static SystemUiOverlayStyle overlayStyleOf(BuildContext context) =>
@@ -60,8 +64,10 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     return GestureDetector(
       onPanStart: desktop ? (_) => windowManager.startDragging() : null,
       child: AppBar(
-        toolbarHeight: preferredSize.height,
+        toolbarHeight: _toolbarHeight,
         scrolledUnderElevation: 0.0,
+        notificationPredicate: notificationPredicate,
+        bottom: bottom,
         title: title != null
             ? EmbeddedNativeControlArea(
                 requireOffset: needTopOffset,
@@ -88,9 +94,11 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
+  double get _toolbarHeight =>
+      (toolbarHeight ?? kToolbarHeight) +
+      (needTopOffset ? EmbeddedNativeControlArea.offset : 0.0);
+
   @override
-  Size get preferredSize {
-    final topOffset = needTopOffset ? EmbeddedNativeControlArea.offset : 0.0;
-    return Size.fromHeight((toolbarHeight ?? kToolbarHeight) + topOffset);
-  }
+  Size get preferredSize =>
+      Size.fromHeight(_toolbarHeight + (bottom?.preferredSize.height ?? 0));
 }

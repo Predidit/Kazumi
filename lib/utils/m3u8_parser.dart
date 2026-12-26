@@ -388,8 +388,8 @@ class M3u8Parser {
 
       if (seg.discontinuityGroup != lastDiscontinuityGroup && i > 0) {
         sb.writeln('#EXT-X-DISCONTINUITY');
-        lastDiscontinuityGroup = seg.discontinuityGroup;
       }
+      lastDiscontinuityGroup = seg.discontinuityGroup;
 
       final map = seg.map;
       if (map != null && map != lastMap) {

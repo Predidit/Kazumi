@@ -41,6 +41,11 @@ List<HistoryDateGroup> groupHistoryEntries(
 }) {
   final keyword = query.trim().toLowerCase();
   final filtered = entries.where((entry) {
+    // Archived online progress has no reliable episode page to reopen.
+    if (entry.identityVersion == History.archivedIdentity &&
+        HistoryEntryKind.normalize(entry.entryKind) == HistoryEntryKind.online) {
+      return false;
+    }
     if (!source._matches(entry)) return false;
     final item = entry.bangumiItem;
     return keyword.isEmpty ||

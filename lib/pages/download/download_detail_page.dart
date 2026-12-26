@@ -72,8 +72,8 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
         bangumiItem: BangumiItem(
           id: record.bangumiId,
           type: 2,
-          name: record.displayName,
-          nameCn: record.displayName,
+          name: record.bangumiName,
+          nameCn: record.bangumiName,
           summary: '',
           airDate: '',
           airWeekday: 0,

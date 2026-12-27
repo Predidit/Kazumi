@@ -3,17 +3,13 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 
 import 'package:kazumi/bean/widget/content_section.dart';
 import 'package:kazumi/bean/widget/empty_state_widget.dart';
+import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
 
 class DanmakuShieldEditor extends StatefulWidget {
-  const DanmakuShieldEditor({
-    super.key,
-    required this.controller,
-    this.padding = const EdgeInsets.fromLTRB(24, 0, 24, 24),
-  });
+  const DanmakuShieldEditor({super.key, required this.controller});
 
   final MyController controller;
-  final EdgeInsetsGeometry padding;
 
   @override
   State<DanmakuShieldEditor> createState() => _DanmakuShieldEditorState();
@@ -40,19 +36,17 @@ class _DanmakuShieldEditorState extends State<DanmakuShieldEditor> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: widget.padding,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ContentSection(
-          title: '添加规则',
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            TextField(
+        SplitListGroup(children: [
+          Builder(
+            builder: (context) => TextField(
               controller: textEditingController,
-              decoration: InputDecoration(
-                hintText: '关键词或 /正则表达式/',
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+              statesController: SplitListRow.statesOf(context),
+              decoration: splitListFieldDecoration(
+                label: '添加规则',
+                hint: '关键词或 /正则表达式/',
                 suffixIcon: IconButton(
                   tooltip: '添加规则',
                   onPressed: _addRule,
@@ -61,13 +55,8 @@ class _DanmakuShieldEditorState extends State<DanmakuShieldEditor> {
               ),
               onSubmitted: (_) => _addRule(),
             ),
-            const SizedBox(height: 8),
-            Text('用 / / 包裹正则表达式',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    )),
-          ]),
-        ),
+          ),
+        ]),
         const SizedBox(height: 24),
         Observer(builder: (context) {
           final rules = myController.shieldList.toList();

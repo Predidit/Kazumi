@@ -36,18 +36,10 @@ class SettingsDetailScaffold extends StatelessWidget {
     super.key,
     required this.title,
     required this.body,
-    this.actions,
-    this.leading,
-    this.floatingActionButton,
-    this.bottomNavigationBar,
   });
 
   final Widget title;
   final Widget body;
-  final List<Widget>? actions;
-  final Widget? leading;
-  final Widget? floatingActionButton;
-  final Widget? bottomNavigationBar;
 
   @override
   Widget build(BuildContext context) {
@@ -55,36 +47,26 @@ class SettingsDetailScaffold extends StatelessWidget {
     final PreferredSizeWidget appBar;
 
     if (scope != null && scope.embedded) {
-      final paneLeading =
-          leading ??
-          (scope.hasBackButton(context)
-              ? BackButton(onPressed: scope.onBack)
-              : null);
       appBar = AppBar(
         backgroundColor: Colors.transparent,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
         toolbarHeight: 64,
-        leading: paneLeading,
+        leading: scope.hasBackButton(context)
+            ? BackButton(onPressed: scope.onBack)
+            : null,
         title: title,
-        actions: actions,
       );
     } else {
       appBar = SysAppBar(
+        toolbarHeight: 64,
         title: title,
-        actions: actions,
-        leading:
-            leading ??
-            (scope == null ? null : BackButton(onPressed: scope.onBack)),
+        titleSpacing: scope == null ? null : 0,
+        leading: scope == null ? null : BackButton(onPressed: scope.onBack),
       );
     }
 
     // Keep routed panes opaque during transitions.
-    return Scaffold(
-      appBar: appBar,
-      body: body,
-      floatingActionButton: floatingActionButton,
-      bottomNavigationBar: bottomNavigationBar,
-    );
+    return Scaffold(appBar: appBar, body: body);
   }
 }

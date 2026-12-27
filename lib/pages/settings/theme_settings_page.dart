@@ -7,7 +7,6 @@ import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/theme_provider.dart';
 import 'package:kazumi/bean/settings/color_type.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:window_manager/window_manager.dart';
@@ -125,161 +124,155 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     setTheme(color);
   }
 
+  String get _themeColorLabel => colorThemeTypes.firstWhere(
+        (e) =>
+            (e['color'] as Color).toARGB32().toRadixString(16) ==
+            defaultThemeColor,
+        orElse: () => colorThemeTypes.first,
+      )['label'];
+
+  String get _refreshRateLabel {
+    final mode = GStorage.getSetting(SettingsKeys.displayMode) ?? '';
+    final rate = RegExp(r'@ (\d+)').firstMatch(mode)?.group(1);
+    return rate == null || rate == '0' ? '自动' : '$rate Hz';
+  }
+
   @override
   Widget build(BuildContext context) {
-    return SettingsDetailScaffold(
-      title: const Text('外观设置'),
-      body: SettingsList(
-        sections: [
-          SettingsSection(
-            title: Text('外观'),
-            tiles: [
-              SettingsDropdownTile<String>(
-                leading: Icons.dark_mode_rounded,
-                title: const Text('深色模式'),
-                value: defaultThemeMode,
-                fallbackLabel: '跟随系统',
-                options: const {'system': '跟随系统', 'light': '浅色', 'dark': '深色'},
-                onChanged: updateTheme,
-              ),
-              SettingsTile(
-                leading: Icons.palette_rounded,
-                enabled: !useDynamicColor,
-                onPressed: (_) async {
-                  KazumiDialog.show(builder: (context) {
-                    return AlertDialog(
-                      title: Text('配色方案'),
-                      content: StatefulBuilder(builder:
-                          (BuildContext context, StateSetter setState) {
-                        final List<Map<String, dynamic>> colorThemes =
-                            colorThemeTypes;
-                        return Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: isDesktop() ? 8 : 0,
-                          children: [
-                            ...colorThemes.map(
-                              (e) {
-                                final index = colorThemes.indexOf(e);
-                                return GestureDetector(
-                                  onTap: () {
-                                    index == 0
-                                        ? resetTheme()
-                                        : setTheme(e['color']);
-                                    KazumiDialog.dismiss();
-                                  },
-                                  child: Column(
-                                    children: [
-                                      PaletteCard(
-                                        color: e['color'],
-                                        selected: (e['color']
-                                                    .value
-                                                    .toRadixString(16) ==
+    return SettingsListPage(title: '外观', sections: [
+      SettingsSection(
+        tiles: [
+          SettingsDropdownTile<String>(
+            title: const Text('深色模式'),
+            value: defaultThemeMode,
+            fallbackLabel: '跟随系统',
+            options: const {'system': '跟随系统', 'light': '浅色', 'dark': '深色'},
+            onChanged: updateTheme,
+          ),
+          SettingsTile.switchTile(
+            onToggle: (value) async {
+              oledEnhance = value ?? !oledEnhance;
+              await GStorage.putSetting(SettingsKeys.oledEnhance, oledEnhance);
+              updateOledEnhance();
+              setState(() {});
+            },
+            title: const Text('OLED 优化'),
+            description: const Text('深色模式下使用纯黑背景'),
+            initialValue: oledEnhance,
+          ),
+          SettingsTile.switchTile(
+            enabled: !Platform.isIOS,
+            onToggle: (value) async {
+              useDynamicColor = value ?? !useDynamicColor;
+              await GStorage.putSetting(
+                  SettingsKeys.useDynamicColor, useDynamicColor);
+              themeProvider.setDynamic(useDynamicColor);
+              setState(() {});
+            },
+            title: const Text('动态配色'),
+            description: const Text('需要 Android 12 或桌面平台'),
+            initialValue: useDynamicColor,
+          ),
+          SettingsTile(
+            enabled: !useDynamicColor,
+            onPressed: (_) async {
+              await KazumiDialog.show(builder: (context) {
+                return AlertDialog(
+                  title: Text('配色方案'),
+                  content: StatefulBuilder(
+                      builder: (BuildContext context, StateSetter setState) {
+                    final List<Map<String, dynamic>> colorThemes =
+                        colorThemeTypes;
+                    return Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: isDesktop() ? 8 : 0,
+                      children: [
+                        ...colorThemes.map(
+                          (e) {
+                            final index = colorThemes.indexOf(e);
+                            return GestureDetector(
+                              onTap: () {
+                                index == 0
+                                    ? resetTheme()
+                                    : setTheme(e['color']);
+                                KazumiDialog.dismiss();
+                              },
+                              child: Column(
+                                children: [
+                                  PaletteCard(
+                                    color: e['color'],
+                                    selected:
+                                        (e['color'].value.toRadixString(16) ==
                                                 defaultThemeColor ||
                                             (defaultThemeColor == 'default' &&
                                                 index == 0)),
-                                      ),
-                                      Text(e['label']),
-                                    ],
                                   ),
-                                );
-                              },
-                            )
-                          ],
-                        );
-                      }),
+                                  Text(e['label']),
+                                ],
+                              ),
+                            );
+                          },
+                        )
+                      ],
                     );
-                  });
-                },
-                title: Text('配色方案'),
-              ),
-              SettingsTile.switchTile(
-                leading: Icons.colorize_rounded,
-                enabled: !Platform.isIOS,
-                onToggle: (value) async {
-                  useDynamicColor = value ?? !useDynamicColor;
-                  await GStorage.putSetting(
-                      SettingsKeys.useDynamicColor, useDynamicColor);
-                  themeProvider.setDynamic(useDynamicColor);
-                  setState(() {});
-                },
-                title: Text('动态配色'),
-                initialValue: useDynamicColor,
-              ),
-              SettingsTile.switchTile(
-                leading: Icons.font_download_rounded,
-                onToggle: (value) async {
-                  useSystemFont = value ?? !useSystemFont;
-                  await GStorage.putSetting(
-                      SettingsKeys.useSystemFont, useSystemFont);
-                  themeProvider.setFontFamily(useSystemFont);
-                  dynamic color;
-                  if (defaultThemeColor == 'default') {
-                    color = Colors.green;
-                  } else {
-                    color = Color(int.parse(defaultThemeColor, radix: 16));
-                  }
-                  setTheme(color);
-                  setState(() {});
-                },
-                title: Text('使用系统字体'),
-                description: Text('关闭后使用 MI Sans 字体'),
-                initialValue: useSystemFont,
-              ),
-            ],
-            bottomInfo: Text('动态配色仅支持安卓12及以上和桌面平台'),
+                  }),
+                );
+              });
+              if (mounted) setState(() {});
+            },
+            title: const Text('配色方案'),
+            value: Text(_themeColorLabel),
+            trailing: const Icon(Icons.arrow_drop_down_rounded),
           ),
-          SettingsSection(
-            title: Text('显示'),
-            tiles: [
-              SettingsTile.switchTile(
-                leading: Icons.contrast_rounded,
-                onToggle: (value) async {
-                  oledEnhance = value ?? !oledEnhance;
-                  await GStorage.putSetting(
-                      SettingsKeys.oledEnhance, oledEnhance);
-                  updateOledEnhance();
-                  setState(() {});
-                },
-                title: Text('OLED优化'),
-                description: Text('深色模式下使用纯黑背景'),
-                initialValue: oledEnhance,
-              ),
-            ],
+        ],
+      ),
+      SettingsSection(
+        title: const Text('显示'),
+        tiles: [
+          SettingsTile.switchTile(
+            onToggle: (value) async {
+              useSystemFont = value ?? !useSystemFont;
+              await GStorage.putSetting(
+                  SettingsKeys.useSystemFont, useSystemFont);
+              themeProvider.setFontFamily(useSystemFont);
+              dynamic color;
+              if (defaultThemeColor == 'default') {
+                color = Colors.green;
+              } else {
+                color = Color(int.parse(defaultThemeColor, radix: 16));
+              }
+              setTheme(color);
+              setState(() {});
+            },
+            title: const Text('使用系统字体'),
+            description: const Text('关闭后使用 MI Sans'),
+            initialValue: useSystemFont,
           ),
-          if (isDesktop())
-            SettingsSection(
-              title: Text('窗口'),
-              tiles: [
-                SettingsTile.switchTile(
-                  leading: Icons.web_asset_rounded,
-                  onToggle: (value) async {
-                    showWindowButton = value ?? !showWindowButton;
-                    await GStorage.putSetting(
-                        SettingsKeys.showWindowButton, showWindowButton);
-                    setState(() {});
-                  },
-                  title: Text('使用系统标题栏'),
-                  description: Text('重启应用生效'),
-                  initialValue: showWindowButton,
-                ),
-              ],
-            ),
           if (Platform.isAndroid)
-            SettingsSection(
-              title: Text('屏幕'),
-              tiles: [
-                SettingsTile(
-                  leading: Icons.sixty_fps_rounded,
-                  onPressed: (_) async {
-                    context.pushNamed('/settings/theme/display');
-                  },
-                  title: Text('屏幕帧率'),
-                ),
-              ],
+            SettingsTile(
+              onPressed: (_) async {
+                await context.pushNamed('/settings/theme/display');
+                if (mounted) setState(() {});
+              },
+              title: const Text('屏幕帧率'),
+              value: Text(_refreshRateLabel),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
+          if (isDesktop())
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                showWindowButton = value ?? !showWindowButton;
+                await GStorage.putSetting(
+                    SettingsKeys.showWindowButton, showWindowButton);
+                setState(() {});
+              },
+              title: const Text('使用系统标题栏'),
+              description: const Text('重启应用生效'),
+              initialValue: showWindowButton,
             ),
         ],
       ),
-    );
+    ]);
   }
 }

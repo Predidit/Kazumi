@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/modules/collect/collect_layout.dart';
@@ -62,67 +61,49 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsDetailScaffold(
-      title: Text('界面设置'),
-      body: SettingsList(
-        sections: [
-          SettingsSection(title: Text('启动'), tiles: [
-            SettingsDropdownTile<String>(
-              leading: Icons.home_rounded,
-              title: const Text('启动界面设置'),
-              description: const Text('设置应用开启时的默认页面'),
-              value: defaultPage,
-              options: defaultPageMap,
-              fallbackLabel: '推荐',
-              onChanged: updateDefaultPage,
-            ),
-          ]),
-          SettingsSection(title: Text('展示信息'), tiles: [
-            SettingsDropdownTile<CollectLayout>(
-              leading: Icons.view_agenda_rounded,
-              title: const Text('追番默认布局'),
-              description: const Text('下次打开追番页时使用，页面内切换不会改变此设置'),
-              enabled: !_savingCollectLayout,
-              value: _defaultCollectLayout,
-              options: {
-                for (final layout in CollectLayout.values) layout: layout.label,
-              },
-              onChanged: _updateDefaultCollectLayout,
-            ),
-            SettingsTile.switchTile(
-              leading: Icons.star_rounded,
-              onToggle: (value) async {
-                showRating = value ?? !showRating;
-                await GStorage.putSetting(SettingsKeys.showRating, showRating);
-                setState(() {});
-              },
-              title: Text('显示评分'),
-              description: Text('关闭后隐藏概览和番剧列表中的评分信息'),
-              initialValue: showRating,
-            ),
-          ]),
-          if (isDesktop())
-            SettingsSection(
-              title: const Text('窗口行为'),
-              tiles: [
-                SettingsDropdownTile<int>(
-                  leading: Icons.exit_to_app_rounded,
-                  title: const Text('关闭窗口时'),
-                  description: const Text('设置点击窗口关闭按钮后的行为'),
-                  value: _exitBehavior,
-                  options: {
-                    for (var i = 0; i < _exitBehaviorTitles.length; i++)
-                      i: _exitBehaviorTitles[i],
-                  },
-                  onChanged: (value) {
-                    setState(() => _exitBehavior = value);
-                    GStorage.putSetting(SettingsKeys.exitBehavior, value);
-                  },
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
+    return SettingsListPage(title: '界面', sections: [
+      SettingsSection(tiles: [
+        SettingsDropdownTile<String>(
+          title: const Text('启动页面'),
+          value: defaultPage,
+          options: defaultPageMap,
+          fallbackLabel: '推荐',
+          onChanged: updateDefaultPage,
+        ),
+        SettingsDropdownTile<CollectLayout>(
+          title: const Text('追番默认布局'),
+          description: const Text('页面内切换不影响此设置'),
+          enabled: !_savingCollectLayout,
+          value: _defaultCollectLayout,
+          options: {
+            for (final layout in CollectLayout.values) layout: layout.label,
+          },
+          onChanged: _updateDefaultCollectLayout,
+        ),
+        SettingsTile.switchTile(
+          onToggle: (value) async {
+            showRating = value ?? !showRating;
+            await GStorage.putSetting(SettingsKeys.showRating, showRating);
+            setState(() {});
+          },
+          title: const Text('显示评分'),
+          description: const Text('概览与番剧列表'),
+          initialValue: showRating,
+        ),
+        if (isDesktop())
+          SettingsDropdownTile<int>(
+            title: const Text('关闭窗口时'),
+            value: _exitBehavior,
+            options: {
+              for (var i = 0; i < _exitBehaviorTitles.length; i++)
+                i: _exitBehaviorTitles[i],
+            },
+            onChanged: (value) {
+              setState(() => _exitBehavior = value);
+              GStorage.putSetting(SettingsKeys.exitBehavior, value);
+            },
+          ),
+      ]),
+    ]);
   }
 }

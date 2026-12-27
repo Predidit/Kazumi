@@ -43,7 +43,7 @@ class UpdateSourceStep extends StatelessWidget {
                 value: false,
                 selected: !useGithubUpdate,
               ),
-              const OnboardingHint(text: '可在「设置 → 更新设置」中调整。'),
+              const OnboardingHint(text: '可在「设置 → 更新」中调整。'),
             ],
           ),
         ),

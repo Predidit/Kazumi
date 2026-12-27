@@ -122,8 +122,8 @@ class _DownloadPageState extends State<DownloadPage> {
                 title: '还没有下载记录',
               ),
             ),
-          _buildSection('未完成', unfinished, current),
-          _buildSection('已完成', finished, current),
+          _buildSection(null, unfinished, current),
+          _buildSection(unfinished.isEmpty ? null : '已完成', finished, current),
           SliverPadding(
             padding: EdgeInsets.only(
               bottom: MediaQuery.viewPaddingOf(context).bottom +
@@ -162,7 +162,7 @@ class _DownloadPageState extends State<DownloadPage> {
   }
 
   Widget _buildSection(
-    String title,
+    String? title,
     List<DownloadRecord> records,
     String? current,
   ) =>

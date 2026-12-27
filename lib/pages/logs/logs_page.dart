@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
+import 'package:kazumi/bean/settings/settings_large_app_bar.dart';
 import 'package:kazumi/bean/widget/empty_state_widget.dart';
 import 'package:kazumi/bean/widget/error_widget.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
@@ -160,60 +160,61 @@ class _LogsPageState extends State<LogsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsDetailScaffold(
-      title: const Text('日志'),
-      body: _buildBody(),
+    return Scaffold(
+      body: SelectionArea(
+        child: CustomScrollView(
+          controller: _scrollController,
+          slivers: [
+            const SelectionContainer.disabled(
+              child: SettingsLargeAppBar(title: '日志'),
+            ),
+            _buildContent(),
+          ],
+        ),
+      ),
       floatingActionButton: _buildFloatingButtons(),
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildContent() {
     if (_isLoading) {
-      return const Center(
-        child: LoadingIndicator(),
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(child: LoadingIndicator()),
       );
     }
 
     if (_hasError) {
-      return GeneralErrorWidget(
-        title: '无法读取日志',
-        errMsg: '请稍后重新加载。',
-        icon: Icons.receipt_long_rounded,
-        onRetry: _loadLogs,
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: GeneralErrorWidget(
+          title: '无法读取日志',
+          errMsg: '请稍后重新加载。',
+          icon: Icons.receipt_long_rounded,
+          onRetry: _loadLogs,
+        ),
       );
     }
 
     if (_logLines.isEmpty) {
-      return const GeneralEmptyState(
-        icon: Icons.receipt_long_rounded,
-        title: '还没有日志记录',
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: GeneralEmptyState(
+          icon: Icons.receipt_long_rounded,
+          title: '还没有日志记录',
+        ),
       );
     }
 
-    return SelectionArea(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: MediaQuery.of(context).size.width.clamp(600, double.infinity),
-          child: ListView.builder(
-            controller: _scrollController,
-            padding: const EdgeInsets.all(16.0),
-            shrinkWrap: false,
-            itemCount: _logLines.length,
-            itemBuilder: (context, index) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 4.0),
-                child: Text(
-                  _logLines[index],
-                  softWrap: false,
-                  overflow: TextOverflow.clip,
-                  style: const TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 12,
-                  ),
-                ),
-              );
-            },
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+      sliver: SliverList.builder(
+        itemCount: _logLines.length,
+        itemBuilder: (context, index) => Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            _logLines[index],
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
           ),
         ),
       ),

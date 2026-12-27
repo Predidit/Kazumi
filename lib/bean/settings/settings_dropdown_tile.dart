@@ -9,7 +9,6 @@ class SettingsDropdownTile<T> extends StatefulWidget {
     required this.value,
     required this.options,
     required this.onChanged,
-    this.leading,
     this.description,
     this.icons = const {},
     this.fallbackLabel = '',
@@ -17,7 +16,6 @@ class SettingsDropdownTile<T> extends StatefulWidget {
   });
 
   final Widget title;
-  final IconData? leading;
   final Widget? description;
   final T value;
   final Map<T, String> options;
@@ -38,7 +36,6 @@ class _SettingsDropdownTileState<T> extends State<SettingsDropdownTile<T>> {
   Widget build(BuildContext context) {
     final enabled = widget.enabled && widget.options.isNotEmpty;
     return SettingsTile(
-      leading: widget.leading,
       title: widget.title,
       description: widget.description,
       enabled: enabled,

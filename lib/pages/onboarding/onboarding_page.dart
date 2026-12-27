@@ -235,7 +235,7 @@ class _SkipRulesDialog extends StatelessWidget {
         icon: const Icon(Icons.warning_amber_rounded),
         title: const Text('暂不添加规则？'),
         content: const Text(
-          '没有规则时无法搜索和播放番剧。之后也可以在规则管理中添加。',
+          '没有规则时无法搜索和播放番剧。之后也可以在「设置 → 规则」中添加。',
         ),
         actions: [
           TextButton(

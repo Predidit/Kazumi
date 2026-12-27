@@ -52,6 +52,9 @@ class SettingsLargeAppBar extends StatelessWidget {
       pinned: true,
       automaticallyImplyLeading: false,
       scrolledUnderElevation: 0,
+      backgroundColor: embedded
+          ? Theme.of(context).scaffoldBackgroundColor
+          : null,
       centerTitle: false,
       systemOverlayStyle: SysAppBar.overlayStyleOf(context),
       toolbarHeight: toolbarHeight,

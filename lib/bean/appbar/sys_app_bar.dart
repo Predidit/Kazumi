@@ -9,6 +9,7 @@ import 'package:kazumi/utils/device.dart';
 class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
   final double? toolbarHeight;
   final Widget? title;
+  final double? titleSpacing;
   final Color? backgroundColor;
   final List<Widget>? actions;
   final PreferredSizeWidget? bottom;
@@ -21,6 +22,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     super.key,
     this.toolbarHeight,
     this.title,
+    this.titleSpacing,
     this.backgroundColor,
     this.actions,
     this.bottom,
@@ -68,6 +70,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
         scrolledUnderElevation: 0.0,
         notificationPredicate: notificationPredicate,
         bottom: bottom,
+        titleSpacing: titleSpacing,
         title: title != null
             ? EmbeddedNativeControlArea(
                 requireOffset: needTopOffset,

@@ -18,7 +18,10 @@ class DanmakuShieldSettingsSheet extends StatelessWidget {
               onClose: () => Navigator.of(context).pop(),
             ),
             Expanded(
-              child: DanmakuShieldEditor(controller: inject<MyController>()),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                child: DanmakuShieldEditor(controller: inject<MyController>()),
+              ),
             ),
           ],
         ),

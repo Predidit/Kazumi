@@ -2,21 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
-import 'package:kazumi/bean/widget/content_section.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/constants.dart';
 
 class _ShortcutGroup {
   const _ShortcutGroup(this.title, this.functions);
 
-  final String title;
+  final String? title;
   final List<String> functions;
 }
 
 const List<_ShortcutGroup> _shortcutGroups = [
   _ShortcutGroup(
-      '播放控制', ['playorpause', 'forward', 'rewind', 'skip', 'next', 'prev']),
+      null, ['playorpause', 'forward', 'rewind', 'skip', 'next', 'prev']),
   _ShortcutGroup('音量', ['volumeup', 'volumedown', 'togglemute']),
   _ShortcutGroup(
       '画面与弹幕', ['fullscreen', 'exitfullscreen', 'screenshot', 'toggledanmaku']),
@@ -204,97 +203,60 @@ class _KeyboardSettingsPageState extends State<KeyboardSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
-    return SettingsDetailScaffold(
-      title: const Text('操作设置'),
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.settings_backup_restore_rounded),
-          tooltip: '恢复默认',
-          onPressed: restoreDefaults,
-        ),
-      ],
-      body: FocusScope(
+    return FocusScope(
+      autofocus: true,
+      child: Focus(
+        focusNode: focusNode,
         autofocus: true,
-        child: Focus(
-          focusNode: focusNode,
-          autofocus: true,
-          canRequestFocus: true,
-          skipTraversal: true,
-          descendantsAreFocusable: true,
-          onKeyEvent: (node, event) {
-            if (event is! KeyDownEvent) return KeyEventResult.ignored;
-            if (!isListening) return KeyEventResult.ignored;
+        canRequestFocus: true,
+        skipTraversal: true,
+        descendantsAreFocusable: true,
+        onKeyEvent: (node, event) {
+          if (event is! KeyDownEvent) return KeyEventResult.ignored;
+          if (!isListening) return KeyEventResult.ignored;
 
-            final rawKey = event.logicalKey.keyLabel.isNotEmpty
-                ? event.logicalKey.keyLabel
-                : event.logicalKey.debugName ?? '';
+          final rawKey = event.logicalKey.keyLabel.isNotEmpty
+              ? event.logicalKey.keyLabel
+              : event.logicalKey.debugName ?? '';
 
-            final handled = handleShortcutInput(rawKey);
-            return handled ? KeyEventResult.handled : KeyEventResult.ignored;
-          },
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1000),
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      '点按按键标签，再按下新按键完成修改',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
+          final handled = handleShortcutInput(rawKey);
+          return handled ? KeyEventResult.handled : KeyEventResult.ignored;
+        },
+        child: SettingsListPage(
+          title: '操作',
+          subtitle: '点按标签，再按新按键即可修改',
+          onReset: restoreDefaults,
+          sections: [
+            for (final group in displayGroups)
+              SettingsSection(
+                title: group.title == null ? null : Text(group.title!),
+                tiles: [
+                  for (final func in group.functions) _buildShortcutRow(func),
+                ],
               ),
-              for (final group in displayGroups)
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1000),
-                    child: _buildGroupCard(group),
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildGroupCard(_ShortcutGroup group) => Padding(
-        padding: const EdgeInsets.only(bottom: 24),
-        child: ContentSection(
-          title: group.title,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final func in group.functions) _buildShortcutRow(func),
-            ],
-          ),
-        ),
-      );
-
   Widget _buildShortcutRow(String func) {
-    final textTheme = Theme.of(context).textTheme;
     final keys = shortcuts[func]!;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+    return SettingsTileFrame(
       child: Row(
         children: [
-          Text(shortcutsChineseName[func] ?? func, style: textTheme.bodyMedium),
+          Text(
+            shortcutsChineseName[func] ?? func,
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Wrap(
               alignment: WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 6,
-              runSpacing: 6,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 for (int i = 0; i < keys.length; i++)
                   _buildKeyCap(func, keys, i),
@@ -347,34 +309,34 @@ class _KeyCap extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(12, 6, onDelete == null ? 12 : 0, 6),
+              child: Text(
                 label,
-                style: textTheme.labelMedium?.copyWith(
+                style: textTheme.labelLarge?.copyWith(
                   color: listening
                       ? colorScheme.onPrimaryContainer
                       : colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
-              if (onDelete != null) ...[
-                const SizedBox(width: 4),
-                GestureDetector(
-                  onTap: onDelete,
-                  behavior: HitTestBehavior.opaque,
+            ),
+            if (onDelete != null)
+              GestureDetector(
+                onTap: onDelete,
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
                   child: Icon(
                     Icons.close_rounded,
-                    size: 14,
+                    size: 16,
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ],
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -404,10 +366,10 @@ class _AddKeyButton extends StatelessWidget {
           onTap: onTap,
           customBorder: shape,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: const EdgeInsets.all(7),
             child: Icon(
               Icons.add_rounded,
-              size: 16,
+              size: 18,
               color: colorScheme.onSurfaceVariant,
             ),
           ),

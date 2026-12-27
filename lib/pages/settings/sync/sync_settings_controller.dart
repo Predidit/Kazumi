@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart' show IconData, Icons;
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -16,16 +15,15 @@ class SyncSettingsController = _SyncSettingsController
     with _$SyncSettingsController;
 
 enum SyncItem {
-  bangumi('追番状态', 'Bangumi · 修改时自动同步', Icons.bookmarks_rounded),
-  history('观看记录', 'WebDAV · 自动同步', Icons.history_rounded),
-  danmakuShield('弹幕屏蔽词', 'WebDAV · 自动同步', Icons.filter_alt_rounded),
-  collect('收藏', 'WebDAV', Icons.favorite_rounded);
+  bangumi('追番状态', 'Bangumi · 修改时自动同步'),
+  history('观看记录', 'WebDAV · 自动同步'),
+  danmakuShield('弹幕屏蔽词', 'WebDAV · 自动同步'),
+  collect('收藏', 'WebDAV');
 
-  const SyncItem(this.label, this._description, this.icon);
+  const SyncItem(this.label, this._description);
 
   final String label;
   final String _description;
-  final IconData icon;
 
   static const webDav = [history, danmakuShield, collect];
 

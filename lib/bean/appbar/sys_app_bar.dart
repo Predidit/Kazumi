@@ -87,7 +87,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
         leading: appBarLeading != null
             ? EmbeddedNativeControlArea(
                 requireOffset: needTopOffset,
-                child: appBarLeading,
+                child: Center(child: appBarLeading),
               )
             : null,
         backgroundColor: backgroundColor,

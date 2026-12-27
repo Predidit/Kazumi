@@ -59,7 +59,9 @@ class SettingsLargeAppBar extends StatelessWidget {
       systemOverlayStyle: SysAppBar.overlayStyleOf(context),
       toolbarHeight: toolbarHeight,
       expandedHeight: small ? toolbarHeight : toolbarHeight + headline,
-      leading: showBack ? control(BackButton(onPressed: scope?.onBack)) : null,
+      leading: showBack
+          ? control(Center(child: BackButton(onPressed: scope?.onBack)))
+          : null,
       titleSpacing: embedded ? null : 0,
       title: control(
         searchField ??

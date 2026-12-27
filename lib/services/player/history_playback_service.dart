@@ -55,7 +55,7 @@ class HistoryPlaybackService {
     History history, {
     RuleCancelToken? cancelToken,
   }) async {
-    if (!history.usesPages && history.entryKind == HistoryEntryKind.online) {
+    if (history.needsEpisodeSelection) {
       return const HistoryPlaybackUnavailable('旧历史缺少剧集标识，请从番剧详情重新选集');
     }
     if (HistoryEntryKind.normalize(history.entryKind) ==

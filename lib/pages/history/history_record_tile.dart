@@ -29,12 +29,7 @@ class HistoryRecordTile extends StatelessWidget {
   final bool editing;
   final bool busy;
 
-  // Numeric v1 slots can span seasons. The last source cannot identify them.
-  bool get _needsSelection =>
-      !history.usesPages &&
-      HistoryEntryKind.normalize(history.entryKind) == HistoryEntryKind.online;
-
-  VoidCallback get _open => _needsSelection ? onDetails : onPlay;
+  VoidCallback get _open => history.needsEpisodeSelection ? onDetails : onPlay;
 
   String get _position {
     final progress = history.lastProgress?.progress;
@@ -58,7 +53,7 @@ class HistoryRecordTile extends StatelessWidget {
     final source = HistoryEntryKind.normalize(history.entryKind) ==
             HistoryEntryKind.offline
         ? '缓存'
-        : (history.usesPages ? '在线' : '旧历史 · 请重新选集');
+        : (history.needsEpisodeSelection ? '旧历史 · 请重新选集' : '在线');
     final time = TimeOfDay.fromDateTime(
       history.lastWatchTime.toLocal(),
     ).format(context);
@@ -224,14 +219,14 @@ class HistoryRecordTile extends StatelessWidget {
 
     final buttons = [
       IconButton.filledTonal(
-        tooltip: _needsSelection ? '到番剧详情重新选集' : '继续播放',
+        tooltip: history.needsEpisodeSelection ? '到番剧详情重新选集' : '继续播放',
         style: IconButton.styleFrom(
           minimumSize: const Size(48, 48),
           backgroundColor: colors.primaryContainer,
           foregroundColor: colors.onPrimaryContainer,
         ),
         onPressed: _open,
-        icon: Icon(_needsSelection
+        icon: Icon(history.needsEpisodeSelection
             ? Icons.format_list_numbered_rounded
             : Icons.play_arrow_rounded),
       ),

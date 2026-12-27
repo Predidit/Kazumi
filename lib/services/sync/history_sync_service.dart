@@ -12,6 +12,7 @@ import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/history_storage_coordinator.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/async_serial_queue.dart';
+import 'package:kazumi/utils/crypto.dart';
 
 typedef LegacyHistoryLog = ({File snapshot, File marker, Digest digest});
 
@@ -439,21 +440,6 @@ class HistorySyncService {
     ];
   }
 
-  // File.openRead can stall on a Windows byte-range lock. Explicit reads
-  // surface the sharing error so cleanup can be retried on the next sync.
-  Stream<List<int>> _legacyLogBytes(File file) async* {
-    final input = await file.open();
-    try {
-      while (true) {
-        final bytes = await input.read(64 * 1024);
-        if (bytes.isEmpty) return;
-        yield bytes;
-      }
-    } finally {
-      await input.close();
-    }
-  }
-
   File _legacyLogMarker(File file) => File('${file.path}.imported');
 
   Future<List<LegacyHistoryLog>> legacyLogsForImport(
@@ -465,7 +451,7 @@ class HistorySyncService {
       final snapshot = await file.copy(
         '${runDirectory.path}/legacy-${logs.length}.jsonl',
       );
-      final digest = await sha256.bind(_legacyLogBytes(snapshot)).first;
+      final digest = await calculateFileDigest(snapshot);
       final marker = _legacyLogMarker(file);
       if (await marker.exists() &&
           listEquals(await marker.readAsBytes(), digest.bytes)) {
@@ -483,7 +469,7 @@ class HistorySyncService {
           final marker = _legacyLogMarker(file);
           if (!await marker.exists()) continue;
           final expected = await marker.readAsBytes();
-          final digest = await sha256.bind(_legacyLogBytes(file)).first;
+          final digest = await calculateFileDigest(file);
           if (!listEquals(expected, digest.bytes)) continue;
           await file.delete();
           await marker.delete();

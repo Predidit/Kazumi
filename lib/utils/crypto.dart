@@ -28,8 +28,23 @@ String generateBangumiMirrorSearchSignature({
   return base64Encode(digest.bytes);
 }
 
-Future<String> calculateFileHash(File file) async {
-  final bytes = await file.readAsBytes();
-  final digest = sha256.convert(bytes);
-  return digest.toString();
+Future<String> calculateFileHash(File file) async =>
+    (await calculateFileDigest(file)).toString();
+
+Future<Digest> calculateFileDigest(File file) =>
+    sha256.bind(_readFileChunks(file)).first;
+
+// File.openRead can stall on a Windows byte-range lock. Explicit reads
+// surface the sharing error and bound memory usage for large files.
+Stream<List<int>> _readFileChunks(File file) async* {
+  final input = await file.open();
+  try {
+    while (true) {
+      final bytes = await input.read(64 * 1024);
+      if (bytes.isEmpty) return;
+      yield bytes;
+    }
+  } finally {
+    await input.close();
+  }
 }

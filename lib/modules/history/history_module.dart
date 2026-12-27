@@ -136,6 +136,12 @@ class History {
   static const sourceIdentity = 2;
 
   bool get usesPages => identityVersion >= History.sourceIdentity;
+
+  // Numeric v1 slots can span seasons. The last source cannot identify them.
+  bool get needsEpisodeSelection =>
+      !usesPages &&
+      HistoryEntryKind.normalize(entryKind) == HistoryEntryKind.online;
+
   String get key => scopedKey(
     adapterName,
     bangumiItem,

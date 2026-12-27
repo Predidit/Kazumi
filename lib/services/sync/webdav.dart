@@ -299,12 +299,15 @@ class WebDav {
           if (own) needsCheckpoint = false;
         }
       }
+      var legacyLogs = const <LegacyHistoryLog>[];
       // A damaged local checkpoint still proves that v1 was already imported.
       if (!hasOwnCheckpoint) {
+        legacyLogs = await historySync.legacyLogsForImport(runDirectory);
         final legacy = await _readLegacyHistory(
           historySync,
           runDirectory,
           deviceId,
+          legacyLogs.map((log) => log.snapshot),
         );
         remoteSnapshot = legacy.importInto(remoteSnapshot);
       }
@@ -341,7 +344,7 @@ class WebDav {
           destinationPath: '$_checkpointsPath/$deviceId.json',
           deleteBeforeMove: false,
         );
-        await historySync.completeCheckpoint(localBatch);
+        await historySync.completeCheckpoint(localBatch, legacyLogs: legacyLogs);
         await _removeDeviceHistoryChanges(deviceId);
       } else {
         final uploadFile = await historySync.copyActiveLogForUpload(
@@ -355,7 +358,6 @@ class WebDav {
           );
         }
       }
-      // A successful sync has either read or published our own checkpoint.
       await historySync.retireLegacyLogs();
     } finally {
       try {
@@ -406,6 +408,7 @@ class WebDav {
     HistorySyncService service,
     Directory runDirectory,
     String deviceId,
+    Iterable<File> localLogs,
   ) async {
     final entries = await client.readDir(_syncRootPath);
     var snapshot = HistorySyncSnapshot.empty();
@@ -457,7 +460,7 @@ class WebDav {
     }
     return service.mergeEventFiles(
       snapshot: snapshot,
-      eventFiles: await service.legacyLogsForImport(),
+      eventFiles: localLogs,
       inMemoryEvents: const [],
       tolerateMalformedLines: true,
     );

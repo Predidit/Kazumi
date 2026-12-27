@@ -1249,6 +1249,40 @@ void main() {
       expect(merged.histories.single.progresses, isNot(contains(1)));
     });
 
+    test('v1 cleanup requires a published import of the same bytes', () async {
+      final root = await Directory.systemTemp.createTemp('kazumi_v1_');
+      addTearDown(() => root.delete(recursive: true));
+      final service = HistorySyncService.forTesting(root);
+      final log = File('${root.path}/webdavTemp/history.local.jsonl');
+      await log.create(recursive: true);
+      await log.writeAsString('{"progressMs":12000}\n');
+      final modified = DateTime.utc(2025);
+      await log.setLastModified(modified);
+      final checkpoint = HistorySyncLogBatch(
+        files: const [],
+        shouldCheckpoint: true,
+      );
+
+      // An interrupted import must not be confirmed by another server's sync.
+      await service.legacyLogsForImport(await root.createTemp());
+      await service.retireLegacyLogs();
+      final batch = await service.legacyLogsForImport(await root.createTemp());
+      expect(batch, hasLength(1));
+
+      // A restored log can have the same path, length and timestamp.
+      await log.writeAsString('{"progressMs":25000}\n');
+      await log.setLastModified(modified);
+      await service.completeCheckpoint(checkpoint, legacyLogs: batch);
+      await service.retireLegacyLogs();
+      expect(await batch.single.snapshot.readAsString(), contains('12000'));
+      expect(await log.readAsString(), contains('25000'));
+
+      final retry = await service.legacyLogsForImport(await root.createTemp());
+      await service.completeCheckpoint(checkpoint, legacyLogs: retry);
+      await service.retireLegacyLogs();
+      expect(await log.exists(), isFalse);
+    });
+
     test('checkpoint keeps events appended during an active sync', () async {
       final directory =
           await Directory.systemTemp.createTemp('kazumi_history_checkpoint_');

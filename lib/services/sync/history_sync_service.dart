@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -11,6 +12,8 @@ import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/history_storage_coordinator.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/async_serial_queue.dart';
+
+typedef LegacyHistoryLog = ({File snapshot, File marker, Digest digest});
 
 class HistorySyncService {
   static const int checkpointLogThresholdBytes = 1024 * 1024;
@@ -294,10 +297,21 @@ class HistorySyncService {
     }
   }
 
-  Future<void> completeCheckpoint(HistorySyncLogBatch batch) {
+  Future<void> completeCheckpoint(
+    HistorySyncLogBatch batch, {
+    Iterable<LegacyHistoryLog> legacyLogs = const [],
+  }) {
     return _localLogQueue.run(() async {
       if (!batch.shouldCheckpoint) {
         return;
+      }
+      // Record only the published snapshots, even if the originals are locked.
+      for (final log in legacyLogs) {
+        try {
+          await log.marker.writeAsBytes(log.digest.bytes, flush: true);
+        } on FileSystemException catch (e) {
+          KazumiLogger().w('HistorySync: cannot mark v1 import', error: e);
+        }
       }
       for (final file in batch.files) {
         if (_isPendingLocalLog(file) && await file.exists()) {
@@ -425,24 +439,39 @@ class HistorySyncService {
     ];
   }
 
-  // Only retire the version we read, never a new log with the same name.
-  Future<String> _legacyLogId(File file) async {
-    final stat = await file.stat();
-    return '${file.path}.${stat.size}.${stat.modified.microsecondsSinceEpoch}';
+  // File.openRead can stall on a Windows byte-range lock. Explicit reads
+  // surface the sharing error so cleanup can be retried on the next sync.
+  Stream<List<int>> _legacyLogBytes(File file) async* {
+    final input = await file.open();
+    try {
+      while (true) {
+        final bytes = await input.read(64 * 1024);
+        if (bytes.isEmpty) return;
+        yield bytes;
+      }
+    } finally {
+      await input.close();
+    }
   }
 
-  Future<List<File>> legacyLogsForImport() async {
-    final logs = <File>[];
+  File _legacyLogMarker(File file) => File('${file.path}.imported');
+
+  Future<List<LegacyHistoryLog>> legacyLogsForImport(
+    Directory runDirectory,
+  ) async {
+    final logs = <LegacyHistoryLog>[];
     for (final file in await _legacyLogFiles()) {
-      final id = await _legacyLogId(file);
-      if (await File('$id.imported').exists()) continue;
-      // A failed MOVE leaves the log eligible for another import.
-      try {
-        await File('$id.importing').create();
-      } on FileSystemException catch (e) {
-        KazumiLogger().w('HistorySync: cannot mark v1 log for cleanup', error: e);
+      // Hash the exact bytes that will be merged, even if the source is replaced.
+      final snapshot = await file.copy(
+        '${runDirectory.path}/legacy-${logs.length}.jsonl',
+      );
+      final digest = await sha256.bind(_legacyLogBytes(snapshot)).first;
+      final marker = _legacyLogMarker(file);
+      if (await marker.exists() &&
+          listEquals(await marker.readAsBytes(), digest.bytes)) {
+        continue;
       }
-      logs.add(file);
+      logs.add((snapshot: snapshot, marker: marker, digest: digest));
     }
     return logs;
   }
@@ -451,12 +480,11 @@ class HistorySyncService {
     try {
       for (final file in await _legacyLogFiles()) {
         try {
-          final id = await _legacyLogId(file);
-          final pending = File('$id.importing');
-          final marker = File('$id.imported');
-          // Mark first so a locked log cannot replay on another server.
-          if (await pending.exists()) await pending.rename(marker.path);
+          final marker = _legacyLogMarker(file);
           if (!await marker.exists()) continue;
+          final expected = await marker.readAsBytes();
+          final digest = await sha256.bind(_legacyLogBytes(file)).first;
+          if (!listEquals(expected, digest.bytes)) continue;
           await file.delete();
           await marker.delete();
         } on FileSystemException catch (e) {

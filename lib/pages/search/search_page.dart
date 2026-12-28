@@ -27,6 +27,7 @@ import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/utils/date_time.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/utils/keyboard.dart';
 import 'package:kazumi/utils/search_parser.dart';
 
 part 'search_filters.dart';
@@ -219,6 +220,7 @@ class _SearchPageState extends State<SearchPage> {
               onPressed: () {
                 _reset();
                 _inputFocus.requestFocus();
+                reopenKeyboard();
               },
               icon: const Icon(Icons.close_rounded),
             ),
@@ -229,6 +231,7 @@ class _SearchPageState extends State<SearchPage> {
             icon: const Icon(Icons.image_search_rounded),
           ),
         ],
+        onTap: reopenKeyboard,
         onSubmitted: (_) => _search(_typedFilters()),
       ),
     );
@@ -475,10 +478,13 @@ class _SearchPageState extends State<SearchPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeRight: wide,
-              child: results,
+            // The outer Scaffold already consumed the keyboard inset.
+            child: Builder(
+              builder: (context) => MediaQuery.removePadding(
+                context: context,
+                removeRight: wide,
+                child: results,
+              ),
             ),
           ),
           if (wide)

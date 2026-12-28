@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:kazumi/bean/dialog/destructive_confirm_dialog.dart';
 import 'package:kazumi/bean/widget/kazumi_menu.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/pages/player/controller/player_screenshot_controller.dart';
@@ -225,26 +226,16 @@ class _PlayerScreenshotSheetState extends State<_PlayerScreenshotSheet> {
 
   Future<void> _clearCandidates() async {
     if (collection.busy || collection.candidates.isEmpty) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('清空候选截图？'),
-        content: Text('这将丢弃 ${collection.candidates.length} 张未保存的截图，无法恢复。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('清空'),
-          ),
-        ],
-      ),
+    final confirmed = await showDestructiveConfirmDialog(
+      context,
+      icon: Icons.delete_sweep_outlined,
+      title: '清空候选截图？',
+      message: '这将丢弃 ${collection.candidates.length} 张未保存的截图，无法恢复。',
+      confirmLabel: '清空',
     );
     if (!mounted) return;
     _focus.requestFocus();
-    if (confirmed != true || collection.busy) return;
+    if (!confirmed || collection.busy) return;
     collection.clearCandidates();
     _hideNotice();
   }

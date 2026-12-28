@@ -7,29 +7,44 @@ const _searchSortLabels = {
   'match': '匹配',
 };
 
-String _sortLabel(String sort) => _searchSortLabels[sort] ?? '热度';
+const _touchTarget = ButtonStyle(
+  tapTargetSize: MaterialTapTargetSize.padded,
+  visualDensity: VisualDensity.standard,
+);
 
-String _filterSummary(SearchFilterState state) => [
-      ...state.tags,
-      if (state.season.isNotEmpty) state.season,
-      if (state.season.isEmpty && state.dateRange != null)
-        '${state.dateRange!.start} 至 ${state.dateRange!.end}',
-      if (state.scoreRange?.isValid == true)
-        '评分 ${state.scoreRange!.toToken()}',
-      if (state.rankRange?.isValid == true) '排名 ${state.rankRange!.toToken()}',
-      if (state.weekdays.isNotEmpty)
-        '周${state.weekdays.map((day) => '一二三四五六日'[day - 1]).join('、')}',
-    ].join(' · ');
+class _ListHeader extends StatelessWidget {
+  const _ListHeader({required this.title, this.note, this.action});
 
-String _readableQuery(String query) {
-  final state = SearchParser(query).toFilterState();
-  final summary = _filterSummary(state);
-  return [
-    if (state.keyword.isNotEmpty) state.keyword,
-    if (state.id.isNotEmpty) '条目 ${state.id}',
-    if (summary.isNotEmpty) summary,
-    if (state.sort != 'heat') '${_sortLabel(state.sort)}排序',
-  ].join(' · ');
+  final String title;
+  final String? note;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 16),
+        child: Row(
+          children: [
+            SectionHeader(title: Text(title)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                note ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ),
+            if (action != null) action!,
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _SearchSortMenu extends StatelessWidget {
@@ -39,183 +54,215 @@ class _SearchSortMenu extends StatelessWidget {
   final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return KazumiMenuButton(
-      animated: true,
-      menuChildren: [
-        for (final sort in _searchSortLabels.entries)
-          KazumiMenuItem(
-            label: '按${sort.value}排序',
-            selected: sort.key == value,
-            onPressed: () => onChanged(sort.key),
+  Widget build(BuildContext context) => KazumiMenuButton(
+        animated: true,
+        menuChildren: [
+          for (final sort in _searchSortLabels.entries)
+            KazumiMenuItem(
+              label: '按${sort.value}排序',
+              selected: sort.key == value,
+              onPressed: () => onChanged(sort.key),
+            ),
+        ],
+        builder: (context, toggle) => Tooltip(
+          message: '排序方式',
+          child: TextButton.icon(
+            onPressed: toggle,
+            iconAlignment: IconAlignment.end,
+            icon: const Icon(Icons.arrow_drop_down_rounded),
+            label: Text(_searchSortLabels[value] ?? '热度'),
           ),
-      ],
-      builder: (context, toggle) => Tooltip(
-        message: '排序方式',
-        child: TextButton.icon(
-          onPressed: toggle,
-          style: TextButton.styleFrom(
-            foregroundColor: theme.colorScheme.onSurfaceVariant,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-          ),
-          iconAlignment: IconAlignment.end,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
-          label: Text(_sortLabel(value)),
         ),
+      );
+}
+
+class _HistoryTile extends StatelessWidget {
+  const _HistoryTile({required this.query, required this.onDelete});
+
+  final String query;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final state = SearchParser(query).toFilterState();
+    final parts = [
+      if (state.isIdSearch) '条目 ${state.id}',
+      if (state.keyword.isNotEmpty) state.keyword,
+    ];
+    final filters = [
+      ...state.tags,
+      ..._airingLabels(state),
+      ..._ratingLabels(state),
+      if (state.sort != 'heat') '按${_searchSortLabels[state.sort] ?? '热度'}排序',
+    ].join(' · ');
+    return ListTile(
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 4, 4, 4),
+      visualDensity: VisualDensity.standard,
+      leading: Icon(Icons.history_rounded, color: colors.onSurfaceVariant),
+      title: Text(
+        parts.isEmpty ? filters : parts.join(' '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: parts.isEmpty || filters.isEmpty
+          ? null
+          : Text(filters, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: IconButton(
+        tooltip: '删除这条搜索记录',
+        style: _touchTarget,
+        onPressed: onDelete,
+        icon: const Icon(Icons.close_rounded),
       ),
     );
   }
 }
 
 class _SearchResultGrid extends StatelessWidget {
-  const _SearchResultGrid({
-    required this.items,
-    required this.width,
-    required this.showRating,
-  });
+  const _SearchResultGrid({required this.items, required this.width});
+
+  static const _minCardWidth = 340.0;
+  static const _cardGap = 8.0;
+
+  static int _columnsFor(double width) =>
+      math.max(1, (width + _cardGap) ~/ (_minCardWidth + _cardGap));
+
+  static double leadingWidth(double width) {
+    final columns = _columnsFor(width);
+    return columns <= 2 ? width : (width + _cardGap) * 2 / columns - _cardGap;
+  }
 
   final List<BangumiItem> items;
   final double width;
-  final bool showRating;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final titleStyle = textTheme.titleSmall!
-        .copyWith(fontWeight: FontWeight.w600, height: 1.4);
-
-    double textHeight(String text, TextStyle style) {
-      // Measure with nonlinear accessibility scaling.
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-        locale: Localizations.maybeLocaleOf(context),
-      )..layout();
-      final height = painter.height.ceilToDouble();
-      painter.dispose();
-      return height;
-    }
-
-    final titleHeight = textHeight('番剧\n番剧', titleStyle);
-    final metadataHeight = math.max(_SearchResultCard.ratingIconSize,
-        textHeight('0.0 0000', textTheme.labelMedium!));
-    final columns = math.max(2, (width / 180).floor());
-    final cardWidth = (width - (columns - 1) * 12) / columns;
-
+    final showRating = GStorage.getSetting(SettingsKeys.showRating);
+    final columns = _columnsFor(width);
+    final gap = columns == 1 ? splitListRowGap : _cardGap;
     return SliverGrid.builder(
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: columns,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 20,
-          mainAxisExtent: cardWidth / _SearchResultCard.coverAspectRatio +
-              titleHeight +
-              metadataHeight +
-              _SearchResultCard.titleSpacing +
-              _SearchResultCard.metadataSpacing +
-              6),
+        crossAxisCount: columns,
+        crossAxisSpacing: gap,
+        mainAxisSpacing: gap,
+        mainAxisExtent:
+            _SearchResultTile.heightFor(MediaQuery.textScalerOf(context)),
+      ),
       itemCount: items.length,
-      itemBuilder: (_, index) => _SearchResultCard(
-          item: items[index],
-          showRating: showRating,
-          titleHeight: titleHeight,
-          titleStyle: titleStyle),
+      itemBuilder: (context, index) => SplitListRow(
+        key: ValueKey(items[index].id),
+        first: columns > 1 || index == 0,
+        last: columns > 1 || index == items.length - 1,
+        onTap: () => context.pushNamed('/info/', arguments: items[index]),
+        child: _SearchResultTile(item: items[index], showRating: showRating),
+      ),
     );
   }
 }
 
-class _SearchResultCard extends StatelessWidget {
-  const _SearchResultCard({
-    required this.item,
-    required this.showRating,
-    required this.titleHeight,
-    required this.titleStyle,
-  });
+class _SearchResultTile extends StatelessWidget {
+  const _SearchResultTile({required this.item, required this.showRating});
 
-  static const coverAspectRatio = 0.7;
-  static const titleSpacing = 10.0;
-  static const metadataSpacing = 4.0;
-  static const ratingIconSize = 14.0;
+  static const _padding = 12.0;
+  static const _coverSize = Size(72, 104);
+  static const _lineHeight = 1.4;
 
   final BangumiItem item;
   final bool showRating;
-  final double titleHeight;
-  final TextStyle titleStyle;
+
+  static double heightFor(TextScaler scaler) {
+    final text = (scaler.scale(16) * 2 + scaler.scale(12) + scaler.scale(14)) *
+        _lineHeight;
+    return _padding * 2 + math.max(_coverSize.height, text + 12);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final text = theme.textTheme;
     final title = item.nameCn.isNotEmpty ? item.nameCn : item.name;
-    final year = item.airDate.length >= 4 ? item.airDate.substring(0, 4) : '';
-    return Material(
-      type: MaterialType.transparency,
-      clipBehavior: Clip.antiAlias,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-          onTap: () => context.pushNamed('/info/', arguments: item),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: AspectRatio(
-                  aspectRatio: coverAspectRatio,
-                  child: LayoutBuilder(
-                      builder: (_, constraints) => NetworkImgLayer(
-                            src: item.images['large'] ??
-                                item.images['common'] ??
-                                '',
-                            width: constraints.maxWidth,
-                            height: constraints.maxHeight,
-                          )),
-                )),
-            const SizedBox(height: titleSpacing),
-            SizedBox(
-                height: titleHeight,
-                child: Text(
+    final airDate = DateTime.tryParse(item.airDate);
+    return Padding(
+      padding: const EdgeInsets.all(_padding),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: _padding,
+        children: [
+          Align(
+            alignment: Alignment.topCenter,
+            child: ExcludeSemantics(
+              child: Hero(
+                tag: item.id,
+                transitionOnUserGestures: true,
+                flightShuttleBuilder: NetworkImgLayer.heroFlightShuttleBuilder,
+                child: NetworkImgLayer(
+                  src: item.images['large'] ?? item.images['common'] ?? '',
+                  width: _coverSize.width,
+                  height: _coverSize.height,
+                  // Landscape covers fill the box by height.
+                  origAspectRatio: 1,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
                   title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: titleStyle,
-                )),
-            const SizedBox(height: metadataSpacing),
-            Row(children: [
-              if (showRating && item.ratingScore > 0) ...[
-                Icon(Icons.star_rounded,
-                    size: ratingIconSize, color: theme.colorScheme.primary),
-                const SizedBox(width: 3),
-                Text(item.ratingScore.toStringAsFixed(1),
-                    style: theme.textTheme.labelMedium),
-                const SizedBox(width: 10),
+                  style: text.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    height: _lineHeight,
+                  ),
+                ),
+                if (item.name.isNotEmpty && item.name != title) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: _lineHeight,
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                Row(
+                  children: [
+                    if (showRating && item.ratingScore > 0) ...[
+                      Icon(Icons.star_rounded, size: 18, color: colors.primary),
+                      const SizedBox(width: 4),
+                      Text(
+                        item.ratingScore.toStringAsFixed(1),
+                        style: text.labelLarge?.copyWith(height: _lineHeight),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    if (airDate != null)
+                      Flexible(
+                        child: Text(
+                          '${airDate.year} 年 ${airDate.month} 月',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            height: _lineHeight,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ],
-              Expanded(
-                  child: Text(year,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant))),
-            ]),
-          ])),
+            ),
+          ),
+        ],
+      ),
     );
-  }
-}
-
-class _SearchLoadingState extends StatelessWidget {
-  const _SearchLoadingState();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
-        child: Column(children: [
-          const LoadingIndicator(size: 40),
-          const SizedBox(height: 20),
-          Semantics(
-              liveRegion: true,
-              child: Text('正在搜索番剧',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium)),
-        ]));
   }
 }

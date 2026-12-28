@@ -41,6 +41,22 @@ mixin _$SearchPageController on _SearchPageController, Store {
     });
   }
 
+  late final _$filtersAtom =
+      Atom(name: '_SearchPageController.filters', context: context);
+
+  @override
+  SearchFilterState get filters {
+    _$filtersAtom.reportRead();
+    return super.filters;
+  }
+
+  @override
+  set filters(SearchFilterState value) {
+    _$filtersAtom.reportWrite(value, super.filters, () {
+      super.filters = value;
+    });
+  }
+
   late final _$notShowWatchedBangumisAtom = Atom(
       name: '_SearchPageController.notShowWatchedBangumis', context: context);
 
@@ -247,10 +263,22 @@ mixin _$SearchPageController on _SearchPageController, Store {
   }
 
   @override
+  void setFilters(SearchFilterState value) {
+    final _$actionInfo = _$_SearchPageControllerActionController.startAction(
+        name: '_SearchPageController.setFilters');
+    try {
+      return super.setFilters(value);
+    } finally {
+      _$_SearchPageControllerActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
   String toString() {
     return '''
 isLoading: ${isLoading},
 isTimeOut: ${isTimeOut},
+filters: ${filters},
 notShowWatchedBangumis: ${notShowWatchedBangumis},
 notShowAbandonedBangumis: ${notShowAbandonedBangumis},
 bangumiList: ${bangumiList},

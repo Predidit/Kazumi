@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/appbar/sys_app_bar.dart';
+import 'package:kazumi/bean/dialog/destructive_confirm_dialog.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/floating_toolbar.dart';
 import 'package:kazumi/bean/widget/split_list_row.dart';
@@ -100,30 +101,15 @@ class _DownloadDetailPageState extends State<DownloadDetailPage> {
   Future<void> _delete(Set<int> episodeNumbers) async {
     final record = _record;
     final whole = episodeNumbers.containsAll(record.episodes.keys);
-    final confirmed = await KazumiDialog.show<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.delete_outline_rounded),
-        title: Text(whole ? '删除全部下载？' : '删除 ${episodeNumbers.length} 集？'),
-        content: Text('「${record.bangumiName}」的'
-            '${whole ? '下载记录和' : ''}视频文件将被移除，无法撤销。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
+    final confirmed = await showDestructiveConfirmDialog(
+      context,
+      icon: Icons.delete_outline_rounded,
+      title: whole ? '删除全部下载？' : '删除 ${episodeNumbers.length} 集？',
+      message: '「${record.bangumiName}」的'
+          '${whole ? '下载记录和' : ''}视频文件将被移除，无法撤销。',
+      confirmLabel: '删除',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     setState(() => _deleting = true);
     try {
       if (whole) {

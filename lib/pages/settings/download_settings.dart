@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/services/download/download_directory_service.dart';
@@ -85,121 +84,74 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsDetailScaffold(
-      title: const Text('下载设置'),
-      body: SettingsList(
-        sections: [
-          SettingsSection(
-            title: Text('并发设置'),
-            tiles: [
-              SettingsSliderTile(
-                leading: Icons.video_library_rounded,
-                title: Text('同时下载集数'),
-                description: Text('并行下载的剧集数量'),
-                value: parallelEpisodes.toDouble(),
-                min: 1,
-                max: 5,
-                divisions: 4,
-                valueLabel: '$parallelEpisodes 集',
-                onChanged: (value) {
-                  setState(() => parallelEpisodes = value.toInt());
-                  GStorage.putSetting(
-                    SettingsKeys.downloadParallelEpisodes,
-                    parallelEpisodes,
-                  );
-                },
-              ),
-              SettingsSliderTile(
-                leading: Icons.call_split_rounded,
-                title: Text('分片并发数'),
-                description: Text('每集同时下载的分片数量'),
-                value: parallelSegments.toDouble(),
-                min: 1,
-                max: 10,
-                divisions: 9,
-                valueLabel: '$parallelSegments 个',
-                onChanged: (value) {
-                  setState(() => parallelSegments = value.toInt());
-                  GStorage.putSetting(
-                    SettingsKeys.downloadParallelSegments,
-                    parallelSegments,
-                  );
-                },
-              ),
-            ],
+    return SettingsListPage(title: '下载', sections: [
+      SettingsSection(
+        tiles: [
+          SettingsSliderTile(
+            title: const Text('同时下载集数'),
+            value: parallelEpisodes.toDouble(),
+            min: 1,
+            max: 5,
+            divisions: 4,
+            valueLabel: '$parallelEpisodes 集',
+            onChanged: (value) {
+              setState(() => parallelEpisodes = value.toInt());
+              GStorage.putSetting(
+                SettingsKeys.downloadParallelEpisodes,
+                parallelEpisodes,
+              );
+            },
           ),
-          SettingsSection(
-            title: Text('缓存设置'),
-            tiles: [
-              SettingsTile(
-                leading: Icons.folder_rounded,
-                title: Text('下载位置'),
-                description: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _effectiveDownloadDirectory.isEmpty
-                          ? '正在读取默认位置...'
-                          : _effectiveDownloadDirectory,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _hasCustomDirectory
-                          ? '当前使用自定义下载位置，修改后仅对新下载生效'
-                          : '当前使用默认下载位置，修改后仅对新下载生效',
-                      style: TextStyle(
-                        color: Theme.of(context).textTheme.bodySmall?.color,
-                      ),
-                    ),
-                  ],
-                ),
-                trailing: isSelectingDirectory
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: LoadingIndicator(),
+          SettingsSliderTile(
+            title: const Text('每集分片数'),
+            value: parallelSegments.toDouble(),
+            min: 1,
+            max: 10,
+            divisions: 9,
+            valueLabel: '$parallelSegments 个',
+            onChanged: (value) {
+              setState(() => parallelSegments = value.toInt());
+              GStorage.putSetting(
+                SettingsKeys.downloadParallelSegments,
+                parallelSegments,
+              );
+            },
+          ),
+        ],
+        bottomInfo: const Text('并发过高可能被服务器限制，修改后对新下载生效'),
+      ),
+      SettingsSection(
+        title: const Text('保存'),
+        tiles: [
+          SettingsTile(
+            title: const Text('下载位置'),
+            description: Text(
+              _effectiveDownloadDirectory.isEmpty
+                  ? '正在读取默认位置…'
+                  : _effectiveDownloadDirectory,
+            ),
+            trailing: isSelectingDirectory
+                ? const LoadingIndicator(size: 24)
+                : _hasCustomDirectory
+                    ? IconButton(
+                        tooltip: '恢复默认',
+                        icon: const Icon(Icons.restore_rounded),
+                        onPressed: _resetDownloadDirectory,
                       )
-                    : _hasCustomDirectory
-                        ? IconButton(
-                            tooltip: '恢复默认',
-                            icon: const Icon(Icons.restore_rounded),
-                            onPressed: _resetDownloadDirectory,
-                          )
-                        : null,
-                onPressed: (_) => _selectDownloadDirectory(),
-              ),
-              SettingsTile.switchTile(
-                leading: Icons.subtitles_rounded,
-                onToggle: (value) {
-                  setState(() => downloadDanmaku = value ?? !downloadDanmaku);
-                  GStorage.putSetting(
-                      SettingsKeys.downloadDanmaku, downloadDanmaku);
-                },
-                title: Text('缓存弹幕'),
-                description: Text(
-                  '下载视频时同时缓存弹幕数据',
-                ),
-                initialValue: downloadDanmaku,
-              ),
-            ],
+                    : const Icon(Icons.chevron_right_rounded),
+            onPressed: (_) => _selectDownloadDirectory(),
           ),
-          SettingsSection(
-            title: Text('说明'),
-            tiles: [
-              SettingsTile(
-                leading: Icons.info_outline_rounded,
-                title: Text('关于并发设置'),
-                description: Text(
-                  '• 集数并发：同时下载多少集视频\n'
-                  '• 分片并发：每集内同时下载多少个视频片段\n'
-                  '• 较高的并发可提升速度，但可能被服务器限制\n'
-                  '• 修改后对新开始的下载生效',
-                ),
-              ),
-            ],
+          SettingsTile.switchTile(
+            onToggle: (value) {
+              setState(() => downloadDanmaku = value ?? !downloadDanmaku);
+              GStorage.putSetting(
+                  SettingsKeys.downloadDanmaku, downloadDanmaku);
+            },
+            title: const Text('同时缓存弹幕'),
+            initialValue: downloadDanmaku,
           ),
         ],
       ),
-    );
+    ]);
   }
 }

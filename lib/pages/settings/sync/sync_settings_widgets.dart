@@ -14,6 +14,7 @@ class SyncPageScaffold extends StatelessWidget {
     required this.subtitle,
     required this.content,
     this.supporting,
+    this.supportingTitle,
     this.canPop = true,
   });
 
@@ -21,6 +22,7 @@ class SyncPageScaffold extends StatelessWidget {
   final String subtitle;
   final Widget content;
   final Widget? supporting;
+  final String? supportingTitle;
   final bool canPop;
 
   @override
@@ -55,8 +57,20 @@ class SyncPageScaffold extends StatelessWidget {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 32,
-                  children:
-                      supporting == null ? [content] : [content, supporting],
+                  children: [
+                    content,
+                    if (supporting != null)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                            child: SectionHeader(title: Text(supportingTitle!)),
+                          ),
+                          supporting,
+                        ],
+                      ),
+                  ],
                 ),
         ),
       ),
@@ -295,13 +309,11 @@ class _SyncTextFieldState extends State<SyncTextField> {
 class SyncForm extends StatelessWidget {
   const SyncForm({
     super.key,
-    required this.title,
     required this.fields,
     required this.actions,
     this.error,
   });
 
-  final String title;
   final List<Widget> fields;
   final List<Widget> actions;
   final String? error;
@@ -310,7 +322,7 @@ class SyncForm extends StatelessWidget {
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ContentSection.group(title: title, children: fields),
+          SplitListGroup(children: fields),
           if (error != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

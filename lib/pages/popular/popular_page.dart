@@ -12,6 +12,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:kazumi/bean/appbar/drag_to_move_bar.dart' as dtb;
+import 'package:kazumi/bean/appbar/sys_app_bar.dart';
 import 'package:kazumi/utils/device.dart';
 
 class PopularPage extends StatefulWidget {
@@ -77,7 +78,10 @@ class _PopularPageState extends State<PopularPage> {
                 opacity: popularController.isLoadingMore ? 1.0 : 0.0,
                 duration: const Duration(milliseconds: 300),
                 child: popularController.isLoadingMore
-                    ? const LinearProgressIndicator(minHeight: 4)
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 4),
+                        child: LinearProgressIndicator(minHeight: 4),
+                      )
                     : const SizedBox(height: 4),
               ),
             ),
@@ -158,36 +162,38 @@ class _PopularPageState extends State<PopularPage> {
   }
 
   Widget buildSliverAppBar() {
+    const toolbarHeight = 72.0;
+    const expandedHeight = 120.0;
     final theme = Theme.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final collapsible = size.width < LayoutBreakpoint.compact['width']! &&
+        size.height > size.width;
     return SliverAppBar(
       pinned: true,
-      stretch: true,
-      expandedHeight: 120,
+      stretch: collapsible,
+      toolbarHeight: toolbarHeight,
+      expandedHeight: collapsible ? expandedHeight : null,
       elevation: 0,
+      scrolledUnderElevation: 0,
       titleSpacing: 0,
       centerTitle: false,
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      systemOverlayStyle: SysAppBar.overlayStyleOf(context),
       actions: buildActions(),
       title: null,
       flexibleSpace: SafeArea(
         child: dtb.DragToMoveArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final double maxExtent = 120 - MediaQuery.of(context).padding.top;
-              final t = (1 -
-                  ((constraints.maxHeight - kToolbarHeight) /
-                          (maxExtent - kToolbarHeight))
-                      .clamp(0.0, 1.0));
-              // 字重收缩后为 w500，展开时为 w700
-              final fontWeight = t < 0.5 ? FontWeight.w700 : FontWeight.w500;
-              final fontSize = lerpDouble(28, 20, t)!;
+              final t = ((constraints.maxHeight - toolbarHeight) /
+                      (expandedHeight - toolbarHeight))
+                  .clamp(0.0, 1.0);
               return Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: const EdgeInsets.only(
                       left: 16, top: 8, bottom: 8, right: 60),
                   child: SizedBox(
-                    height: 44,
+                    height: 48,
                     child: Observer(
                       builder: (_) {
                         final bool isTrend = popularController.currentTag == '';
@@ -205,21 +211,22 @@ class _PopularPageState extends State<PopularPage> {
                               ),
                           ],
                           builder: (context, toggle) => InkWell(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(20),
                             onTap: toggle,
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
                                   isTrend ? '热门番组' : popularController.currentTag,
+                                  textScaler: MediaQuery.textScalerOf(context)
+                                      .clamp(maxScaleFactor: 1.34),
                                   style: theme.textTheme.headlineMedium!.copyWith(
-                                    fontWeight: fontWeight,
-                                    fontSize: fontSize,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: lerpDouble(24, 28, t),
                                   ),
                                 ),
                                 const SizedBox(width: 4),
-                                Icon(Icons.keyboard_arrow_down,
-                                    size: fontSize, color: theme.iconTheme.color),
+                                const Icon(Icons.expand_more_rounded),
                               ],
                             ),
                           ),
@@ -255,6 +262,7 @@ class _PopularPageState extends State<PopularPage> {
           onPressed: () => windowManager.close(),
           icon: const Icon(Icons.close),
         ),
+      if (isDesktop()) const SizedBox(width: 8),
     ];
   }
 

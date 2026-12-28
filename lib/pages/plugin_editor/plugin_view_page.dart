@@ -235,7 +235,7 @@ class _PluginViewPageState extends State<PluginViewPage> {
             ]),
       body: CustomScrollView(slivers: [
         SettingsLargeAppBar(
-          title: '规则管理',
+          title: '规则',
           subtitle: all.isEmpty
               ? null
               : [

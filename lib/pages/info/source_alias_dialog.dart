@@ -84,34 +84,19 @@ class _AliasPickerDialog extends StatefulWidget {
 }
 
 class _AliasPickerDialogState extends State<_AliasPickerDialog> {
-  void _confirmDelete(int index) {
-    KazumiDialog.show(
-      builder: (context) => AlertDialog(
-        title: const Text('删除确认'),
-        content: const Text('删除后无法恢复，确认要永久删除这个别名吗？'),
-        actions: [
-          TextButton(
-            onPressed: KazumiDialog.dismiss,
-            child: Text(
-              '取消',
-              style: TextStyle(color: Theme.of(context).colorScheme.outline),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              KazumiDialog.dismiss();
-              // Aliases are shared across source rules.
-              setState(() => widget.aliases.removeAt(index));
-              widget.onAliasesChanged();
-              if (widget.aliases.isEmpty) {
-                Navigator.of(this.context).pop();
-              }
-            },
-            child: const Text('确认'),
-          ),
-        ],
-      ),
+  Future<void> _confirmDelete(int index) async {
+    final confirmed = await showDestructiveConfirmDialog(
+      context,
+      icon: Icons.delete_outline_rounded,
+      title: '删除这个别名？',
+      message: '「${widget.aliases[index]}」将被移除，无法撤销。',
+      confirmLabel: '删除',
     );
+    if (!confirmed || !mounted) return;
+    // Aliases are shared across source rules.
+    setState(() => widget.aliases.removeAt(index));
+    widget.onAliasesChanged();
+    if (widget.aliases.isEmpty) Navigator.of(context).pop();
   }
 
   @override

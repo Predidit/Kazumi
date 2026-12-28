@@ -23,30 +23,29 @@ class _SettingsCategory {
 }
 
 class _SettingsGroup {
-  const _SettingsGroup({required this.title, required this.categories});
+  const _SettingsGroup({this.title, required this.categories});
 
-  final String title;
+  final String? title;
   final List<_SettingsCategory> categories;
 }
 
 const List<_SettingsGroup> _settingsGroups = [
   _SettingsGroup(
-    title: '播放',
     categories: [
       _SettingsCategory(
-        label: '播放设置',
+        label: '播放',
         description: '解码、渲染与播放行为',
         icon: Icons.display_settings_rounded,
         path: '/settings/player',
       ),
       _SettingsCategory(
-        label: '弹幕设置',
-        description: '弹幕来源与显示效果',
+        label: '弹幕',
+        description: '来源与显示效果',
         icon: Icons.subtitles_rounded,
         path: '/settings/danmaku',
       ),
       _SettingsCategory(
-        label: '操作设置',
+        label: '操作',
         description: '播放器按键映射',
         icon: Icons.keyboard_rounded,
         path: '/settings/keyboard',
@@ -57,14 +56,14 @@ const List<_SettingsGroup> _settingsGroups = [
     title: '资源',
     categories: [
       _SettingsCategory(
-        label: '规则管理',
+        label: '规则',
         description: '番剧资源规则',
         icon: Icons.extension_rounded,
         path: '/settings/plugin',
       ),
       _SettingsCategory(
-        label: '下载设置',
-        description: '并发数与弹幕缓存',
+        label: '下载',
+        description: '并发数与保存位置',
         icon: Icons.downloading_rounded,
         path: '/settings/download-settings',
       ),
@@ -74,25 +73,25 @@ const List<_SettingsGroup> _settingsGroups = [
     title: '应用',
     categories: [
       _SettingsCategory(
-        label: '外观设置',
+        label: '外观',
         description: '主题、配色与字体',
         icon: Icons.palette_rounded,
         path: '/settings/theme',
       ),
       _SettingsCategory(
-        label: '界面设置',
-        description: '启动、窗口行为与展示信息',
+        label: '界面',
+        description: '启动页面与展示信息',
         icon: Icons.pages_rounded,
         path: '/settings/interface',
       ),
       _SettingsCategory(
-        label: '同步设置',
+        label: '同步',
         description: '追番状态与多设备同步',
         icon: Icons.cloud_rounded,
         path: '/settings/sync',
       ),
       _SettingsCategory(
-        label: '网络设置',
+        label: '网络',
         description: '访问加速与代理',
         icon: Icons.language_rounded,
         path: '/settings/proxy',
@@ -103,7 +102,7 @@ const List<_SettingsGroup> _settingsGroups = [
     title: '其他',
     categories: [
       _SettingsCategory(
-        label: '更新设置',
+        label: '更新',
         description: '应用与规则更新',
         icon: Icons.update_rounded,
         path: '/settings/update',
@@ -252,8 +251,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   width: wide ? 280 : 0,
                   child: Offstage(
                     offstage: !wide,
-                    child: _SettingsMenu(
-                      wide: true,
+                    child: _SettingsRail(
                       selectedPath: _selectedCategoryPath,
                       onSelect: _replaceCategory,
                     ),
@@ -295,30 +293,32 @@ class SettingsIndexPage extends StatelessWidget {
     if (SettingsPaneScope.of(context)?.embedded ?? false) {
       return const PlayerSettingsPage();
     }
-    return Scaffold(
-      appBar: SysAppBar(
-        title: const Text('设置'),
-        leading: BackButton(onPressed: () {
-          if (!context.maybePop()) context.navigate('/tab/my');
-        }),
-      ),
-      body: _SettingsMenu(
-        wide: false,
-        onSelect: (path) => _SettingsCategorySelected(path).dispatch(context),
-      ),
+    return SettingsListPage(
+      title: '设置',
+      sections: [
+        for (final group in _settingsGroups)
+          SettingsSection(
+            title: group.title == null ? null : Text(group.title!),
+            tiles: [
+              for (final category in group.categories)
+                SettingsCategoryTile(
+                  icon: category.icon,
+                  title: category.label,
+                  description: category.description,
+                  onTap: () =>
+                      _SettingsCategorySelected(category.path).dispatch(context),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }
 
-class _SettingsMenu extends StatelessWidget {
-  const _SettingsMenu({
-    required this.wide,
-    this.selectedPath,
-    required this.onSelect,
-  });
+class _SettingsRail extends StatelessWidget {
+  const _SettingsRail({required this.selectedPath, required this.onSelect});
 
-  final bool wide;
-  final String? selectedPath;
+  final String selectedPath;
   final ValueChanged<String> onSelect;
 
   @override
@@ -326,38 +326,21 @@ class _SettingsMenu extends StatelessWidget {
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
       child: ListView(
-        padding: wide
-            ? const EdgeInsets.fromLTRB(4, 0, 0, 12)
-            : const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(4, 0, 0, 12),
         children: [
-          for (final group in _settingsGroups)
-            if (wide) ...[
+          for (final group in _settingsGroups) ...[
+            if (group.title != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(28, 16, 28, 8),
-                child: SectionHeader(title: Text(group.title)),
+                child: SectionHeader(title: Text(group.title!)),
               ),
-              for (final category in group.categories)
-                _RailDestination(
-                  category: category,
-                  selected: selectedPath == category.path,
-                  onTap: () => onSelect(category.path),
-                ),
-            ] else
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: ContentSection.group(
-                  title: group.title,
-                  children: [
-                    for (final category in group.categories)
-                      SettingsCategoryTile(
-                        icon: category.icon,
-                        title: category.label,
-                        description: category.description,
-                        onTap: () => onSelect(category.path),
-                      ),
-                  ],
-                ),
+            for (final category in group.categories)
+              _RailDestination(
+                category: category,
+                selected: selectedPath == category.path,
+                onTap: () => onSelect(category.path),
               ),
+          ],
         ],
       ),
     );

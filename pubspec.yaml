@@ -1,7 +1,7 @@
 name: kazumi
 description: "A new Flutter project."
 publish_to: "none"
-version: 2.5.1+20501
+version: 2.5.2+20502
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
@@ -80,7 +80,6 @@ dependencies:
   upgrader: ^12.3.0
   open_filex: ^4.7.0
   html: any
-  material_color_utilities: any
   material_new_shapes: ^1.0.0
   path: any
   photo_view: ^0.15.0

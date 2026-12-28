@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
+import 'package:mobx/mobx.dart' as mobx;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/bean/widget/content_section.dart';
+import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/modules/bangumi/sync_priority.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_widgets.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -23,10 +26,21 @@ class _BangumiSyncPageState extends State<BangumiSyncPage> {
   final _bangumi = BangumiSyncService();
   late final bool _connected = _token.text.trim().isNotEmpty;
   late String? _error = _bangumi.lastError;
+  late final mobx.ReactionDisposer _stopWatchingErrors;
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    _stopWatchingErrors = mobx.reaction(
+      (_) => _bangumi.lastError,
+      (error) => setState(() => _error = error),
+    );
+  }
+
+  @override
   void dispose() {
+    _stopWatchingErrors();
     _token.dispose();
     super.dispose();
   }
@@ -75,7 +89,9 @@ class _BangumiSyncPageState extends State<BangumiSyncPage> {
   }
 
   @override
-  Widget build(BuildContext context) => SyncPageScaffold(
+  Widget build(BuildContext context) => Observer(builder: _buildPage);
+
+  Widget _buildPage(BuildContext context) => SyncPageScaffold(
         title: 'Bangumi',
         subtitle: _bangumi.initialized
             ? _bangumi.username
@@ -85,6 +101,7 @@ class _BangumiSyncPageState extends State<BangumiSyncPage> {
         canPop: !_saving,
         content: _connected ? _buildOptions() : _buildForm(),
         supporting: _connected ? _buildForm() : null,
+        supportingTitle: '授权码',
       );
 
   Widget _buildOptions() {
@@ -94,6 +111,16 @@ class _BangumiSyncPageState extends State<BangumiSyncPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 24,
       children: [
+        SplitListGroup(children: [
+          SettingsTile.switchTile(
+            title: const Text('同步结果提示'),
+            description: const Text('修改追番状态后显示'),
+            initialValue: showToast,
+            onToggle: (value) => _put(
+                SettingsKeys.bangumiImmediateSyncToastEnable,
+                value ?? !showToast),
+          ),
+        ]),
         RadioGroup<BangumiSyncPriority>(
           groupValue: BangumiSyncPriority.fromValue(
               GStorage.getSetting(SettingsKeys.bangumiSyncPriority)),
@@ -120,22 +147,11 @@ class _BangumiSyncPageState extends State<BangumiSyncPage> {
             ),
           ]),
         ),
-        ContentSection.group(title: '自动同步', children: [
-          SettingsTile.switchTile(
-            title: const Text('同步结果提示'),
-            description: const Text('修改追番状态后显示'),
-            initialValue: showToast,
-            onToggle: (value) => _put(
-                SettingsKeys.bangumiImmediateSyncToastEnable,
-                value ?? !showToast),
-          ),
-        ]),
       ],
     );
   }
 
   Widget _buildForm() => SyncForm(
-        title: '授权码',
         fields: [
           SyncTextField(
             controller: _token,

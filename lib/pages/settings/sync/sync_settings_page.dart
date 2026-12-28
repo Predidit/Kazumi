@@ -3,7 +3,7 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/settings/settings_list.dart';
-import 'package:kazumi/bean/widget/content_section.dart';
+import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_controller.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_widgets.dart';
@@ -46,10 +46,11 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
           final connected =
               _controller.hasToken || _controller.webDavUrl.isNotEmpty;
           return SyncPageScaffold(
-            title: '同步设置',
+            title: '同步',
             subtitle: _controller.status,
             content: connected ? _buildContent() : _buildServices(),
             supporting: connected ? _buildServices() : null,
+            supportingTitle: '服务',
           );
         },
       );
@@ -57,7 +58,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
   Widget _buildContent() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ContentSection.group(title: '同步内容', children: [
+          SplitListGroup(children: [
             if (_controller.hasToken) _buildItem(SyncItem.bangumi),
             if (_controller.webDavUrl.isNotEmpty)
               ...SyncItem.webDav.map(_buildItem),
@@ -73,7 +74,6 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
     final enabled = _controller.isEnabled(item);
     final error = _controller.errorOf(item);
     return SettingsTile.switchTile(
-      leading: item.icon,
       title: Text(item.label),
       description: error != null
           ? _errorText(error)
@@ -89,27 +89,22 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
     final hasToken = _controller.hasToken;
     final webDavUrl = _controller.webDavUrl;
     final host = Uri.tryParse(webDavUrl)?.host ?? '';
-    return ContentSection.group(title: '服务', children: [
-      ListenableBuilder(
-        listenable: _bangumi,
-        builder: (context, _) => _buildService(
-          title: 'Bangumi',
-          icon: Icons.account_circle_rounded,
-          route: '/settings/sync/bangumi',
-          connected: hasToken,
-          error: hasToken ? _bangumi.lastError : null,
-          description: !hasToken
-              ? '同步追番状态'
-              : _bangumi.isConnecting
-                  ? '正在连接…'
-                  : _bangumi.initialized
-                      ? _bangumi.username
-                      : '尚未验证',
-        ),
+    return SplitListGroup(children: [
+      _buildService(
+        title: 'Bangumi',
+        route: '/settings/sync/bangumi',
+        connected: hasToken,
+        error: hasToken ? _bangumi.lastError : null,
+        description: !hasToken
+            ? '同步追番状态'
+            : _bangumi.isConnecting
+                ? '正在连接…'
+                : _bangumi.initialized
+                    ? _bangumi.username
+                    : '尚未验证',
       ),
       _buildService(
         title: 'WebDAV',
-        icon: Icons.dns_rounded,
         route: '/settings/sync/webdav',
         connected: webDavUrl.isNotEmpty,
         error: _controller.webDavError,
@@ -126,14 +121,12 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
 
   Widget _buildService({
     required String title,
-    required IconData icon,
     required String route,
     required bool connected,
     required String description,
     String? error,
   }) =>
       SettingsTile(
-        leading: icon,
         title: Text(title),
         description: error == null ? Text(description) : _errorText(error),
         trailing: connected

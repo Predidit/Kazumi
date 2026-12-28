@@ -227,10 +227,8 @@ class _UpdateAvailableDialogState extends State<UpdateAvailableDialog> {
   Widget _buildDownloadOptions() {
     final types = widget.updateInfo.availableInstallationTypes;
     return SettingsSection(
-      margin: EdgeInsets.zero,
       tiles: [
         SettingsDropdownTile<UpdateDownloadSource>(
-          leading: Icons.cloud_download_rounded,
           title: const Text('下载源'),
           value: _source,
           options: {
@@ -241,7 +239,6 @@ class _UpdateAvailableDialogState extends State<UpdateAvailableDialog> {
         ),
         if (types.length > 1)
           SettingsDropdownTile<InstallationType>(
-            leading: Icons.inventory_2_rounded,
             title: const Text('安装类型'),
             value: _type,
             options: {for (final type in types) type: type.label},

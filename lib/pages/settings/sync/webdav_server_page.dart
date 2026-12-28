@@ -79,7 +79,6 @@ class _WebDavServerPageState extends State<WebDavServerPage> {
             if (_error != null && !_saving) setState(() => _error = null);
           },
           child: SyncForm(
-            title: '服务器',
             error: _error,
             fields: [
               SyncTextField(

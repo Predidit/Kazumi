@@ -4,42 +4,51 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/scroll_field.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:mobx/mobx.dart';
 
-class TimedShutdownService {
+part 'timed_shutdown_service.g.dart';
+
+class TimedShutdownService extends _TimedShutdownService
+    with _$TimedShutdownService {
   static final TimedShutdownService _instance =
       TimedShutdownService._internal();
   factory TimedShutdownService() => _instance;
   TimedShutdownService._internal();
 
+  static const showCustomTimerDialog =
+      _TimedShutdownService.showCustomTimerDialog;
+}
+
+abstract class _TimedShutdownService with Store {
   Timer? _shutdownTimer;
-  int _remainingSeconds = 0;
   KazumiDialogHandle<void>? _expiryDialog;
   int _lastSetMinutes = 0;
   VoidCallback? _onExpiredCallback;
 
-  final ValueNotifier<int> remainingSecondsNotifier = ValueNotifier<int>(0);
+  @readonly
+  int _remainingSeconds = 0;
 
-  /// Bumped every time the timer actually expires, so the mounted player panel
-  /// can drop its resume ownership without the service holding a stale widget.
-  final ValueNotifier<int> expiryTicks = ValueNotifier<int>(0);
-  final ValueNotifier<int> setMinutesNotifier = ValueNotifier<int>(0);
+  @readonly
+  int _setMinutes = 0;
 
-  bool get isActive => _shutdownTimer != null && _shutdownTimer!.isActive;
-  int get setMinutes => setMinutesNotifier.value;
+  /// Counts expiries, not cancellations.
+  int get expiryTicks => _expiryTicks;
+  int _expiryTicks = 0;
 
+  bool get isActive => _setMinutes > 0;
+
+  @action
   void start(int minutes, {VoidCallback? onExpired}) {
     cancel();
     if (minutes <= 0) return;
 
     _lastSetMinutes = minutes;
     _remainingSeconds = minutes * 60;
-    remainingSecondsNotifier.value = _remainingSeconds;
-    setMinutesNotifier.value = minutes;
+    _setMinutes = minutes;
     _onExpiredCallback = onExpired;
     _shutdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_remainingSeconds > 0) {
         _remainingSeconds--;
-        remainingSecondsNotifier.value = _remainingSeconds;
       }
 
       if (_remainingSeconds <= 0) {
@@ -50,24 +59,20 @@ class TimedShutdownService {
     });
   }
 
+  @action
   void cancel() {
     _shutdownTimer?.cancel();
     _shutdownTimer = null;
     _remainingSeconds = 0;
+    _setMinutes = 0;
     _onExpiredCallback = null;
-    if (remainingSecondsNotifier.value != 0) {
-      remainingSecondsNotifier.value = 0;
-    }
-    if (setMinutesNotifier.value != 0) {
-      setMinutesNotifier.value = 0;
-    }
     _expiryDialog?.dismiss();
     _expiryDialog = null;
   }
 
   void _onTimerExpired() {
-    setMinutesNotifier.value = 0;
-    expiryTicks.value++;
+    _setMinutes = 0;
+    _expiryTicks++;
     try {
       _onExpiredCallback?.call();
     } catch (e) {
@@ -116,7 +121,7 @@ class TimedShutdownService {
   }
 
   String formatRemainingTime() {
-    int totalSeconds = remainingSecondsNotifier.value;
+    int totalSeconds = _remainingSeconds;
     if (totalSeconds <= 0) return '00:00';
     final minutes = totalSeconds ~/ 60;
     final seconds = totalSeconds % 60;

@@ -9,24 +9,28 @@ import 'package:kazumi/utils/device.dart';
 class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
   final double? toolbarHeight;
   final Widget? title;
+  final double? titleSpacing;
   final Color? backgroundColor;
   final List<Widget>? actions;
   final PreferredSizeWidget? bottom;
   final Widget? leading;
   final bool needTopOffset;
   final bool automaticallyImplyLeading;
+  final bool showWindowButton;
   final ScrollNotificationPredicate notificationPredicate;
 
   const SysAppBar({
     super.key,
     this.toolbarHeight,
     this.title,
+    this.titleSpacing,
     this.backgroundColor,
     this.actions,
     this.bottom,
     this.leading,
     this.needTopOffset = true,
     this.automaticallyImplyLeading = true,
+    this.showWindowButton = true,
     this.notificationPredicate = defaultScrollNotificationPredicate,
   });
 
@@ -46,7 +50,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
     final desktop = isDesktop();
     final appBarActions = <Widget>[...?actions];
     if (desktop) {
-      if (!DesktopWindowConfig.showWindowButton) {
+      if (showWindowButton && !DesktopWindowConfig.showWindowButton) {
         appBarActions.add(CloseButton(onPressed: () => windowManager.close()));
       }
       appBarActions.add(const SizedBox(width: 8));
@@ -68,6 +72,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
         scrolledUnderElevation: 0.0,
         notificationPredicate: notificationPredicate,
         bottom: bottom,
+        titleSpacing: titleSpacing,
         title: title != null
             ? EmbeddedNativeControlArea(
                 requireOffset: needTopOffset,
@@ -84,7 +89,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
         leading: appBarLeading != null
             ? EmbeddedNativeControlArea(
                 requireOffset: needTopOffset,
-                child: appBarLeading,
+                child: Center(child: appBarLeading),
               )
             : null,
         backgroundColor: backgroundColor,

@@ -18,6 +18,7 @@ import 'package:kazumi/pages/plugin_editor/rule_management_widgets.dart';
 import 'package:kazumi/plugins/api_rule_config.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/utils/keyboard.dart';
 
 enum _TestStage { response, results, roads }
 
@@ -238,6 +239,7 @@ class _PluginTestPageState extends State<PluginTestPage> {
       padding: const WidgetStatePropertyAll(
           EdgeInsetsDirectional.only(start: 20, end: 8)),
       textInputAction: TextInputAction.search,
+      onTap: reopenKeyboard,
       onSubmitted: (_) => _startTest(),
       leading: const Icon(Icons.search_rounded),
       // The search bar tints icons without a color.

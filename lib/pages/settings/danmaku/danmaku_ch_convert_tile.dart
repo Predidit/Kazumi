@@ -48,9 +48,8 @@ class _DanmakuChConvertTileState extends State<DanmakuChConvertTile> {
           GStorage.getSetting(SettingsKeys.danmakuChConvert),
         );
         return SettingsDropdownTile<DanmakuChConvert>(
-          leading: Icons.translate_rounded,
           title: const Text('简繁转换'),
-          description: const Text('下次联网加载弹幕时生效，已缓存弹幕保留下载时的文字'),
+          description: const Text('对已缓存的弹幕无效'),
           enabled: !_saving,
           value: mode,
           options: {

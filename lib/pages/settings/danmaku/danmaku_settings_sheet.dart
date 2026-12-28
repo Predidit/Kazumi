@@ -94,7 +94,7 @@ class _DanmakuSettingsSheetState extends State<_DanmakuSettingsSheet> {
               children: [
                 ContentSection.group(title: '显示效果', children: [
                   SettingsSliderTile(
-                    title: Text('字体大小'),
+                    title: Text('字号'),
                     value: _option.fontSize,
                     min: 10,
                     max: 48,
@@ -132,7 +132,7 @@ class _DanmakuSettingsSheetState extends State<_DanmakuSettingsSheet> {
                     },
                   ),
                   SettingsSliderTile(
-                    title: Text('行间距'),
+                    title: Text('行高'),
                     value: _option.lineHeight,
                     min: 0,
                     max: 3,
@@ -174,7 +174,7 @@ class _DanmakuSettingsSheetState extends State<_DanmakuSettingsSheet> {
               children: [
                 ContentSection.group(title: '速度', children: [
                   SettingsSliderTile(
-                    title: Text('停留时间'),
+                    title: Text('持续时间'),
                     value: _duration,
                     min: 2,
                     max: 16,
@@ -207,19 +207,19 @@ class _DanmakuSettingsSheetState extends State<_DanmakuSettingsSheet> {
                 ContentSection.group(title: '校准与过滤', children: [
                   const DanmakuChConvertTile(),
                   SettingsTile(
-                    leading: Icons.sync_rounded,
                     title: const Text('时间校准'),
                     description: Text(formatDanmakuTimeOffset(
                       normalizeDanmakuTimeOffset(GStorage.getSetting<double>(
                           SettingsKeys.danmakuTimeOffset)),
                     )),
+                    trailing: const Icon(Icons.chevron_right_rounded),
                     onPressed: (context) => Navigator.of(context)
                         .pop(_DanmakuSettingsDestination.timeOffset),
                   ),
                   SettingsTile(
-                    leading: Icons.filter_alt_outlined,
                     title: const Text('屏蔽规则'),
                     description: const Text('关键词与正则表达式'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
                     onPressed: (context) => Navigator.of(context)
                         .pop(_DanmakuSettingsDestination.shield),
                   ),

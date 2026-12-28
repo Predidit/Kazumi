@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:kazumi/bean/dialog/destructive_confirm_dialog.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/plugins/plugins.dart';
@@ -11,7 +12,7 @@ import 'package:kazumi/services/plugin/plugin_import_parser.dart';
 import 'package:kazumi/utils/encoding.dart';
 
 Future<bool> confirmRuleDeletion(BuildContext context, Set<String> names) =>
-    _confirmRuleLoss(
+    showDestructiveConfirmDialog(
       context,
       title: names.length == 1 ? '删除这条规则？' : '删除 ${names.length} 条规则？',
       icon: Icons.delete_outline_rounded,
@@ -21,45 +22,13 @@ Future<bool> confirmRuleDeletion(BuildContext context, Set<String> names) =>
     );
 
 Future<bool> confirmRuleOverwrite(BuildContext context, String name) =>
-    _confirmRuleLoss(
+    showDestructiveConfirmDialog(
       context,
       title: '覆盖同名规则？',
       icon: Icons.file_copy_outlined,
       message: '已有规则「$name」将被替换。',
-      cancelLabel: '取消',
       confirmLabel: '覆盖',
     );
-
-Future<bool> _confirmRuleLoss(
-  BuildContext context, {
-  required String title,
-  required IconData icon,
-  required String message,
-  required String cancelLabel,
-  required String confirmLabel,
-}) async =>
-    await KazumiDialog.show<bool>(
-      context: context,
-      builder: (context) => _RuleDialog(
-        title: title,
-        icon: icon,
-        content: Text(message, style: Theme.of(context).textTheme.titleMedium),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(cancelLabel)),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-                foregroundColor: Theme.of(context).colorScheme.onError,
-                minimumSize: const Size(88, 48)),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(confirmLabel),
-          ),
-        ],
-      ),
-    ) ??
-    false;
 
 Future<void> showRuleShareDialog(BuildContext context, Plugin plugin) async {
   final link = jsonToKazumiBase64(jsonEncode(plugin.toJson()));

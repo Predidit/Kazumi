@@ -11,6 +11,7 @@ import 'package:kazumi/modules/collect/collect_layout.dart';
 import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/modules/collect/collect_type.dart';
 import 'package:kazumi/pages/collect/collect_library_query.dart';
+import 'package:kazumi/utils/keyboard.dart';
 
 part 'collect_library_card.dart';
 part 'collect_library_controls.dart';
@@ -334,6 +335,7 @@ class _CollectLibraryViewState extends State<CollectLibraryView>
           padding: const WidgetStatePropertyAll(
               EdgeInsets.symmetric(horizontal: 16)),
           constraints: const BoxConstraints(minHeight: 48),
+          onTap: reopenKeyboard,
           onChanged: _search,
           onSubmitted: (_) => _libraryFocus.requestFocus(),
         ),

@@ -9,36 +9,44 @@ import 'package:kazumi/modules/bangumi/sync_priority.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
 import 'package:kazumi/request/core/network_exception.dart';
 import 'package:kazumi/utils/async_serial_queue.dart';
+import 'package:mobx/mobx.dart';
 
-class BangumiSyncService extends ChangeNotifier {
+part 'bangumi_sync_service.g.dart';
+
+class BangumiSyncService extends _BangumiSyncService with _$BangumiSyncService {
+  BangumiSyncService._internal();
+  static final BangumiSyncService _instance = BangumiSyncService._internal();
+  factory BangumiSyncService() => _instance;
+
+  static const describeError = _BangumiSyncService.describeError;
+}
+
+abstract class _BangumiSyncService with Store {
+  @observable
   String _username = '';
   String get username => initialized ? _username : '';
 
+  @observable
   String? _verifiedToken;
   bool get initialized =>
       _verifiedToken != null && _verifiedToken == _configuredToken;
 
+  @readonly
   bool _isConnecting = false;
-  bool get isConnecting => _isConnecting;
 
+  @readonly
   String? _lastError;
-  String? get lastError => _lastError;
 
   final _operations = AsyncSerialQueue();
 
   String get _configuredToken =>
       GStorage.getSetting(SettingsKeys.bangumiAccessToken).trim();
 
-  BangumiSyncService._internal();
-  static final BangumiSyncService _instance = BangumiSyncService._internal();
-  factory BangumiSyncService() => _instance;
-
   @visibleForTesting
   void resetForTesting() {
     _verifiedToken = null;
     _username = '';
     _lastError = null;
-    notifyListeners();
   }
 
   Future<void> ping() => _operations.run(_connectConfiguredToken);
@@ -52,7 +60,6 @@ class BangumiSyncService extends ChangeNotifier {
       if (!enabled) {
         await BangumiInterestStore.instance.clear();
       }
-      notifyListeners();
     });
   }
 
@@ -71,7 +78,6 @@ class BangumiSyncService extends ChangeNotifier {
   Future<void> _connectConfiguredToken() async {
     _isConnecting = true;
     _lastError = null;
-    notifyListeners();
     try {
       final token = _configuredToken;
       final name = await _validateToken(token);
@@ -86,7 +92,6 @@ class BangumiSyncService extends ChangeNotifier {
       rethrow;
     } finally {
       _isConnecting = false;
-      notifyListeners();
     }
   }
 
@@ -95,7 +100,6 @@ class BangumiSyncService extends ChangeNotifier {
     return _operations.run(() async {
       final token = value.trim();
       _isConnecting = true;
-      notifyListeners();
       try {
         final name = await _validateToken(token);
         await BangumiInterestStore.instance.setAccount(name,
@@ -113,7 +117,6 @@ class BangumiSyncService extends ChangeNotifier {
         rethrow;
       } finally {
         _isConnecting = false;
-        notifyListeners();
       }
     });
   }

@@ -3,6 +3,7 @@ import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/plugins/anti_crawler_config.dart';
 import 'package:kazumi/plugins/api_rule_config.dart';
+import 'package:kazumi/utils/keyboard.dart';
 import 'package:material_new_shapes/material_new_shapes.dart';
 
 abstract final class RuleModeText {
@@ -143,6 +144,7 @@ class RuleSearchField extends StatelessWidget {
           padding: const WidgetStatePropertyAll(
               EdgeInsetsDirectional.only(start: 16, end: 4)),
           textInputAction: TextInputAction.search,
+          onTap: reopenKeyboard,
           onChanged: onChanged,
           leading: const Icon(Icons.search_rounded),
           trailing: [

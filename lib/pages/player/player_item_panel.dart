@@ -105,7 +105,7 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
   /// [TimedShutdownService.expiryTicks] when it actually expires, which revokes
   /// the ownership even if the panel was rebuilt in between.
   bool get _pausedByDanmakuEdit =>
-      _danmakuPauseTick == TimedShutdownService().expiryTicks.value;
+      _danmakuPauseTick == TimedShutdownService().expiryTicks;
   bool _holdResumeForDestinationSheet = false;
 
   String? _cachedDanmakuColorHex;
@@ -188,7 +188,7 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
     if (textFieldFocus.hasFocus) {
       if (GStorage.getSetting<bool>(SettingsKeys.pauseOnDanmakuEdit) &&
           playerController.playback.playing) {
-        _danmakuPauseTick = TimedShutdownService().expiryTicks.value;
+        _danmakuPauseTick = TimedShutdownService().expiryTicks;
         unawaited(playerController.pause(enableSync: false));
       }
     } else if (_canResumeAfterDanmakuEdit) {
@@ -968,11 +968,9 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
                         label: '自定义',
                       ),
                     ],
-                    child: ValueListenableBuilder<int>(
-                      valueListenable:
-                          TimedShutdownService().remainingSecondsNotifier,
-                      builder: (context, remainingSeconds, _) => Text(
-                        remainingSeconds > 0
+                    child: Observer(
+                      builder: (context) => Text(
+                        TimedShutdownService().remainingSeconds > 0
                             ? "定时关闭 (${TimedShutdownService().formatRemainingTime()})"
                             : "定时关闭",
                       ),

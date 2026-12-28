@@ -77,7 +77,10 @@ class _PopularPageState extends State<PopularPage> {
                 opacity: popularController.isLoadingMore ? 1.0 : 0.0,
                 duration: const Duration(milliseconds: 300),
                 child: popularController.isLoadingMore
-                    ? const LinearProgressIndicator(minHeight: 4)
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: LinearProgressIndicator(minHeight: 4),
+                      )
                     : const SizedBox(height: 4),
               ),
             ),
@@ -164,9 +167,9 @@ class _PopularPageState extends State<PopularPage> {
       stretch: true,
       expandedHeight: 120,
       elevation: 0,
+      scrolledUnderElevation: 0,
       titleSpacing: 0,
       centerTitle: false,
-      backgroundColor: Theme.of(context).colorScheme.surface,
       actions: buildActions(),
       title: null,
       flexibleSpace: SafeArea(

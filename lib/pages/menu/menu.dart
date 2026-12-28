@@ -125,15 +125,12 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
       child: RouterOutlet(key: _outletKey),
     );
     if (borderRadius != null) {
-      child = ClipRRect(borderRadius: borderRadius, child: child);
+      child = AppBarTheme(
+        data: AppBarTheme.of(context).copyWith(shape: const _PaneAppBarShape()),
+        child: ClipRRect(borderRadius: borderRadius, child: child),
+      );
     }
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primaryContainer,
-        borderRadius: borderRadius,
-      ),
-      child: child,
-    );
+    return child;
   }
 
   Widget _bottomMenu(BuildContext context, int selectedIndex) {
@@ -170,8 +167,8 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
 
   Widget _sideMenu(BuildContext context, int selectedIndex) {
     const borderRadius = BorderRadius.only(
-      topLeft: Radius.circular(16),
-      bottomLeft: Radius.circular(16),
+      topLeft: _PaneAppBarShape.radius,
+      bottomLeft: _PaneAppBarShape.radius,
     );
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
@@ -219,4 +216,37 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
       ),
     );
   }
+}
+
+/// Keeps the pane corner rounded below an app bar that matches the rail.
+class _PaneAppBarShape extends ShapeBorder {
+  const _PaneAppBarShape();
+
+  static const radius = Radius.circular(16);
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => Path()
+    ..moveTo(rect.left, rect.top)
+    ..lineTo(rect.right, rect.top)
+    ..lineTo(rect.right, rect.bottom)
+    ..lineTo(rect.left + radius.x, rect.bottom)
+    ..arcToPoint(
+      Offset(rect.left, rect.bottom + radius.y),
+      radius: radius,
+      clockwise: false,
+    )
+    ..close();
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      getOuterPath(rect);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+
+  @override
+  ShapeBorder scale(double t) => this;
 }

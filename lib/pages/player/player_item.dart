@@ -815,7 +815,7 @@ class _PlayerItemState extends State<PlayerItem>
     final resume =
         playerController.playback.playing &&
         !playerController.syncplay.hasSession;
-    final sleepRemaining = TimedShutdownService().remainingSecondsNotifier.value;
+    final sleepRemaining = TimedShutdownService().remainingSeconds;
     final sleepDeadline = sleepRemaining > 0
         ? DateTime.now().add(Duration(seconds: sleepRemaining))
         : null;

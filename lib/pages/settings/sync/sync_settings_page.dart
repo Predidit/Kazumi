@@ -90,21 +90,18 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
     final webDavUrl = _controller.webDavUrl;
     final host = Uri.tryParse(webDavUrl)?.host ?? '';
     return SplitListGroup(children: [
-      ListenableBuilder(
-        listenable: _bangumi,
-        builder: (context, _) => _buildService(
-          title: 'Bangumi',
-          route: '/settings/sync/bangumi',
-          connected: hasToken,
-          error: hasToken ? _bangumi.lastError : null,
-          description: !hasToken
-              ? '同步追番状态'
-              : _bangumi.isConnecting
-                  ? '正在连接…'
-                  : _bangumi.initialized
-                      ? _bangumi.username
-                      : '尚未验证',
-        ),
+      _buildService(
+        title: 'Bangumi',
+        route: '/settings/sync/bangumi',
+        connected: hasToken,
+        error: hasToken ? _bangumi.lastError : null,
+        description: !hasToken
+            ? '同步追番状态'
+            : _bangumi.isConnecting
+                ? '正在连接…'
+                : _bangumi.initialized
+                    ? _bangumi.username
+                    : '尚未验证',
       ),
       _buildService(
         title: 'WebDAV',

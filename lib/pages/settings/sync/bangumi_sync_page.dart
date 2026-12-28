@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
+import 'package:mobx/mobx.dart' as mobx;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
@@ -24,10 +26,21 @@ class _BangumiSyncPageState extends State<BangumiSyncPage> {
   final _bangumi = BangumiSyncService();
   late final bool _connected = _token.text.trim().isNotEmpty;
   late String? _error = _bangumi.lastError;
+  late final mobx.ReactionDisposer _stopWatchingErrors;
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    _stopWatchingErrors = mobx.reaction(
+      (_) => _bangumi.lastError,
+      (error) => setState(() => _error = error),
+    );
+  }
+
+  @override
   void dispose() {
+    _stopWatchingErrors();
     _token.dispose();
     super.dispose();
   }
@@ -76,7 +89,9 @@ class _BangumiSyncPageState extends State<BangumiSyncPage> {
   }
 
   @override
-  Widget build(BuildContext context) => SyncPageScaffold(
+  Widget build(BuildContext context) => Observer(builder: _buildPage);
+
+  Widget _buildPage(BuildContext context) => SyncPageScaffold(
         title: 'Bangumi',
         subtitle: _bangumi.initialized
             ? _bangumi.username

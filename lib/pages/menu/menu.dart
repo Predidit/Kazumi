@@ -125,8 +125,17 @@ class _ScaffoldMenu extends State<ScaffoldMenu> with RouteAware {
       child: RouterOutlet(key: _outletKey),
     );
     if (borderRadius != null) {
+      final scrolledColor = Theme.of(context).colorScheme.surfaceContainer;
       child = AppBarTheme(
-        data: AppBarTheme.of(context).copyWith(shape: const _PaneAppBarShape()),
+        data: AppBarTheme.of(context).copyWith(
+          shape: const _PaneAppBarShape(),
+          // At rest the shape must not cover content below the bar.
+          backgroundColor: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.scrolledUnder)
+                ? scrolledColor
+                : Colors.transparent,
+          ),
+        ),
         child: ClipRRect(borderRadius: borderRadius, child: child),
       );
     }

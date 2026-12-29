@@ -277,7 +277,7 @@ class WebDav {
       var remoteSnapshot = HistorySyncSnapshot.empty();
       final checkpoints = await client.readDir(_checkpointsPath);
       var hasOwnCheckpoint = false;
-      var needsCheckpoint = true;
+      File? ownCheckpoint;
       for (final checkpoint in checkpoints) {
         final name = checkpoint.name ?? '';
         if (checkpoint.isDir == true ||
@@ -287,20 +287,20 @@ class WebDav {
         }
         final own = name == '$deviceId.json';
         if (own) hasOwnCheckpoint = true;
+        final local = File('${runDirectory.path}/$name');
         final merged = await _readHistorySnapshot(
           historySync,
           '$_checkpointsPath/$name',
-          File('${runDirectory.path}/$name'),
+          local,
           destination: remoteSnapshot,
           own: own,
         );
         if (merged != null) {
           remoteSnapshot = merged;
-          if (own) needsCheckpoint = false;
+          if (own) ownCheckpoint = local;
         }
       }
       var legacyLogs = const <LegacyHistoryLog>[];
-      // A new server can replay v1 logs left unmarked after MOVE.
       if (!hasOwnCheckpoint) {
         legacyLogs = await historySync.legacyLogsForImport(runDirectory);
         final legacy = await _readLegacyHistory(
@@ -313,8 +313,16 @@ class WebDav {
       }
       final localBatch = await historySync.prepareLocalLogs(
         runDirectory: runDirectory,
-        forceCheckpoint: needsCheckpoint || downloads.currentDeviceLogOversized,
+        forceCheckpoint:
+            ownCheckpoint == null || downloads.currentDeviceLogOversized,
       );
+      if (ownCheckpoint != null) {
+        // Recover a lost MOVE response before replacing its only evidence.
+        await historySync.confirmLegacyImport(
+          ownCheckpoint,
+          replacing: localBatch.shouldCheckpoint,
+        );
+      }
       final mergedRemoteSnapshot = await _mergeRemoteHistoryEventFiles(
         historySync: historySync,
         snapshot: remoteSnapshot,
@@ -337,6 +345,7 @@ class WebDav {
           '${runDirectory.path}${Platform.pathSeparator}snapshot.json',
         );
         await historySync.writeSnapshotFile(mergedSnapshot, snapshotFile);
+        await historySync.stageLegacyImport(legacyLogs, snapshotFile);
         // History requires an overwriting MOVE. Never unlink the previous
         // checkpoint before the server has accepted its replacement.
         await _publishRemoteFile(
@@ -344,7 +353,10 @@ class WebDav {
           destinationPath: '$_checkpointsPath/$deviceId.json',
           deleteBeforeMove: false,
         );
-        await historySync.completeCheckpoint(localBatch, legacyLogs: legacyLogs);
+        if (legacyLogs.isNotEmpty) {
+          await historySync.confirmLegacyImport(snapshotFile);
+        }
+        await historySync.completeCheckpoint(localBatch);
         await _removeDeviceHistoryChanges(deviceId);
       } else {
         final uploadFile = await historySync.copyActiveLogForUpload(

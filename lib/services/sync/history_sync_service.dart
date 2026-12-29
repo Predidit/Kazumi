@@ -298,21 +298,10 @@ class HistorySyncService {
     }
   }
 
-  Future<void> completeCheckpoint(
-    HistorySyncLogBatch batch, {
-    Iterable<LegacyHistoryLog> legacyLogs = const [],
-  }) {
+  Future<void> completeCheckpoint(HistorySyncLogBatch batch) {
     return _localLogQueue.run(() async {
       if (!batch.shouldCheckpoint) {
         return;
-      }
-      // Record only the published snapshots, even if the originals are locked.
-      for (final log in legacyLogs) {
-        try {
-          await log.marker.writeAsBytes(log.digest.bytes, flush: true);
-        } on FileSystemException catch (e) {
-          KazumiLogger().w('HistorySync: cannot mark v1 import', error: e);
-        }
       }
       for (final file in batch.files) {
         if (_isPendingLocalLog(file) && await file.exists()) {
@@ -442,6 +431,14 @@ class HistorySyncService {
 
   File _legacyLogMarker(File file) => File('${file.path}.imported');
 
+  Future<bool> _matchesImport(File marker, Digest digest) async {
+    if (!await marker.exists()) return false;
+    final bytes = await marker.readAsBytes();
+    final size = digest.bytes.length;
+    return bytes.length == 2 * size &&
+        listEquals(bytes.sublist(size), digest.bytes);
+  }
+
   Future<List<LegacyHistoryLog>> legacyLogsForImport(
     Directory runDirectory,
   ) async {
@@ -453,13 +450,52 @@ class HistorySyncService {
       );
       final digest = await calculateFileDigest(snapshot);
       final marker = _legacyLogMarker(file);
-      if (await marker.exists() &&
-          listEquals(await marker.readAsBytes(), digest.bytes)) {
-        continue;
-      }
+      if (await _matchesImport(marker, digest)) continue;
       logs.add((snapshot: snapshot, marker: marker, digest: digest));
     }
     return logs;
+  }
+
+  // Bind each input to the exact checkpoint before MOVE. A pending file alone
+  // never authorizes cleanup or suppresses a retry.
+  Future<void> stageLegacyImport(
+    List<LegacyHistoryLog> logs,
+    File checkpoint,
+  ) async {
+    if (logs.isEmpty) return;
+    final published = await calculateFileDigest(checkpoint);
+    for (final log in logs) {
+      final temp = File('${log.snapshot.path}.pending');
+      await temp.writeAsBytes([
+        ...published.bytes,
+        ...log.digest.bytes,
+      ], flush: true);
+      await temp.rename('${log.marker.path}.pending');
+    }
+  }
+
+  Future<void> confirmLegacyImport(
+    File checkpoint, {
+    bool replacing = false,
+  }) async {
+    Digest? published;
+    for (final file in await _legacyLogFiles()) {
+      final marker = _legacyLogMarker(file);
+      final pending = File('${marker.path}.pending');
+      try {
+        if (!await pending.exists()) continue;
+        final bytes = await pending.readAsBytes();
+        published ??= await calculateFileDigest(checkpoint);
+        final size = published.bytes.length;
+        if (bytes.length == 2 * size &&
+            listEquals(bytes.sublist(0, size), published.bytes)) {
+          await pending.rename(marker.path);
+        }
+      } on FileSystemException catch (e) {
+        if (replacing) rethrow;
+        KazumiLogger().w('HistorySync: will retry v1 confirmation', error: e);
+      }
+    }
   }
 
   Future<void> retireLegacyLogs() async {
@@ -468,9 +504,9 @@ class HistorySyncService {
         try {
           final marker = _legacyLogMarker(file);
           if (!await marker.exists()) continue;
-          final expected = await marker.readAsBytes();
-          final digest = await calculateFileDigest(file);
-          if (!listEquals(expected, digest.bytes)) continue;
+          if (!await _matchesImport(marker, await calculateFileDigest(file))) {
+            continue;
+          }
           await file.delete();
           await marker.delete();
         } on FileSystemException catch (e) {

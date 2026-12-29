@@ -1258,29 +1258,33 @@ void main() {
       await log.writeAsString('{"progressMs":12000}\n');
       final modified = DateTime.utc(2025);
       await log.setLastModified(modified);
-      final checkpoint = HistorySyncLogBatch(
-        files: const [],
-        shouldCheckpoint: true,
-      );
+      final checkpoint =
+          await File('${root.path}/snapshot.json').writeAsString('first');
 
       // An interrupted import must not be confirmed by another server's sync.
-      await service.legacyLogsForImport(await root.createTemp());
-      await service.retireLegacyLogs();
       final batch = await service.legacyLogsForImport(await root.createTemp());
-      expect(batch, hasLength(1));
+      await service.stageLegacyImport(batch, checkpoint);
+      final other = await File('${root.path}/other.json').writeAsString('other');
+      await service.confirmLegacyImport(other);
+      await service.retireLegacyLogs();
+      final remaining = await service.legacyLogsForImport(await root.createTemp());
+      expect(remaining, hasLength(1));
 
       // A restored log can have the same path, length and timestamp.
       await log.writeAsString('{"progressMs":25000}\n');
       await log.setLastModified(modified);
-      await service.completeCheckpoint(checkpoint, legacyLogs: batch);
+      await service.confirmLegacyImport(checkpoint);
       await service.retireLegacyLogs();
       expect(await batch.single.snapshot.readAsString(), contains('12000'));
       expect(await log.readAsString(), contains('25000'));
 
       final retry = await service.legacyLogsForImport(await root.createTemp());
-      await service.completeCheckpoint(checkpoint, legacyLogs: retry);
-      await service.retireLegacyLogs();
+      await service.stageLegacyImport(retry, other);
+      final restarted = HistorySyncService.forTesting(root);
+      await restarted.confirmLegacyImport(other);
+      await restarted.retireLegacyLogs();
       expect(await log.exists(), isFalse);
+      expect(await retry.single.marker.exists(), isFalse);
     });
 
     test('checkpoint keeps events appended during an active sync', () async {

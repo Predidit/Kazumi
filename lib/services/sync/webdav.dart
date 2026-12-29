@@ -301,6 +301,10 @@ class WebDav {
       }
       var legacyLogs = const <LegacyHistoryLog>[];
       // A damaged local checkpoint still proves that v1 was already imported.
+      // Known limitation: if checkpoint MOVE succeeds before local `.imported`
+      // markers are written (or marker writes fail), subsequent syncs skip
+      // legacyLogsForImport and retireLegacyLogs leaves those unconfirmed files
+      // in webdavTemp/, so switching servers later can replay them.
       if (!hasOwnCheckpoint) {
         legacyLogs = await historySync.legacyLogsForImport(runDirectory);
         final legacy = await _readLegacyHistory(
@@ -404,6 +408,15 @@ class WebDav {
   }
 
   /// Read-only import. Old clients continue to own the v1 directory.
+  ///
+  /// Known limitation: remote v1 snapshots, remote v1 logs, and local v1 logs
+  /// are folded into one v1 `History` before `migrateHistory` runs. During a
+  /// staggered multi-device upgrade, an unsynced newer episode on this device
+  /// can replace `lastWatchEpisode` and push an episode that another device
+  /// already deleted under `v2::` into `archive::`, bypassing that `v2::`
+  /// tombstone (a `clearAll` barrier still suppresses it). We intentionally do
+  /// not widen `v2::` deletions to `archive::`, because numeric archive slots
+  /// cannot distinguish seasons.
   Future<HistorySyncSnapshot> _readLegacyHistory(
     HistorySyncService service,
     Directory runDirectory,

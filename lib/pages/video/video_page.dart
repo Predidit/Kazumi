@@ -504,9 +504,15 @@ class _VideoPageState extends State<VideoPage>
               (record.sourceId != null && record.key != sourceKey)) {
               continue;
             }
+            final isLegacy = record.sourceId == null;
             for (final episode in record.episodes.values) {
-              if (episode.episodePageUrl.isNotEmpty) {
-                downloads[episodeUrlKey(episode.episodePageUrl)] = episode;
+              if (episode.episodePageUrl.isEmpty) continue;
+              final pageKey = episodeUrlKey(episode.episodePageUrl);
+              // Prefer source-scoped entries over legacy ones regardless of record order.
+              if (isLegacy) {
+                downloads.putIfAbsent(pageKey, () => episode);
+              } else {
+                downloads[pageKey] = episode;
               }
             }
           }

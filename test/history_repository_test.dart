@@ -323,6 +323,37 @@ void main() {
       },
     );
 
+    test('scopedKey normalizes entryKind before selecting source group', () {
+      final item = _item(9);
+      final expected = History.scopedKey(
+        'plugin',
+        item,
+        HistoryEntryKind.online,
+        source: '/season/1',
+        identityVersion: History.sourceIdentity,
+      );
+      expect(
+        History.scopedKey(
+          'plugin',
+          item,
+          '',
+          source: '/season/1',
+          identityVersion: History.sourceIdentity,
+        ),
+        expected,
+      );
+      expect(
+        History.scopedKey(
+          'plugin',
+          item,
+          'ONLINE',
+          source: '/season/1',
+          identityVersion: History.sourceIdentity,
+        ),
+        expected,
+      );
+    });
+
     test('does not record history when private mode is enabled', () async {
       privateMode = true;
       final repository = HistoryRepository(

@@ -223,10 +223,11 @@ class History {
     required int identityVersion,
   }) {
     if (identityVersion >= History.sourceIdentity) {
-      final group = entryKind == HistoryEntryKind.online
+      final normalizedKind = HistoryEntryKind.normalize(entryKind);
+      final group = normalizedKind == HistoryEntryKind.online
           ? SourceEntry.key(s.id, n, source)
           : (SourceEntry.isKey(source) ? source : SourceEntry.key(s.id, n, ''));
-      return 'v2::${HistoryEntryKind.normalize(entryKind)}::$group';
+      return 'v2::$normalizedKind::$group';
     }
     final key = getKey(n, s, entryKind: entryKind);
     return identityVersion == History.archivedIdentity ? 'archive::$key' : key;

@@ -3,9 +3,6 @@ import 'package:kazumi/modules/history/history_module.dart';
 
 /// Only the last episode in v1 has its own page and source. Earlier numeric
 /// slots may describe a different season even when the episode numbers agree.
-///
-/// Folding multiple v1 updates before calling this function can shift which
-/// episode lands in `v2::` vs `archive::`; see `WebDav._readLegacyHistory`.
 Iterable<History> migrateHistory(History old) sync* {
   if (old.identityVersion != History.legacyIdentity) {
     yield old;

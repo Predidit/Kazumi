@@ -307,9 +307,6 @@ class HistorySyncService {
         return;
       }
       // Record only the published snapshots, even if the originals are locked.
-      // Note: WebDav gates legacyLogsForImport on `!hasOwnCheckpoint`, so a
-      // crash after MOVE or a failed marker write leaves the log unconfirmed
-      // and skipped by retireLegacyLogs until the remote checkpoint is absent.
       for (final log in legacyLogs) {
         try {
           await log.marker.writeAsBytes(log.digest.bytes, flush: true);
@@ -451,8 +448,6 @@ class HistorySyncService {
     final logs = <LegacyHistoryLog>[];
     for (final file in await _legacyLogFiles()) {
       // Hash the exact bytes that will be merged, even if the source is replaced.
-      // Do not swallow per-file copy errors while import is gated on
-      // `!hasOwnCheckpoint`, or publishing the checkpoint would drop the file.
       final snapshot = await file.copy(
         '${runDirectory.path}/legacy-${logs.length}.jsonl',
       );

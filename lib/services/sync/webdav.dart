@@ -416,9 +416,6 @@ class WebDav {
   }
 
   /// Read-only import. Old clients continue to own the v1 directory.
-  ///
-  /// When devices upgrade separately, merging v1 logs can restore an episode
-  /// deleted under `v2::` on another device as an `archive::` entry.
   Future<HistorySyncSnapshot> _readLegacyHistory(
     HistorySyncService service,
     Directory runDirectory,
@@ -427,6 +424,7 @@ class WebDav {
   ) async {
     final entries = await client.readDir(_syncRootPath);
     var snapshot = HistorySyncSnapshot.empty();
+    final inputs = <HistorySyncSnapshot>[];
     if (entries.any((file) => file.name == 'history')) {
       final directory = await Directory('${runDirectory.path}/v1').create();
       final contents = await client.readDir(_legacyHistoryRoot);
@@ -446,6 +444,7 @@ class WebDav {
           deviceId: deviceId,
           changesPath: '$_legacyHistoryRoot/changes',
         );
+        if (logs.eventFiles.isNotEmpty) inputs.add(snapshot);
         snapshot = await _mergeRemoteHistoryEventFiles(
           historySync: service,
           snapshot: snapshot,
@@ -473,12 +472,16 @@ class WebDav {
         );
       }
     }
-    return service.mergeEventFiles(
-      snapshot: snapshot,
-      eventFiles: localLogs,
-      inMemoryEvents: const [],
-      tolerateMalformedLines: true,
-    );
+    if (localLogs.isNotEmpty) {
+      inputs.add(snapshot);
+      snapshot = await service.mergeEventFiles(
+        snapshot: snapshot,
+        eventFiles: localLogs,
+        inMemoryEvents: const [],
+        tolerateMalformedLines: true,
+      );
+    }
+    return inputs.isEmpty ? snapshot : snapshot.retainLegacyPages(inputs);
   }
 
   Future<HistorySyncSnapshot> _mergeRemoteHistoryEventFiles({

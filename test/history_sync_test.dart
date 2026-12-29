@@ -113,6 +113,31 @@ void main() {
     );
 
     test(
+      'a v1 page keeps its source when a later episode becomes the last watch',
+      () {
+        final first = season('s1', '/1', 100, 12, version: 1);
+        final before = checkpoint([first]);
+        final migrated = before.importInto(HistorySyncSnapshot.empty());
+        final deleted = delete(migrated, migrated.histories.single.key, 300);
+        final second = season('s2', '/2', 200, 18, version: 1, episode: 2)
+          ..progresses[1] = first.lastProgress!;
+        final merged = checkpoint([second]).retainLegacyPages([before]);
+        final upgraded = merged.importInto(HistorySyncSnapshot.empty());
+        expect(upgraded.histories, hasLength(2));
+        for (final result in bothOrders(upgraded, deleted)) {
+          expect(result.histories.single.lastSrc, 's2');
+          expect(result.histories.single.lastProgress!.episode, 2);
+        }
+        // A different watch in the same numeric slot must not inherit s1.
+        second.progresses[1] = Progress(1, 0, 31, updatedAtMs: 150);
+        final replaced = checkpoint([second]).retainLegacyPages([before]);
+        final rows = replaced.importInto(deleted).histories;
+        final archive = rows.singleWhere((row) => !row.usesPages);
+        expect(archive.progresses[1]!.progress.inMilliseconds, 31);
+      },
+    );
+
+    test(
       'clear and v1 deletion preserve subsequent watches in either checkpoint order',
       () {
         final before = season('s1', '/a', 100, 600);

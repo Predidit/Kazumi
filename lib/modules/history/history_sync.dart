@@ -386,6 +386,45 @@ class HistorySyncSnapshot {
     );
   }
 
+  /// A later v1 watch can change the last page without changing its progress.
+  /// Keep that page's original identity so a source deletion still matches it.
+  HistorySyncSnapshot retainLegacyPages(Iterable<HistorySyncSnapshot> inputs) {
+    final state = HistorySyncState.fromSnapshot(this);
+    for (final input in inputs) {
+      for (final old in input.histories) {
+        if (old.identityVersion != History.legacyIdentity) continue;
+        final current = state.histories[old.key];
+        final slot = old.lastWatchEpisode;
+        if (current == null || current.lastWatchEpisode == slot) continue;
+        final prior = old.lastProgress;
+        final now = current.progresses[slot];
+        final version = input.progressVersions[old.key]?[slot];
+        if (prior == null ||
+            now == null ||
+            version == null ||
+            state.progressVersions[old.key]?[slot] != version ||
+            now.episode != prior.episode ||
+            now.updatedAtMs != prior.updatedAtMs ||
+            now.road != prior.road ||
+            now.progress != prior.progress) {
+          continue;
+        }
+        final known = migrateHistory(old).first;
+        if (!known.usesPages) continue;
+        current.progresses.remove(slot);
+        state.progressVersions[old.key]!.remove(slot);
+        for (final event in HistorySyncEvent.fromHistory(
+          known,
+          watchVersion: input.itemVersions[old.key],
+          progressVersion: (_, _) => version,
+        )) {
+          state.apply(event);
+        }
+      }
+    }
+    return state.toSnapshot();
+  }
+
   /// Keep original event clocks when replaying an offline device or retrying
   /// an upgrade. Import time must never override a newer watch or deletion.
   HistorySyncSnapshot importInto(HistorySyncSnapshot destination) {

@@ -1,9 +1,9 @@
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 
-import 'package:kazumi/bean/widget/content_section.dart';
+import 'package:kazumi/bean/settings/settings_text_field_tile.dart';
 import 'package:kazumi/bean/widget/empty_state_widget.dart';
-import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
 
 class DanmakuShieldEditor extends StatefulWidget {
@@ -39,25 +39,21 @@ class _DanmakuShieldEditorState extends State<DanmakuShieldEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SplitListGroup(children: [
-          Builder(
-            builder: (context) => TextField(
+        SettingsSection(
+          margin: EdgeInsetsDirectional.zero,
+          tiles: [
+            SettingsTextFieldTile(
               controller: textEditingController,
-              statesController: SplitListRow.statesOf(context),
-              decoration: splitListFieldDecoration(
-                label: '添加规则',
-                hint: '关键词或 /正则表达式/',
-                suffixIcon: IconButton(
-                  tooltip: '添加规则',
-                  onPressed: _addRule,
-                  icon: const Icon(Icons.add_rounded),
-                ),
+              label: '添加规则',
+              suffixIcon: IconButton(
+                onPressed: _addRule,
+                icon: const Icon(Icons.add_rounded),
               ),
               onSubmitted: (_) => _addRule(),
             ),
-          ),
-        ]),
-        const SizedBox(height: 24),
+          ],
+        ),
+        const SizedBox(height: 16),
         Observer(builder: (context) {
           final rules = myController.shieldList.toList();
           if (rules.isEmpty) {
@@ -67,13 +63,14 @@ class _DanmakuShieldEditorState extends State<DanmakuShieldEditor> {
               compact: true,
             );
           }
-          return ContentSection.group(
-            title: '已添加 · ${rules.length}',
-            children: [
+          return SettingsSection(
+            margin: EdgeInsetsDirectional.zero,
+            title: Text('已添加 · ${rules.length}'),
+            tiles: [
               for (final rule in rules)
-                ListTile(
+                SettingsTile(
                   title: Text(rule),
-                  subtitle: rule.startsWith('/') && rule.endsWith('/')
+                  description: rule.startsWith('/') && rule.endsWith('/')
                       ? const Text('正则表达式')
                       : null,
                   trailing: IconButton(

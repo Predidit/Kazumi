@@ -1,9 +1,9 @@
 import 'package:canvas_danmaku/canvas_danmaku.dart';
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 
 import 'package:kazumi/bean/dialog/adaptive_bottom_sheet.dart';
 import 'package:kazumi/bean/dialog/material_bottom_sheet.dart';
-import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/bean/widget/connected_tabs.dart';
 import 'package:kazumi/bean/widget/content_section.dart';
 import 'package:kazumi/pages/settings/danmaku/danmaku_ch_convert_tile.dart';
@@ -92,61 +92,66 @@ class _DanmakuSettingsSheetState extends State<_DanmakuSettingsSheet> {
               key: const PageStorageKey('danmaku-appearance'),
               padding: materialBottomSheetContentPadding,
               children: [
-                ContentSection.group(title: '显示效果', children: [
-                  SettingsSliderTile(
-                    title: Text('字号'),
-                    value: _option.fontSize,
-                    min: 10,
-                    max: 48,
-                    valueLabel: '${_option.fontSize.floor()}',
-                    onChanged: (value) {
-                      final fontSize = value.floorToDouble();
-                      _applyOption(_option.copyWith(fontSize: fontSize));
-                      GStorage.putSetting<double>(
-                          SettingsKeys.danmakuFontSize, fontSize);
-                    },
-                  ),
-                  SettingsSliderTile(
-                    title: Text('不透明度'),
-                    value: _option.opacity,
-                    min: 0.1,
-                    max: 1,
-                    valueLabel: '${(_option.opacity * 100).round()}%',
-                    onChanged: (value) {
-                      _applyOption(_option.copyWith(opacity: value));
-                      GStorage.putSetting<double>(SettingsKeys.danmakuOpacity,
-                          double.parse(value.toStringAsFixed(2)));
-                    },
-                  ),
-                  SettingsSliderTile(
-                    title: Text('显示区域'),
-                    value: _option.area,
-                    min: 0,
-                    max: 1,
-                    divisions: 8,
-                    valueLabel: '${(_option.area * 100).round()}%',
-                    onChanged: (value) {
-                      _applyOption(_option.copyWith(area: value));
-                      GStorage.putSetting<double>(
-                          SettingsKeys.danmakuArea, value);
-                    },
-                  ),
-                  SettingsSliderTile(
-                    title: Text('行高'),
-                    value: _option.lineHeight,
-                    min: 0,
-                    max: 3,
-                    divisions: 30,
-                    valueLabel: _option.lineHeight.toStringAsFixed(1),
-                    onChanged: (value) {
-                      final lineHeight = double.parse(value.toStringAsFixed(1));
-                      _applyOption(_option.copyWith(lineHeight: lineHeight));
-                      GStorage.putSetting<double>(
-                          SettingsKeys.danmakuLineHeight, lineHeight);
-                    },
-                  ),
-                ]),
-                const SizedBox(height: 24),
+                SettingsSection(
+                  margin: EdgeInsetsDirectional.zero,
+                  title: const Text('显示效果'),
+                  tiles: [
+                    SettingsTile.slider(
+                      title: const Text('字号'),
+                      value: _option.fontSize,
+                      min: 10,
+                      max: 48,
+                      valueLabel: '${_option.fontSize.floor()}',
+                      onChanged: (value) {
+                        final fontSize = value.floorToDouble();
+                        _applyOption(_option.copyWith(fontSize: fontSize));
+                        GStorage.putSetting<double>(
+                            SettingsKeys.danmakuFontSize, fontSize);
+                      },
+                    ),
+                    SettingsTile.slider(
+                      title: const Text('不透明度'),
+                      value: _option.opacity,
+                      min: 0.1,
+                      max: 1,
+                      valueLabel: '${(_option.opacity * 100).round()}%',
+                      onChanged: (value) {
+                        _applyOption(_option.copyWith(opacity: value));
+                        GStorage.putSetting<double>(SettingsKeys.danmakuOpacity,
+                            double.parse(value.toStringAsFixed(2)));
+                      },
+                    ),
+                    SettingsTile.slider(
+                      title: const Text('显示区域'),
+                      value: _option.area,
+                      min: 0,
+                      max: 1,
+                      divisions: 8,
+                      valueLabel: '${(_option.area * 100).round()}%',
+                      onChanged: (value) {
+                        _applyOption(_option.copyWith(area: value));
+                        GStorage.putSetting<double>(
+                            SettingsKeys.danmakuArea, value);
+                      },
+                    ),
+                    SettingsTile.slider(
+                      title: const Text('行高'),
+                      value: _option.lineHeight,
+                      min: 0,
+                      max: 3,
+                      divisions: 30,
+                      valueLabel: _option.lineHeight.toStringAsFixed(1),
+                      onChanged: (value) {
+                        final lineHeight =
+                            double.parse(value.toStringAsFixed(1));
+                        _applyOption(_option.copyWith(lineHeight: lineHeight));
+                        GStorage.putSetting<double>(
+                            SettingsKeys.danmakuLineHeight, lineHeight);
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
                 ContentSection(
                   title: '弹幕类型',
                   child: Wrap(spacing: 8, runSpacing: 8, children: [
@@ -172,58 +177,64 @@ class _DanmakuSettingsSheetState extends State<_DanmakuSettingsSheet> {
               key: const PageStorageKey('danmaku-playback'),
               padding: materialBottomSheetContentPadding,
               children: [
-                ContentSection.group(title: '速度', children: [
-                  SettingsSliderTile(
-                    title: Text('持续时间'),
-                    value: _duration,
-                    min: 2,
-                    max: 16,
-                    divisions: 14,
-                    valueLabel: '${_duration.round()} 秒',
-                    onChanged: (value) {
-                      final duration = value.roundToDouble();
-                      setState(() => _duration = duration);
-                      GStorage.putSetting<double>(
-                          SettingsKeys.danmakuDuration, duration);
-                      widget.onUpdateDanmakuSpeed();
-                    },
-                  ),
-                  SettingsTile.switchTile(
-                    onToggle: (value) {
-                      bool followSpeed = value ??
-                          !GStorage.getSetting<bool>(
-                              SettingsKeys.danmakuFollowSpeed);
-                      GStorage.putSetting<bool>(
-                          SettingsKeys.danmakuFollowSpeed, followSpeed);
-                      widget.onUpdateDanmakuSpeed();
-                      setState(() {});
-                    },
-                    title: Text('跟随视频倍速'),
-                    initialValue: GStorage.getSetting<bool>(
-                        SettingsKeys.danmakuFollowSpeed),
-                  ),
-                ]),
-                const SizedBox(height: 24),
-                ContentSection.group(title: '校准与过滤', children: [
-                  const DanmakuChConvertTile(),
-                  SettingsTile(
-                    title: const Text('时间校准'),
-                    description: Text(formatDanmakuTimeOffset(
-                      normalizeDanmakuTimeOffset(GStorage.getSetting<double>(
-                          SettingsKeys.danmakuTimeOffset)),
-                    )),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onPressed: (context) => Navigator.of(context)
-                        .pop(_DanmakuSettingsDestination.timeOffset),
-                  ),
-                  SettingsTile(
-                    title: const Text('屏蔽规则'),
-                    description: const Text('关键词与正则表达式'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onPressed: (context) => Navigator.of(context)
-                        .pop(_DanmakuSettingsDestination.shield),
-                  ),
-                ]),
+                SettingsSection(
+                  margin: EdgeInsetsDirectional.zero,
+                  title: const Text('速度'),
+                  tiles: [
+                    SettingsTile.slider(
+                      title: const Text('持续时间'),
+                      value: _duration,
+                      min: 2,
+                      max: 16,
+                      divisions: 14,
+                      valueLabel: '${_duration.round()} 秒',
+                      onChanged: (value) {
+                        final duration = value.roundToDouble();
+                        setState(() => _duration = duration);
+                        GStorage.putSetting<double>(
+                            SettingsKeys.danmakuDuration, duration);
+                        widget.onUpdateDanmakuSpeed();
+                      },
+                    ),
+                    SettingsTile.switchTile(
+                      onToggle: (value) {
+                        bool followSpeed = value ??
+                            !GStorage.getSetting<bool>(
+                                SettingsKeys.danmakuFollowSpeed);
+                        GStorage.putSetting<bool>(
+                            SettingsKeys.danmakuFollowSpeed, followSpeed);
+                        widget.onUpdateDanmakuSpeed();
+                        setState(() {});
+                      },
+                      title: const Text('跟随视频倍速'),
+                      initialValue: GStorage.getSetting<bool>(
+                          SettingsKeys.danmakuFollowSpeed),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SettingsSection(
+                  margin: EdgeInsetsDirectional.zero,
+                  title: const Text('校准与过滤'),
+                  tiles: [
+                    const DanmakuChConvertTile(),
+                    SettingsTile.navigation(
+                      title: const Text('时间校准'),
+                      description: Text(formatDanmakuTimeOffset(
+                        normalizeDanmakuTimeOffset(GStorage.getSetting<double>(
+                            SettingsKeys.danmakuTimeOffset)),
+                      )),
+                      onPressed: (context) => Navigator.of(context)
+                          .pop(_DanmakuSettingsDestination.timeOffset),
+                    ),
+                    SettingsTile.navigation(
+                      title: const Text('屏蔽规则'),
+                      description: const Text('关键词与正则表达式'),
+                      onPressed: (context) => Navigator.of(context)
+                          .pop(_DanmakuSettingsDestination.shield),
+                    ),
+                  ],
+                ),
               ],
             ),
           ])),

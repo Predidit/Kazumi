@@ -1,123 +1,100 @@
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/appbar/sys_app_bar.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
-import 'package:kazumi/bean/settings/settings_list.dart';
-import 'package:kazumi/bean/widget/content_section.dart';
 import 'package:kazumi/pages/settings/player_settings.dart';
 import 'package:kazumi/utils/constants.dart';
 
-class _SettingsCategory {
-  const _SettingsCategory({
-    required this.label,
-    required this.description,
-    required this.icon,
-    required this.path,
-  });
-
-  final String label;
-  final String description;
-  final IconData icon;
-  final String path;
-}
-
-class _SettingsGroup {
-  const _SettingsGroup({this.title, required this.categories});
-
-  final String? title;
-  final List<_SettingsCategory> categories;
-}
-
-const List<_SettingsGroup> _settingsGroups = [
-  _SettingsGroup(
+const List<SettingsCategoryGroup<String>> _settingsGroups = [
+  SettingsCategoryGroup(
     categories: [
-      _SettingsCategory(
-        label: '播放',
+      SettingsCategory(
+        id: '/settings/player',
+        title: '播放',
         description: '解码、渲染与播放行为',
         icon: Icons.display_settings_rounded,
-        path: '/settings/player',
       ),
-      _SettingsCategory(
-        label: '弹幕',
+      SettingsCategory(
+        id: '/settings/danmaku',
+        title: '弹幕',
         description: '来源与显示效果',
         icon: Icons.subtitles_rounded,
-        path: '/settings/danmaku',
       ),
-      _SettingsCategory(
-        label: '操作',
+      SettingsCategory(
+        id: '/settings/keyboard',
+        title: '操作',
         description: '播放器按键映射',
         icon: Icons.keyboard_rounded,
-        path: '/settings/keyboard',
       ),
     ],
   ),
-  _SettingsGroup(
+  SettingsCategoryGroup(
     title: '资源',
     categories: [
-      _SettingsCategory(
-        label: '规则',
+      SettingsCategory(
+        id: '/settings/plugin',
+        title: '规则',
         description: '番剧资源规则',
         icon: Icons.extension_rounded,
-        path: '/settings/plugin',
       ),
-      _SettingsCategory(
-        label: '下载',
+      SettingsCategory(
+        id: '/settings/download-settings',
+        title: '下载',
         description: '并发数与保存位置',
         icon: Icons.downloading_rounded,
-        path: '/settings/download-settings',
       ),
     ],
   ),
-  _SettingsGroup(
+  SettingsCategoryGroup(
     title: '应用',
     categories: [
-      _SettingsCategory(
-        label: '外观',
+      SettingsCategory(
+        id: '/settings/theme',
+        title: '外观',
         description: '主题、配色与字体',
         icon: Icons.palette_rounded,
-        path: '/settings/theme',
       ),
-      _SettingsCategory(
-        label: '界面',
+      SettingsCategory(
+        id: '/settings/interface',
+        title: '界面',
         description: '启动页面与展示信息',
         icon: Icons.pages_rounded,
-        path: '/settings/interface',
       ),
-      _SettingsCategory(
-        label: '同步',
+      SettingsCategory(
+        id: '/settings/sync',
+        title: '同步',
         description: '追番状态与多设备同步',
         icon: Icons.cloud_rounded,
-        path: '/settings/sync',
       ),
-      _SettingsCategory(
-        label: '网络',
+      SettingsCategory(
+        id: '/settings/proxy',
+        title: '网络',
         description: '访问加速与代理',
         icon: Icons.language_rounded,
-        path: '/settings/proxy',
       ),
     ],
   ),
-  _SettingsGroup(
+  SettingsCategoryGroup(
     title: '其他',
     categories: [
-      _SettingsCategory(
-        label: '更新',
+      SettingsCategory(
+        id: '/settings/update',
+        title: '更新',
         description: '应用与规则更新',
         icon: Icons.update_rounded,
-        path: '/settings/update',
       ),
-      _SettingsCategory(
-        label: '存储与日志',
+      SettingsCategory(
+        id: '/settings/storage',
+        title: '存储与日志',
         description: '图片缓存与错误日志',
         icon: Icons.storage_rounded,
-        path: '/settings/storage',
       ),
-      _SettingsCategory(
-        label: '关于',
+      SettingsCategory(
+        id: '/settings/about',
+        title: '关于',
         description: '版本与开源信息',
         icon: Icons.info_outline_rounded,
-        path: '/settings/about',
       ),
     ],
   ),
@@ -135,8 +112,8 @@ String _categoryPath(String location) {
   }
   for (final group in _settingsGroups) {
     for (final category in group.categories) {
-      if (_isWithinPath(location, category.path)) {
-        return category.path;
+      if (_isWithinPath(location, category.id)) {
+        return category.id;
       }
     }
   }
@@ -230,58 +207,36 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final wide = constraints.maxWidth > LayoutBreakpoint.compact['width']!;
-      return NavigatorPopHandler<Object?>(
-        onPopWithResult: (_) => _goBack(),
-        child: Scaffold(
-          appBar: wide
-              ? SysAppBar(
-                  title: const Text('设置'),
-                  leading: BackButton(onPressed: _exitSettings),
-                )
-              : null,
-          body: SafeArea(
-            top: false,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Keep the outlet at the same tree position on resize.
-                SizedBox(
-                  width: wide ? 280 : 0,
-                  child: Offstage(
-                    offstage: !wide,
-                    child: _SettingsRail(
-                      selectedPath: _selectedCategoryPath,
-                      onSelect: _replaceCategory,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: SettingsPaneScope(
-                    embedded: wide,
-                    showBackButton: _isSecondaryRoute,
-                    onBack: _goBack,
-                    child: NotificationListener<_SettingsCategorySelected>(
-                      onNotification: (notification) {
-                        _pushCategory(notification.path);
-                        return true;
-                      },
-                      child: Theme(
-                        data: Theme.of(context).copyWith(
-                          pageTransitionsTheme: settingsPageTransitionsTheme,
-                        ),
-                        child: RouterOutlet(key: _outletKey),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+    return NavigatorPopHandler<Object?>(
+      onPopWithResult: (_) => _goBack(),
+      child: SettingsAdaptiveLayout<String>(
+        appBar: SysAppBar(
+          title: const Text('设置'),
+          leading: IconButton(
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onPressed: _exitSettings,
+            icon: const Icon(Icons.arrow_back),
           ),
         ),
-      );
-    });
+        groups: _settingsGroups,
+        selectedId: _selectedCategoryPath,
+        showDetailBackButton: _isSecondaryRoute ? true : null,
+        onDetailBack: _goBack,
+        onCategorySelected: _replaceCategory,
+        child: NotificationListener<_SettingsCategorySelected>(
+          onNotification: (notification) {
+            _pushCategory(notification.path);
+            return true;
+          },
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              pageTransitionsTheme: settingsPageTransitionsTheme,
+            ),
+            child: RouterOutlet(key: _outletKey),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -290,109 +245,26 @@ class SettingsIndexPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (SettingsPaneScope.of(context)?.embedded ?? false) {
+    final scope = SettingsPaneScope.maybeOf(context);
+    if (scope?.embedded ?? false) {
       return const PlayerSettingsPage();
     }
-    return SettingsListPage(
-      title: '设置',
-      sections: [
-        for (final group in _settingsGroups)
-          SettingsSection(
-            title: group.title == null ? null : Text(group.title!),
-            tiles: [
-              for (final category in group.categories)
-                SettingsCategoryTile(
-                  icon: category.icon,
-                  title: category.label,
-                  description: category.description,
-                  onTap: () =>
-                      _SettingsCategorySelected(category.path).dispatch(context),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
-class _SettingsRail extends StatelessWidget {
-  const _SettingsRail({required this.selectedPath, required this.onSelect});
-
-  final String selectedPath;
-  final ValueChanged<String> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    return ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(4, 0, 0, 12),
-        children: [
-          for (final group in _settingsGroups) ...[
-            if (group.title != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 16, 28, 8),
-                child: SectionHeader(title: Text(group.title!)),
+    return Scaffold(
+      appBar: SysAppBar(
+        title: const Text('设置'),
+        leading: scope == null
+            ? null
+            : IconButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: scope.onBack,
+                icon: const Icon(Icons.arrow_back),
               ),
-            for (final category in group.categories)
-              _RailDestination(
-                category: category,
-                selected: selectedPath == category.path,
-                onTap: () => onSelect(category.path),
-              ),
-          ],
-        ],
       ),
-    );
-  }
-}
-
-class _RailDestination extends StatelessWidget {
-  const _RailDestination({
-    required this.category,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final _SettingsCategory category;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final foreground = selected
-        ? colorScheme.onSecondaryContainer
-        : colorScheme.onSurfaceVariant;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: Material(
-        color: selected ? colorScheme.secondaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(28),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: 56,
-            child: Row(
-              children: [
-                const SizedBox(width: 16),
-                Icon(category.icon, size: 24, color: foreground),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    category.label,
-                    style: textTheme.labelLarge?.copyWith(color: foreground),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
-            ),
-          ),
-        ),
+      body: SettingsCategoryList<String>(
+        maxWidth: 1000,
+        groups: _settingsGroups,
+        onCategorySelected: (path) =>
+            _SettingsCategorySelected(path).dispatch(context),
       ),
     );
   }

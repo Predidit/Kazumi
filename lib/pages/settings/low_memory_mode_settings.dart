@@ -1,28 +1,28 @@
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_list.dart';
-import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/services/network/metered_network_service.dart';
 import 'package:kazumi/services/player/low_memory_mode.dart';
 
-class LowMemoryModeSettingsTile extends StatelessWidget {
+class LowMemoryModeSettingsTile extends AbstractSettingsTile {
   const LowMemoryModeSettingsTile({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return _ModeBuilder(builder: (context, mode, isMetered) {
-      return SettingsTile(
-        title: const Text('低内存模式'),
-        description: mode == LowMemoryMode.auto
-            ? Text(isMetered ? '已自动开启' : '已自动关闭')
-            : null,
-        value: Text(mode.label),
-        trailing: const Icon(Icons.arrow_drop_down_rounded),
-        onPressed: (_) => KazumiDialog.show<void>(
-          builder: (_) => const _LowMemoryModeDialog(),
-        ),
-      );
-    });
+    return _ModeBuilder(
+      builder: (context, mode, isMetered) {
+        return SettingsTile.navigation(
+          title: const Text('低内存模式'),
+          description: mode == LowMemoryMode.auto
+              ? Text(isMetered ? '已自动开启' : '已自动关闭')
+              : null,
+          value: Text(mode.label),
+          onPressed: (_) => KazumiDialog.show<void>(
+            builder: (_) => const _LowMemoryModeDialog(),
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -52,79 +52,85 @@ class _LowMemoryModeDialogState extends State<_LowMemoryModeDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
     return AlertDialog(
+      backgroundColor: theme.brightness == Brightness.dark
+          ? colors.surfaceContainerLow
+          : null,
       title: const Text('低内存模式'),
       scrollable: true,
       content: SizedBox(
         width: 440,
-        child: _ModeBuilder(builder: (context, mode, isMetered) {
-          final enabled = mode.isEnabled(isMetered: isMetered);
-          final foreground =
-              enabled ? colors.onSecondaryContainer : colors.onSurfaceVariant;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                liveRegion: true,
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: enabled
-                        ? colors.secondaryContainer
-                        : colors.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        enabled
-                            ? Icons.data_saver_on_rounded
-                            : Icons.data_usage_rounded,
-                        color: foreground,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          mode.statusDescription(isMetered),
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: foreground,
+        child: _ModeBuilder(
+          builder: (context, mode, isMetered) {
+            final enabled = mode.isEnabled(isMetered: isMetered);
+            final foreground = enabled
+                ? colors.onSecondaryContainer
+                : colors.onSurfaceVariant;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: enabled
+                          ? colors.secondaryContainer
+                          : colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          enabled
+                              ? Icons.data_saver_on_rounded
+                              : Icons.data_usage_rounded,
+                          color: foreground,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            mode.statusDescription(isMetered),
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: foreground,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              RadioGroup<LowMemoryMode>(
-                groupValue: mode,
-                onChanged: _selectMode,
-                child: SplitListGroup(
-                  children: [
+                const SizedBox(height: 16),
+                SettingsSection(
+                  margin: EdgeInsetsDirectional.zero,
+                  bottomInfo: Text(
+                    '减少缓存可降低内存占用和额外流量，网络不稳定时可能更容易缓冲。'
+                    '\n选择后立即生效并记住选择；跟随网络仅影响在线播放。',
+                  ),
+                  tiles: [
                     for (final option in LowMemoryMode.values)
                       SettingsTile<LowMemoryMode>.radioTile(
-                        title: Text(option == LowMemoryMode.auto
-                            ? '${option.label}（默认）'
-                            : option.label),
+                        title: Text(
+                          option == LowMemoryMode.auto
+                              ? '${option.label}（默认）'
+                              : option.label,
+                        ),
                         description: Text(option.description),
                         radioValue: option,
+                        groupValue: mode,
+                        onChanged: _selectMode,
                         enabled: !_saving,
                       ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                '减少缓存可降低内存占用和额外流量，网络不稳定时可能更容易缓冲。'
-                '\n选择后立即生效并记住选择；跟随网络仅影响在线播放。',
-                style: textTheme.bodySmall
-                    ?.copyWith(color: colors.onSurfaceVariant),
-              ),
-            ],
-          );
-        }),
+                const SizedBox(height: 16),
+              ],
+            );
+          },
+        ),
       ),
       actions: [
         TextButton(
@@ -147,24 +153,23 @@ class _ModeBuilder extends StatefulWidget {
 
 extension _ModePresentation on LowMemoryMode {
   String get label => switch (this) {
-        LowMemoryMode.auto => '跟随网络',
-        LowMemoryMode.always => '始终开启',
-        LowMemoryMode.never => '始终关闭',
-      };
+    LowMemoryMode.auto => '跟随网络',
+    LowMemoryMode.always => '始终开启',
+    LowMemoryMode.never => '始终关闭',
+  };
 
   String get description => switch (this) {
-        LowMemoryMode.auto => '移动数据自动开启，WLAN / 有线网络自动关闭',
-        LowMemoryMode.always => '所有网络均减少缓存，降低内存占用',
-        LowMemoryMode.never => '使用完整缓存，移动数据下也不自动开启',
-      };
+    LowMemoryMode.auto => '移动数据自动开启，WLAN / 有线网络自动关闭',
+    LowMemoryMode.always => '所有网络均减少缓存，降低内存占用',
+    LowMemoryMode.never => '使用完整缓存，移动数据下也不自动开启',
+  };
 
   String statusDescription(bool isMetered) => switch (this) {
-        LowMemoryMode.auto =>
-          isMetered ? '已自动开启 · 移动数据下减少缓存' : '已自动关闭 · 非移动网络使用完整缓存',
-        LowMemoryMode.always => '已手动开启 · 所有网络均减少缓存',
-        LowMemoryMode.never =>
-          isMetered ? '已手动关闭 · 移动数据使用完整缓存' : '已手动关闭 · 使用完整缓存',
-      };
+    LowMemoryMode.auto =>
+      isMetered ? '已自动开启 · 移动数据下减少缓存' : '已自动关闭 · 非移动网络使用完整缓存',
+    LowMemoryMode.always => '已手动开启 · 所有网络均减少缓存',
+    LowMemoryMode.never => isMetered ? '已手动关闭 · 移动数据使用完整缓存' : '已手动关闭 · 使用完整缓存',
+  };
 }
 
 class _ModeBuilderState extends State<_ModeBuilder> {

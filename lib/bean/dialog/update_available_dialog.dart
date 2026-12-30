@@ -1,7 +1,7 @@
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog.dart';
-import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
-import 'package:kazumi/bean/settings/settings_list.dart';
+import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/bean/widget/tonal_card.dart';
 import 'package:kazumi/services/update/auto_updater.dart';
@@ -225,11 +225,14 @@ class _UpdateAvailableDialogState extends State<UpdateAvailableDialog> {
   }
 
   Widget _buildDownloadOptions() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final types = widget.updateInfo.availableInstallationTypes;
-    return SettingsSection(
+    final section = SettingsSection(
+      margin: EdgeInsetsDirectional.zero,
       tiles: [
-        SettingsDropdownTile<UpdateDownloadSource>(
-          title: const Text('下载源'),
+        settingsOptionTile<UpdateDownloadSource>(
+          title: '下载源',
           value: _source,
           options: {
             for (final source in UpdateDownloadSource.values)
@@ -238,13 +241,22 @@ class _UpdateAvailableDialogState extends State<UpdateAvailableDialog> {
           onChanged: (source) => setState(() => _source = source),
         ),
         if (types.length > 1)
-          SettingsDropdownTile<InstallationType>(
-            title: const Text('安装类型'),
+          settingsOptionTile<InstallationType>(
+            title: '安装类型',
             value: _type,
             options: {for (final type in types) type: type.label},
             onChanged: (type) => setState(() => _type = type),
           ),
       ],
+    );
+    if (theme.brightness != Brightness.dark) return section;
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: colors.copyWith(
+          surfaceContainerHigh: colors.surfaceContainerLow,
+        ),
+      ),
+      child: section,
     );
   }
 }

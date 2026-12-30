@@ -235,6 +235,15 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.3.3"
+  card_settings_ui:
+    dependency: "direct main"
+    description:
+      path: "."
+      ref: "6f0e5e0a687646f450df75bacbeaad382cf27436"
+      resolved-ref: "6f0e5e0a687646f450df75bacbeaad382cf27436"
+      url: "https://github.com/ErBWs/card-settings-ui.git"
+    source: git
+    version: "3.0.0"
   characters:
     dependency: transitive
     description:

@@ -1,7 +1,8 @@
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
+import 'package:kazumi/bean/settings/settings_detail_actions.dart';
 import 'package:kazumi/bean/widget/content_section.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/split_list_row.dart';
@@ -25,6 +26,7 @@ class PluginDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsDetailScaffold(
         title: const SizedBox.shrink(),
+        actions: settingsDetailActions(context),
         body: SingleChildScrollView(
           child: PluginDetailView(
             name: name,
@@ -102,7 +104,7 @@ class _PluginDetailViewState extends State<PluginDetailView> {
       });
 
   Widget _buildIdentity(Plugin plugin) {
-    final embedded = SettingsPaneScope.of(context)?.embedded ?? false;
+    final embedded = SettingsPaneScope.isEmbedded(context);
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     return Column(children: [
@@ -294,7 +296,7 @@ class _Fact extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
-    final embedded = SettingsPaneScope.of(context)?.embedded ?? false;
+    final embedded = SettingsPaneScope.isEmbedded(context);
     final foreground =
         highlighted ? colors.onPrimaryContainer : colors.onSurface;
     return MergeSemantics(

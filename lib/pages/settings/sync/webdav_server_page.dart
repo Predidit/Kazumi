@@ -1,7 +1,10 @@
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
+import 'package:kazumi/bean/settings/settings_detail_actions.dart';
+import 'package:kazumi/bean/settings/settings_text_field_tile.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_widgets.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -22,6 +25,7 @@ class _WebDavServerPageState extends State<WebDavServerPage> {
       text: GStorage.getSetting(SettingsKeys.webDavUsername));
   final _password = TextEditingController(
       text: GStorage.getSetting(SettingsKeys.webDavPassword));
+  bool _obscurePassword = true;
   bool _saving = false;
   String? _error;
 
@@ -69,50 +73,91 @@ class _WebDavServerPageState extends State<WebDavServerPage> {
   }
 
   @override
-  Widget build(BuildContext context) => SyncPageScaffold(
-        title: 'WebDAV',
-        subtitle: '凭据仅保存在本机',
+  Widget build(BuildContext context) => PopScope(
         canPop: !_saving,
-        content: Form(
-          key: _formKey,
-          onChanged: () {
-            if (_error != null && !_saving) setState(() => _error = null);
-          },
-          child: SyncForm(
-            error: _error,
-            fields: [
-              SyncTextField(
-                controller: _url,
-                label: '地址',
-                hint: 'https://example.com/dav/',
-                enabled: !_saving,
-                keyboardType: TextInputType.url,
-                textInputAction: TextInputAction.next,
-                validator: _validateUrl,
-              ),
-              SyncTextField(
-                controller: _username,
-                label: '用户名',
-                enabled: !_saving,
-                textInputAction: TextInputAction.next,
-              ),
-              SyncTextField(
-                controller: _password,
-                label: '密码或应用授权码',
-                secret: true,
-                enabled: !_saving,
-                onSubmitted: (_) => _save(),
-              ),
-            ],
-            actions: [
-              SyncActionButton(
-                label: '连接并保存',
-                icon: Icons.check_rounded,
-                onPressed: _saving ? null : _save,
-                primary: true,
-                busy: _saving,
-              ),
-            ],
+        child: SettingsDetailScaffold(
+          title: const Text('WebDAV'),
+          subtitle: const Text('凭据仅保存在本机'),
+          actions: settingsDetailActions(context),
+          body: Form(
+            key: _formKey,
+            onChanged: () {
+              if (_error != null && !_saving) {
+                setState(() => _error = null);
+              }
+            },
+            child: SettingsList(
+              maxWidth: 1000,
+              sections: [
+                SettingsSection(
+                  tiles: [
+                    SettingsTextFieldTile(
+                      controller: _url,
+                      label: '地址',
+                      enabled: !_saving,
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.next,
+                      validator: _validateUrl,
+                    ),
+                    SettingsTextFieldTile(
+                      controller: _username,
+                      label: '用户名',
+                      enabled: !_saving,
+                      textInputAction: TextInputAction.next,
+                    ),
+                    SettingsTextFieldTile(
+                      controller: _password,
+                      label: '密码或应用授权码',
+                      obscureText: _obscurePassword,
+                      enabled: !_saving,
+                      suffixIcon: IconButton(
+                        onPressed: _saving
+                            ? null
+                            : () => setState(
+                                () => _obscurePassword = !_obscurePassword),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_rounded
+                              : Icons.visibility_off_rounded,
+                        ),
+                      ),
+                      onSubmitted: (_) => _save(),
+                    ),
+                  ],
+                  bottomInfo: _error == null
+                      ? null
+                      : Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            _error!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                ),
+                CustomSettingsSection(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: 16,
+                      end: 16,
+                      bottom: 16,
+                    ),
+                    child: SyncActions(
+                      children: [
+                        SyncActionButton(
+                          label: '连接并保存',
+                          icon: Icons.check_rounded,
+                          onPressed: _saving ? null : _save,
+                          primary: true,
+                          busy: _saving,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );

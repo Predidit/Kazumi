@@ -1,9 +1,9 @@
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
-import 'package:kazumi/bean/settings/settings_list.dart';
-import 'package:kazumi/bean/widget/split_list_row.dart';
+import 'package:kazumi/bean/settings/settings_detail_actions.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_controller.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_widgets.dart';
@@ -45,32 +45,46 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
         builder: (context) {
           final connected =
               _controller.hasToken || _controller.webDavUrl.isNotEmpty;
-          return SyncPageScaffold(
-            title: '同步',
-            subtitle: _controller.status,
-            content: connected ? _buildContent() : _buildServices(),
-            supporting: connected ? _buildServices() : null,
-            supportingTitle: '服务',
+          return SettingsDetailScaffold(
+            title: const Text('同步'),
+            subtitle: Text(_controller.status),
+            actions: settingsDetailActions(context),
+            body: SettingsList(
+              maxWidth: 1000,
+              sections: [
+                if (connected) ...[
+                  SettingsSection(
+                    tiles: [
+                      if (_controller.hasToken) _buildItem(SyncItem.bangumi),
+                      if (_controller.webDavUrl.isNotEmpty)
+                        ...SyncItem.webDav.map(_buildItem),
+                    ],
+                  ),
+                  CustomSettingsSection(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: 16,
+                        end: 16,
+                        bottom: 16,
+                      ),
+                      child: SyncButton(
+                        progress: _controller.progress,
+                        onPressed:
+                            _controller.canSync ? _controller.sync : null,
+                      ),
+                    ),
+                  ),
+                ],
+                _buildServicesSection(
+                  title: connected ? const Text('服务') : null,
+                ),
+              ],
+            ),
           );
         },
       );
 
-  Widget _buildContent() => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SplitListGroup(children: [
-            if (_controller.hasToken) _buildItem(SyncItem.bangumi),
-            if (_controller.webDavUrl.isNotEmpty)
-              ...SyncItem.webDav.map(_buildItem),
-          ]),
-          SyncButton(
-            progress: _controller.progress,
-            onPressed: _controller.canSync ? _controller.sync : null,
-          ),
-        ],
-      );
-
-  Widget _buildItem(SyncItem item) {
+  AbstractSettingsTile _buildItem(SyncItem item) {
     final enabled = _controller.isEnabled(item);
     final error = _controller.errorOf(item);
     return SettingsTile.switchTile(
@@ -79,58 +93,60 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
           ? _errorText(error)
           : Text(_controller.descriptionOf(item)),
       initialValue: enabled,
-      onToggle: _controller.isLocked(item)
-          ? null
-          : (value) => _controller.toggle(item, value ?? !enabled),
+      enabled: !_controller.isLocked(item),
+      onToggle: (value) => _controller.toggle(item, value ?? !enabled),
     );
   }
 
-  Widget _buildServices() {
+  SettingsSection _buildServicesSection({Widget? title}) {
     final hasToken = _controller.hasToken;
     final webDavUrl = _controller.webDavUrl;
     final host = Uri.tryParse(webDavUrl)?.host ?? '';
-    return SplitListGroup(children: [
-      _buildService(
-        title: 'Bangumi',
-        route: '/settings/sync/bangumi',
-        connected: hasToken,
-        error: hasToken ? _bangumi.lastError : null,
-        description: !hasToken
-            ? '同步追番状态'
-            : _bangumi.isConnecting
-                ? '正在连接…'
-                : _bangumi.initialized
-                    ? _bangumi.username
-                    : '尚未验证',
-      ),
-      _buildService(
-        title: 'WebDAV',
-        route: '/settings/sync/webdav',
-        connected: webDavUrl.isNotEmpty,
-        error: _controller.webDavError,
-        description: webDavUrl.isEmpty
-            ? '同步观看记录、弹幕屏蔽词与收藏'
-            : _controller.connectingWebDav
-                ? '正在连接…'
-                : host.isEmpty
-                    ? webDavUrl
-                    : host,
-      ),
-    ]);
+    return SettingsSection(
+      title: title,
+      tiles: [
+        _buildService(
+          title: 'Bangumi',
+          route: '/settings/sync/bangumi',
+          connected: hasToken,
+          error: hasToken ? _bangumi.lastError : null,
+          description: !hasToken
+              ? '同步追番状态'
+              : _bangumi.isConnecting
+                  ? '正在连接…'
+                  : _bangumi.initialized
+                      ? _bangumi.username
+                      : '尚未验证',
+        ),
+        _buildService(
+          title: 'WebDAV',
+          route: '/settings/sync/webdav',
+          connected: webDavUrl.isNotEmpty,
+          error: _controller.webDavError,
+          description: webDavUrl.isEmpty
+              ? '同步观看记录、弹幕屏蔽词与收藏'
+              : _controller.connectingWebDav
+                  ? '正在连接…'
+                  : host.isEmpty
+                      ? webDavUrl
+                      : host,
+        ),
+      ],
+    );
   }
 
-  Widget _buildService({
+  AbstractSettingsTile _buildService({
     required String title,
     required String route,
     required bool connected,
     required String description,
     String? error,
   }) =>
-      SettingsTile(
+      SettingsTile.navigation(
         title: Text(title),
         description: error == null ? Text(description) : _errorText(error),
         trailing: connected
-            ? const Icon(Icons.chevron_right_rounded)
+            ? null
             : StateActionButton.tonal(
                 onPressed: () => _open(route), text: '连接'),
         onPressed: (_) => _open(route),

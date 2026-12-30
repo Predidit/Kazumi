@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_large_app_bar.dart';
+import 'package:kazumi/bean/settings/settings_detail_actions.dart';
 import 'package:kazumi/bean/widget/empty_state_widget.dart';
 import 'package:kazumi/bean/widget/error_widget.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
@@ -20,10 +21,10 @@ class LogsPage extends StatefulWidget {
 
 class _LogsPageState extends State<LogsPage> {
   final List<String> _logLines = [];
-  final ScrollController _scrollController = ScrollController();
 
   bool _isLoading = true;
   bool _hasError = false;
+  bool _loadingMore = false;
   String _fullContent = '';
 
   static const int _initialLoadCount = 50;
@@ -35,28 +36,19 @@ class _LogsPageState extends State<LogsPage> {
   void initState() {
     super.initState();
     _loadLogs();
-    _scrollController.addListener(_onScroll);
   }
 
-  @override
-  void dispose() {
-    _scrollController.removeListener(_onScroll);
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!mounted || _displayedLines >= _allLines.length) {
-      return;
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (!mounted || _loadingMore || _displayedLines >= _allLines.length) {
+      return false;
     }
 
-    final maxScroll = _scrollController.position.maxScrollExtent;
-    final currentScroll = _scrollController.position.pixels;
-    final threshold = maxScroll * 0.8;
-
-    if (currentScroll >= threshold) {
+    final metrics = notification.metrics;
+    if (metrics.maxScrollExtent > 0 &&
+        metrics.pixels >= metrics.maxScrollExtent * 0.8) {
       _loadMoreLines();
     }
+    return false;
   }
 
   Future<void> _loadLogs() async {
@@ -103,12 +95,14 @@ class _LogsPageState extends State<LogsPage> {
   }
 
   void _loadMoreLines() {
-    if (_displayedLines >= _allLines.length) {
+    if (_loadingMore || _displayedLines >= _allLines.length) {
       return;
     }
+    _loadingMore = true;
 
     Future.microtask(() {
-      if (!mounted) return;
+      _loadingMore = false;
+      if (!mounted || _displayedLines >= _allLines.length) return;
 
       final remainingLines = _allLines.length - _displayedLines;
       final linesToLoad =
@@ -160,33 +154,21 @@ class _LogsPageState extends State<LogsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SelectionArea(
-        child: CustomScrollView(
-          controller: _scrollController,
-          slivers: [
-            const SelectionContainer.disabled(
-              child: SettingsLargeAppBar(title: '日志'),
-            ),
-            _buildContent(),
-          ],
-        ),
-      ),
+    return SettingsDetailScaffold(
+      title: const Text('日志'),
+      actions: settingsDetailActions(context),
+      body: SelectionArea(child: _buildContent()),
       floatingActionButton: _buildFloatingButtons(),
     );
   }
 
   Widget _buildContent() {
     if (_isLoading) {
-      return const SliverFillRemaining(
-        hasScrollBody: false,
-        child: Center(child: LoadingIndicator()),
-      );
+      return const Center(child: LoadingIndicator());
     }
 
     if (_hasError) {
-      return SliverFillRemaining(
-        hasScrollBody: false,
+      return Center(
         child: GeneralErrorWidget(
           title: '无法读取日志',
           errMsg: '请稍后重新加载。',
@@ -197,8 +179,7 @@ class _LogsPageState extends State<LogsPage> {
     }
 
     if (_logLines.isEmpty) {
-      return const SliverFillRemaining(
-        hasScrollBody: false,
+      return const Center(
         child: GeneralEmptyState(
           icon: Icons.receipt_long_rounded,
           title: '还没有日志记录',
@@ -206,9 +187,10 @@ class _LogsPageState extends State<LogsPage> {
       );
     }
 
-    return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-      sliver: SliverList.builder(
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         itemCount: _logLines.length,
         itemBuilder: (context, index) => Padding(
           padding: const EdgeInsets.only(bottom: 4),

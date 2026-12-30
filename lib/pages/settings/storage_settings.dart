@@ -1,8 +1,9 @@
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_list.dart';
+import 'package:kazumi/bean/settings/settings_detail_actions.dart';
 import 'package:kazumi/services/storage/image_cache_service.dart';
 
 class StorageSettingsPage extends StatefulWidget {
@@ -70,28 +71,37 @@ class _StorageSettingsPageState extends State<StorageSettingsPage> {
         builder: (context, snapshot) {
           final ready =
               snapshot.connectionState == ConnectionState.done && !_clearing;
-          return SettingsListPage(title: '存储与日志', sections: [
-            SettingsSection(tiles: [
-              SettingsTile(
-                title: const Text('清除图片缓存'),
-                value: Text(_cacheDescription(snapshot)),
-                enabled: ready,
-                onPressed: (_) => _confirmClear(),
-                trailing: ready && snapshot.hasError
-                    ? IconButton(
-                        tooltip: '重新统计',
-                        onPressed: _refreshSize,
-                        icon: const Icon(Icons.refresh_rounded),
-                      )
-                    : null,
-              ),
-              SettingsTile(
-                title: const Text('错误日志'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onPressed: (_) => context.pushNamed('/settings/storage/logs'),
-              ),
-            ]),
-          ]);
+          return SettingsDetailScaffold(
+            title: const Text('存储与日志'),
+            actions: settingsDetailActions(context),
+            body: SettingsList(
+              maxWidth: 1000,
+              sections: [
+                SettingsSection(
+                  tiles: [
+                    SettingsTile.navigation(
+                      title: const Text('清除图片缓存'),
+                      value: Text(_cacheDescription(snapshot)),
+                      enabled: ready,
+                      onPressed: (_) => _confirmClear(),
+                      trailing: ready && snapshot.hasError
+                          ? IconButton(
+                              tooltip: '重新统计',
+                              onPressed: _refreshSize,
+                              icon: const Icon(Icons.refresh_rounded),
+                            )
+                          : null,
+                    ),
+                    SettingsTile.navigation(
+                      title: const Text('错误日志'),
+                      onPressed: (_) =>
+                          context.pushNamed('/settings/storage/logs'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
         },
       );
 }

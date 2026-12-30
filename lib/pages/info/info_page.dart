@@ -368,6 +368,7 @@ class _InfoPageState extends State<InfoPage>
                     ),
                   ),
                 ),
+                titleSpacing: 0,
                 automaticallyImplyLeading: false,
                 scrolledUnderElevation: 0.0,
                 leading: EmbeddedNativeControlArea(

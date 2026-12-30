@@ -1,7 +1,7 @@
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
-import 'package:kazumi/bean/widget/content_section.dart';
+import 'package:kazumi/bean/settings/settings_detail_actions.dart';
 import 'package:kazumi/pages/about/about_widgets.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 
@@ -13,57 +13,68 @@ class AboutPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsDetailScaffold(
         title: const Text('关于'),
+        actions: settingsDetailActions(context),
         body: AboutContent(
           children: [
             _ProjectHeader(onCheckUpdate: onCheckUpdate),
             const SizedBox(height: 24),
             LayoutBuilder(builder: (context, constraints) {
               final sections = [
-                ContentSection.group(
-                  title: '项目',
-                  children: const [
-                    AboutLinkTile(
+                SettingsSection(
+                  margin: EdgeInsetsDirectional.zero,
+                  title: const Text('项目'),
+                  tiles: [
+                    aboutLinkTile(
+                      context,
                       icon: Icons.code_rounded,
                       title: '源代码',
                       url: ApiEndpoints.sourceUrl,
                     ),
-                    AboutLinkTile(
+                    aboutLinkTile(
+                      context,
                       icon: Icons.language_rounded,
                       title: '项目主页',
                       url: ApiEndpoints.projectUrl,
                     ),
-                    AboutLinkTile(
+                    aboutLinkTile(
+                      context,
                       icon: Icons.bug_report_rounded,
                       title: '问题反馈',
                       url: '${ApiEndpoints.sourceUrl}/issues',
                     ),
-                    AboutLinkTile(
+                    aboutLinkTile(
+                      context,
                       icon: Icons.forum_rounded,
                       title: 'Telegram',
                       url: ApiEndpoints.telegramGroup,
                     ),
                   ],
                 ),
-                ContentSection.group(
-                  title: '开源',
-                  children: [
-                    const AboutLinkTile(
+                SettingsSection(
+                  margin: EdgeInsetsDirectional.zero,
+                  title: const Text('开源'),
+                  tiles: [
+                    aboutLinkTile(
+                      context,
                       icon: Icons.handshake_outlined,
                       title: '贡献指南',
                       url:
                           '${ApiEndpoints.sourceUrl}/blob/main/static/doc/CONTRIBUTING.md',
                     ),
-                    const AboutLinkTile.route(
+                    aboutLinkTile(
+                      context,
                       icon: Icons.favorite_outline_rounded,
                       title: '致谢',
                       route: '/settings/about/credits',
                     ),
-                    const AboutLinkTile(
+                    aboutLinkTile(
+                      context,
                       icon: Icons.balance_rounded,
                       title: 'GPL-3.0 许可证',
                       url: '${ApiEndpoints.sourceUrl}/blob/main/LICENSE',
                     ),
-                    const AboutLinkTile.route(
+                    aboutLinkTile(
+                      context,
                       icon: Icons.description_outlined,
                       title: '第三方许可证',
                       route: '/settings/about/license',
@@ -86,7 +97,7 @@ class AboutPage extends StatelessWidget {
                 children: [
                   sections[0],
                   const SizedBox(height: 24),
-                  sections[1]
+                  sections[1],
                 ],
               );
             }),
@@ -104,7 +115,7 @@ class _ProjectHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final embedded = SettingsPaneScope.of(context)?.embedded ?? false;
+    final embedded = SettingsPaneScope.isEmbedded(context);
     final nameStyle = embedded
         ? theme.textTheme.headlineSmall
         : theme.textTheme.displayMedium;

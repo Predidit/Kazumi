@@ -1,9 +1,10 @@
 import 'dart:io';
 
+import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_list.dart';
+import 'package:kazumi/bean/settings/settings_detail_actions.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/services/download/download_directory_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -84,74 +85,81 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsListPage(title: '下载', sections: [
-      SettingsSection(
-        tiles: [
-          SettingsSliderTile(
-            title: const Text('同时下载集数'),
-            value: parallelEpisodes.toDouble(),
-            min: 1,
-            max: 5,
-            divisions: 4,
-            valueLabel: '$parallelEpisodes 集',
-            onChanged: (value) {
-              setState(() => parallelEpisodes = value.toInt());
-              GStorage.putSetting(
-                SettingsKeys.downloadParallelEpisodes,
-                parallelEpisodes,
-              );
-            },
+    return SettingsDetailScaffold(
+      title: const Text('下载'),
+      actions: settingsDetailActions(context),
+      body: SettingsList(
+        maxWidth: 1000,
+        sections: [
+          SettingsSection(
+            tiles: [
+              SettingsTile.slider(
+                title: const Text('同时下载集数'),
+                value: parallelEpisodes.toDouble(),
+                min: 1,
+                max: 5,
+                divisions: 4,
+                valueLabel: '$parallelEpisodes 集',
+                onChanged: (value) {
+                  setState(() => parallelEpisodes = value.toInt());
+                  GStorage.putSetting(
+                    SettingsKeys.downloadParallelEpisodes,
+                    parallelEpisodes,
+                  );
+                },
+              ),
+              SettingsTile.slider(
+                title: const Text('每集分片数'),
+                value: parallelSegments.toDouble(),
+                min: 1,
+                max: 10,
+                divisions: 9,
+                valueLabel: '$parallelSegments 个',
+                onChanged: (value) {
+                  setState(() => parallelSegments = value.toInt());
+                  GStorage.putSetting(
+                    SettingsKeys.downloadParallelSegments,
+                    parallelSegments,
+                  );
+                },
+              ),
+            ],
+            bottomInfo: const Text('并发过高可能被服务器限制，修改后对新下载生效'),
           ),
-          SettingsSliderTile(
-            title: const Text('每集分片数'),
-            value: parallelSegments.toDouble(),
-            min: 1,
-            max: 10,
-            divisions: 9,
-            valueLabel: '$parallelSegments 个',
-            onChanged: (value) {
-              setState(() => parallelSegments = value.toInt());
-              GStorage.putSetting(
-                SettingsKeys.downloadParallelSegments,
-                parallelSegments,
-              );
-            },
+          SettingsSection(
+            title: const Text('保存'),
+            tiles: [
+              SettingsTile.navigation(
+                title: const Text('下载位置'),
+                description: Text(
+                  _effectiveDownloadDirectory.isEmpty
+                      ? '正在读取默认位置…'
+                      : _effectiveDownloadDirectory,
+                ),
+                trailing: isSelectingDirectory
+                    ? const LoadingIndicator(size: 24)
+                    : _hasCustomDirectory
+                        ? IconButton(
+                            tooltip: '恢复默认',
+                            icon: const Icon(Icons.restore_rounded),
+                            onPressed: _resetDownloadDirectory,
+                          )
+                        : null,
+                onPressed: (_) => _selectDownloadDirectory(),
+              ),
+              SettingsTile.switchTile(
+                onToggle: (value) {
+                  setState(() => downloadDanmaku = value ?? !downloadDanmaku);
+                  GStorage.putSetting(
+                      SettingsKeys.downloadDanmaku, downloadDanmaku);
+                },
+                title: const Text('同时缓存弹幕'),
+                initialValue: downloadDanmaku,
+              ),
+            ],
           ),
         ],
-        bottomInfo: const Text('并发过高可能被服务器限制，修改后对新下载生效'),
       ),
-      SettingsSection(
-        title: const Text('保存'),
-        tiles: [
-          SettingsTile(
-            title: const Text('下载位置'),
-            description: Text(
-              _effectiveDownloadDirectory.isEmpty
-                  ? '正在读取默认位置…'
-                  : _effectiveDownloadDirectory,
-            ),
-            trailing: isSelectingDirectory
-                ? const LoadingIndicator(size: 24)
-                : _hasCustomDirectory
-                    ? IconButton(
-                        tooltip: '恢复默认',
-                        icon: const Icon(Icons.restore_rounded),
-                        onPressed: _resetDownloadDirectory,
-                      )
-                    : const Icon(Icons.chevron_right_rounded),
-            onPressed: (_) => _selectDownloadDirectory(),
-          ),
-          SettingsTile.switchTile(
-            onToggle: (value) {
-              setState(() => downloadDanmaku = value ?? !downloadDanmaku);
-              GStorage.putSetting(
-                  SettingsKeys.downloadDanmaku, downloadDanmaku);
-            },
-            title: const Text('同时缓存弹幕'),
-            initialValue: downloadDanmaku,
-          ),
-        ],
-      ),
-    ]);
+    );
   }
 }

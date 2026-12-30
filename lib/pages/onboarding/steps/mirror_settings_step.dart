@@ -16,7 +16,7 @@ class MirrorSettingsStep extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        NetworkMirrorSettings(),
+        NetworkMirrorSettings(margin: EdgeInsetsDirectional.zero),
         OnboardingHint(text: '可在「设置 → 网络」中调整。'),
       ],
     ),

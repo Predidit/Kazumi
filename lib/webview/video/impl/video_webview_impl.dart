@@ -1,12 +1,8 @@
 import 'dart:async';
 import 'dart:ui';
-import 'package:kazumi/services/storage/storage.dart';
-import 'package:kazumi/services/network/proxy_utils.dart';
-import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/webview/video/video_webview_controller.dart';
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
-import 'package:flutter_inappwebview_android/flutter_inappwebview_android.dart'
-    as android_webview;
+import 'package:kazumi/webview/video/webview_proxy.dart';
 import 'package:kazumi/utils/media.dart';
 import 'package:kazumi/utils/http_headers.dart';
 
@@ -19,7 +15,7 @@ class VideoWebviewImpl
 
   @override
   Future<void> init() async {
-    await _setupProxy();
+    await setupWebViewProxy();
     headlessWebView ??= PlatformHeadlessInAppWebView(
       PlatformHeadlessInAppWebViewCreationParams(
         initialSize: const Size(360, 640),
@@ -495,41 +491,5 @@ class VideoWebviewImpl
         lower.contains('googlesyndication') ||
         lower.contains('adtrafficquality') ||
         lower.contains('doubleclick');
-  }
-
-  Future<void> _setupProxy() async {
-    final bool proxyEnable = GStorage.getSetting(SettingsKeys.proxyEnable);
-    if (!proxyEnable) {
-      return;
-    }
-
-    final String proxyUrl = GStorage.getSetting(SettingsKeys.proxyUrl);
-    final formattedProxy = ProxyUtils.getFormattedProxyUrl(proxyUrl);
-    if (formattedProxy == null) {
-      return;
-    }
-
-    try {
-      final proxyAvailable =
-          await android_webview.AndroidWebViewFeature.instance()
-              .isFeatureSupported(WebViewFeature.PROXY_OVERRIDE);
-      if (!proxyAvailable) {
-        KazumiLogger().w('WebView: 当前 Android 版本不支持代理');
-        return;
-      }
-
-      final proxyController = android_webview.AndroidProxyController.instance();
-      await proxyController.clearProxyOverride();
-      await proxyController.setProxyOverride(
-        settings: ProxySettings(
-          proxyRules: [
-            ProxyRule(url: formattedProxy),
-          ],
-        ),
-      );
-      KazumiLogger().i('WebView: 代理设置成功 $formattedProxy');
-    } catch (e) {
-      KazumiLogger().e('WebView: 设置代理失败 $e');
-    }
   }
 }

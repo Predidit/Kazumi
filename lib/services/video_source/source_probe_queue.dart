@@ -38,6 +38,7 @@ final class ProbeState {
     this.road,
     this.previous,
     this.elapsed,
+    this.roadElapsed,
     this.problem,
     this.page,
     this.finishedAt,
@@ -45,7 +46,12 @@ final class ProbeState {
   final ProbePhase phase;
   final int? road;
   final int? previous;
+
+  /// End-to-end from playlist request, excluding time spent in the queue.
   final Duration? elapsed;
+
+  /// Time spent on the alternate road, excluding any previous attempt.
+  final Duration? roadElapsed;
   final String? problem;
   final String? page;
   final DateTime? finishedAt;
@@ -68,12 +74,12 @@ final class ProbeState {
   }
 
   String get label {
-    final ms = elapsed?.inMilliseconds;
-    final time = ms == null
-        ? ''
-        : ms < 1000
-        ? ' · $ms ms'
-        : ' · ${(ms / 1000).toStringAsFixed(1)} 秒';
+    String duration(Duration value) {
+      final ms = value.inMilliseconds;
+      return ms < 1000 ? '$ms ms' : '${(ms / 1000).toStringAsFixed(1)} 秒';
+    }
+
+    final time = elapsed == null ? '' : ' · ${duration(elapsed!)}';
     final line = road == null
         ? ''
         : previous == null
@@ -89,12 +95,18 @@ final class ProbeState {
       ProbePhase.failed => problem ?? '测速失败',
       ProbePhase.stopped => '已停止',
     };
+    if (previous != null && roadElapsed != null && elapsed != null) {
+      return '$line$text · ${duration(roadElapsed!)} · 总计 ${duration(elapsed!)}';
+    }
     return '$line$text$time';
   }
 }
 
 abstract interface class ProbeTask {
   Future<ProbeState> run(void Function(ProbeState) update);
+
+  /// Completes when the resources used by [run] have been released.
+  Future<void> get drained;
   void cancel();
 }
 
@@ -187,9 +199,13 @@ final class SourceProbeQueue {
     } catch (_) {
       publish(const ProbeState(ProbePhase.failed));
     } finally {
-      entry.task = null;
-      _active--;
-      scheduleMicrotask(_pump);
+      try {
+        await entry.task?.drained;
+      } finally {
+        entry.task = null;
+        _active--;
+        scheduleMicrotask(_pump);
+      }
     }
   }
 

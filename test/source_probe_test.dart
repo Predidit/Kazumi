@@ -1,20 +1,47 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:kazumi/services/network/metered_network_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kazumi/pages/settings/source_probe_settings.dart';
-import 'package:kazumi/services/storage/settings_keys.dart';
 import 'package:kazumi/modules/roads/road_module.dart';
+import 'package:kazumi/pages/settings/source_probe_settings.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/request/core/network_exception.dart';
+import 'package:kazumi/services/network/metered_network_service.dart';
 import 'package:kazumi/services/player/playback_startup.dart';
+import 'package:kazumi/services/storage/settings_keys.dart';
 import 'package:kazumi/services/video_source/road_fallback.dart';
 import 'package:kazumi/services/video_source/source_probe.dart';
 import 'package:kazumi/services/video_source/source_probe_queue.dart';
+import 'package:kazumi/services/video_source/video_source_format.dart';
 import 'package:kazumi/services/video_source/video_source_service.dart';
+import 'package:kazumi/webview/video/impl/video_webview_android_impl.dart';
+import 'package:kazumi/webview/video/webview_proxy.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+class _Paths extends PathProviderPlatform {
+  _Paths(this.directory);
+  final Directory directory;
+  @override
+  Future<String?> getTemporaryPath() async => directory.path;
+}
+
+class _Sniffer extends VideoWebviewAndroidImpl {
+  Future<VideoSource> sniff(String url, {String? method}) async {
+    final event = onVideoURLParser.first;
+    await notifySniffedSource(
+      url,
+      method: method,
+      body: '#EXTM3U\n#EXTINF:2,\npart.ts\n',
+      format: VideoSourceFormat.hls,
+    );
+    return event;
+  }
+}
 
 class _Task implements ProbeTask {
+  @override
+  Future<void> get drained => Future.value();
   final done = Completer<ProbeState>();
   bool cancelled = false;
   @override
@@ -28,6 +55,8 @@ class _Resolver implements IVideoSourceService {
   bool disposed = false;
   bool cancelled = false;
   Object? error;
+  VideoSource? media;
+  Duration delay = Duration.zero;
   @override
   Future<VideoSource> resolve(
     String episodeUrl, {
@@ -36,7 +65,9 @@ class _Resolver implements IVideoSourceService {
     Duration timeout = const Duration(seconds: 30),
   }) async {
     urls.add(episodeUrl);
+    if (delay != Duration.zero) await Future<void>.delayed(delay);
     if (error != null) throw error!;
+    if (media != null) return media!;
     return VideoSource(
       url: '$episodeUrl/stream.m3u8?token=example',
       offset: 0,
@@ -345,7 +376,7 @@ void main() {
         base,
         (_) async => roads,
         resolver,
-        (_, _) => frame.future,
+        (_, _, _) => frame.future,
       );
       final result = job.run((s) => phases.add(s.phase));
       await next();
@@ -372,6 +403,7 @@ void main() {
     final job = SourceProbe('test', base, (_) async => roads, resolver, (
       _,
       _,
+      _,
     ) async {
       if (++opens == 1) throw const PlaybackOpenException();
       return Duration.zero;
@@ -383,8 +415,230 @@ void main() {
     expect(opens, 2);
   });
 
+  test('eight WebViews share a proxy and only disabling clears it', () async {
+    final transitions = <String?>[];
+    final first = Completer<void>();
+    final proxy = WebViewProxy((url) async {
+      transitions.add(url);
+      await first.future;
+    });
+    final calls = [
+      for (var i = 0; i < 8; i++) proxy.apply('a'),
+      proxy.apply('b'),
+      proxy.apply(null),
+      proxy.apply(null),
+    ];
+    await next();
+    expect(transitions, ['a']);
+    first.complete();
+    await Future.wait(calls);
+    expect(transitions, ['a', 'b', null]);
+  });
+
+  test(
+    'failed proxy changes are retried without clearing the override',
+    () async {
+      final urls = <String?>[];
+      final proxy = WebViewProxy((url) async {
+        urls.add(url);
+        if (urls.length == 2) throw StateError('unavailable');
+      });
+      for (final url in ['a', 'b', 'b', 'b']) {
+        await proxy.apply(url);
+      }
+      expect(urls, ['a', 'b', 'b']);
+    },
+  );
+
+  test('only a generated non-GET playlist may open a local file', () async {
+    final directory = await Directory.systemTemp.createTemp('kazumi_probe_');
+    final original = PathProviderPlatform.instance;
+    final sniffer = _Sniffer();
+    addTearDown(() async {
+      PathProviderPlatform.instance = original;
+      sniffer.disposeEventControllers();
+      await directory.delete(recursive: true);
+    });
+    PathProviderPlatform.instance = _Paths(directory);
+    final post = await sniffer.sniff('${base}main.m3u8', method: 'POST');
+    final opened = <String>[];
+    Future<ProbeState> run(VideoSource source) {
+      resolver = _Resolver()..media = source;
+      return SourceProbe('test', base, (_) async => roads, resolver, (
+        media,
+        _,
+        _,
+      ) async {
+        opened.add(media.url);
+        return Duration.zero;
+      }).run((_) {});
+    }
+
+    expect((await run(post)).phase, ProbePhase.ready);
+    expect(post.format, VideoSourceFormat.hls);
+    expect(await File(post.url).readAsString(), contains('${base}part.ts'));
+    for (final url in [post.url, Uri.file(post.url).toString(), 'blob:bad']) {
+      expect((await run(await sniffer.sniff(url))).phase, ProbePhase.failed);
+    }
+    expect(opened, [post.url]);
+  });
+
+  testWidgets('both attempts get their full time after a slow playlist', (
+    tester,
+  ) async {
+    const delay = Duration(seconds: 14);
+    resolver.delay = delay;
+    var opens = 0;
+    final job = SourceProbe(
+      'test',
+      base,
+      (_) async {
+        await Future<void>.delayed(delay);
+        return roads;
+      },
+      resolver,
+      (_, _, _) async {
+        await Future<void>.delayed(delay);
+        if (++opens == 1) throw const PlaybackOpenException(timedOut: true);
+        return delay;
+      },
+    );
+    final result = job.run((_) {});
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(delay);
+    }
+    expect((await result).phase, ProbePhase.ready);
+    expect(opens, 2);
+  });
+
+  test('slow, failing cleanup cannot change a rendered result', () async {
+    final release = Completer<void>();
+    final job = SourceProbe('test', base, (_) async => roads, resolver, (
+      _,
+      _,
+      register,
+    ) async {
+      register(() => release.future);
+      return Duration.zero;
+    });
+    final state = await job.run((_) {});
+    expect(state.phase, ProbePhase.ready);
+    expect(release.isCompleted, isFalse);
+    release.completeError(StateError('dispose failed'));
+    await job.drained;
+    expect(resolver.urls, hasLength(1));
+  });
+
+  test(
+    'fallback waits for release and measures the new road separately',
+    () async {
+      final release = Completer<void>();
+      var opens = 0;
+      final job = SourceProbe('test', base, (_) async => roads, resolver, (
+        _,
+        _,
+        register,
+      ) async {
+        if (++opens == 1) {
+          register(() => release.future);
+          throw const PlaybackOpenException();
+        }
+        return const Duration(milliseconds: 500);
+      });
+      final pending = job.run((_) {});
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(opens, 1);
+      release.completeError(StateError('dispose failed'));
+      final state = await pending;
+      expect(state.road, 1);
+      expect(
+        state.elapsed! - state.roadElapsed!,
+        greaterThanOrEqualTo(const Duration(milliseconds: 20)),
+      );
+      expect(state.label, contains('总计'));
+      expect(opens, 2);
+    },
+  );
+
+  test('cancelling during fallback still waits for the first player', () async {
+    final release = Completer<void>();
+    var calls = 0;
+    final job = SourceProbe('test', base, (_) async => roads, resolver, (
+      _,
+      _,
+      register,
+    ) async {
+      register(() {
+        calls++;
+        return release.future;
+      });
+      throw const PlaybackOpenException();
+    });
+    final result = job.run((_) {});
+    await next();
+    expect(calls, 1);
+    job.cancel();
+    expect((await result).phase, ProbePhase.stopped);
+    var drained = false;
+    final done = job.drained.then((_) => drained = true);
+    await next();
+    expect(drained, isFalse);
+    release.complete();
+    await done;
+    expect(calls, 1);
+    expect(resolver.urls, hasLength(1));
+  });
+
+  for (final timeout in [false, true]) {
+    testWidgets(
+      'the queue retains draining players after ${timeout ? "timeout" : "restart"}',
+      (tester) async {
+        final releases = <Completer<void>>[];
+        final queue = SourceProbeQueue(
+          (key) => SourceProbe(
+            key.name,
+            base,
+            (_) async => roads,
+            _Resolver(),
+            (_, token, register) async {
+              final release = Completer<void>();
+              releases.add(release);
+              register(() => release.future);
+              await token.whenCancel;
+              throw const VideoSourceCancelledException();
+            },
+            budget: const Duration(seconds: 1),
+          ),
+          () {},
+        );
+        queue.sync([a, b, c]);
+        await tester.pump();
+        expect(releases, hasLength(2));
+        if (timeout) {
+          await tester.pump(const Duration(seconds: 1));
+          expect(queue[a]?.problem, '首帧超时');
+        } else {
+          queue.stop();
+          queue.restart();
+          await tester.pump();
+        }
+        expect(releases, hasLength(2));
+        expect(queue[c]?.phase, ProbePhase.queued);
+        releases.first.complete();
+        await tester.pump();
+        expect(releases, hasLength(3));
+        queue.dispose();
+        for (final release in releases.skip(1)) {
+          release.complete();
+        }
+        await tester.pump();
+      },
+    );
+  }
+
   test('timeout in player never attempts a third line', () async {
     final job = SourceProbe('test', base, (_) async => roads, resolver, (
+      _,
       _,
       _,
     ) async {
@@ -393,6 +647,8 @@ void main() {
     final result = await job.run((_) {});
     expect(resolver.urls, hasLength(2));
     expect(result.label, contains('首帧超时'));
+    expect(result.label, contains('总计'));
+    expect(result.roadElapsed, isNotNull);
     expect(result.page, isNull);
   });
 
@@ -403,7 +659,7 @@ void main() {
       base,
       (_) async => roads,
       resolver,
-      (_, _) async => fail('unexpected player'),
+      (_, _, _) async => fail('unexpected player'),
     );
     final result = await job.run((_) {});
     expect(result.problem, '解析超时');
@@ -423,7 +679,7 @@ void main() {
           base,
           (_) async => items,
           resolver,
-          (_, _) async => fail('unexpected player'),
+          (_, _, _) async => fail('unexpected player'),
         );
         expect((await job.run((_) {})).phase, ProbePhase.failed);
         expect(resolver.urls, isEmpty);
@@ -445,7 +701,7 @@ void main() {
           ),
         ),
         resolver,
-        (_, _) async => fail('unexpected player'),
+        (_, _, _) async => fail('unexpected player'),
       );
       final state = await job.run((_) {});
       expect(state.problem, '列表超时');
@@ -462,7 +718,7 @@ void main() {
         base,
         (_) => delayed.future,
         resolver,
-        (_, _) async => fail('late player'),
+        (_, _, _) async => fail('late player'),
         budget: const Duration(milliseconds: 10),
       );
       final result = await job.run((_) {});
@@ -484,7 +740,7 @@ void main() {
         base,
         (_) async => roads,
         resolver,
-        (_, _) => frame.future,
+        (_, _, _) => frame.future,
       );
       final result = job.run((_) {});
       await next();

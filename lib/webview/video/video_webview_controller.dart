@@ -10,16 +10,24 @@ import 'package:kazumi/webview/video/impl/video_webview_linux_impl.dart';
 import 'package:kazumi/webview/video/impl/video_webview_apple_impl.dart';
 import 'package:kazumi/services/platform/webview_feature_service.dart';
 import 'package:kazumi/services/video_source/video_source_format.dart';
+import 'package:kazumi/services/video_source/video_source_service.dart';
 import 'package:kazumi/utils/m3u8_parser.dart';
 import 'package:kazumi/utils/media.dart';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
 
-typedef VideoParserEvent = ({
-  String url,
-  int offset,
-  VideoSourceFormat format,
-});
+/// Only the non-GET response writer below can create this local source.
+final class GeneratedHlsSource extends VideoSource {
+  GeneratedHlsSource._(File file, int offset, this.origin)
+      : super(
+          url: file.path,
+          offset: offset,
+          type: VideoSourceType.online,
+          format: VideoSourceFormat.hls,
+        );
+
+  final String origin;
+}
 
 abstract class VideoWebviewController<T> {
   // WebView controller.
@@ -55,10 +63,10 @@ abstract class VideoWebviewController<T> {
 
   // Stream to notify when a video source URL is resolved, including its
   // playback offset and any format information confirmed by the parser.
-  final StreamController<VideoParserEvent> _videoParserEventController =
-      StreamController<VideoParserEvent>.broadcast();
+  final StreamController<VideoSource> _videoParserEventController =
+      StreamController<VideoSource>.broadcast();
 
-  Stream<VideoParserEvent> get onVideoURLParser =>
+  Stream<VideoSource> get onVideoURLParser =>
       _videoParserEventController.stream;
 
   @protected
@@ -66,7 +74,8 @@ abstract class VideoWebviewController<T> {
     String url, {
     VideoSourceFormat format = VideoSourceFormat.auto,
   }) {
-    _videoParserEventController.add((
+    _videoParserEventController.add(VideoSource(
+      type: VideoSourceType.online,
       url: url,
       offset: offset,
       format: format,
@@ -91,7 +100,7 @@ abstract class VideoWebviewController<T> {
     final file = File(path.join(await getPlayerTempPath(), name));
     await file.writeAsString(playlist);
     logEventController.add('Loading $method playlist body from $url');
-    notifyVideoSourceResolved(file.path, format: VideoSourceFormat.hls);
+    _videoParserEventController.add(GeneratedHlsSource._(file, offset, url));
   }
 
   void disposeEventControllers() {

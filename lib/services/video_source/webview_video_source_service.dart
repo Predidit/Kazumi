@@ -90,19 +90,14 @@ class WebViewVideoSourceService implements IVideoSourceService {
           throw VideoSourceTimeoutException(timeout);
         },
       );
-      final cancelFuture = request.cancelled.then<VideoParserEvent>((_) {
+      final cancelFuture = request.cancelled.then<VideoSource>((_) {
         throw const VideoSourceCancelledException();
       });
       final event = await Future.any([parserFuture, cancelFuture]);
 
       request.throwIfNotCurrent(_activeRequest);
 
-      return VideoSource(
-        url: event.url,
-        offset: event.offset,
-        type: VideoSourceType.online,
-        format: event.format,
-      );
+      return event;
     } catch (e) {
       if (e is VideoSourceCancelledException) {
         rethrow;

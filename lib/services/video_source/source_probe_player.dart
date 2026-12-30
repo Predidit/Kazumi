@@ -14,11 +14,14 @@ import 'package:kazumi/services/video_source/video_source_service.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+typedef ReleasePlayer = Future<void> Function();
+
 /// No player page, audio output, history, or shared playback state.
 Future<Duration> probeFirstFrame(
   Plugin plugin,
   VideoSource source,
   RuleCancelToken token,
+  void Function(ReleasePlayer) registerRelease,
 ) async {
   final timer = Stopwatch()..start();
   final player = Player(
@@ -28,10 +31,20 @@ Future<Duration> probeFirstFrame(
           plugin.adBlocker || GStorage.getSetting(SettingsKeys.forceAdBlocker),
     ),
   );
-  final native = player.platform! as NativePlayer;
   final gate = PlaybackStartup();
-  final errors = player.stream.error.listen(gate.openError);
+  StreamSubscription<String>? errors;
   bool closed = false;
+  // Give the owner the release handle before the first await, even if
+  // cancellation wins the race with initialization.
+  registerRelease(() async {
+    closed = true;
+    gate.cancel();
+    try {
+      await errors?.cancel();
+    } finally {
+      await player.dispose();
+    }
+  });
   void check() {
     if (closed || token.isCancelled) {
       throw const VideoSourceCancelledException();
@@ -39,6 +52,8 @@ Future<Duration> probeFirstFrame(
   }
 
   Future<void> open() async {
+    final native = player.platform! as NativePlayer;
+    errors = player.stream.error.listen(gate.openError);
     String vo = GStorage.getSetting(SettingsKeys.androidVideoRenderer);
     if (vo == 'auto') {
       final sdk = await PlatformEnvironmentService.getAndroidSdkVersion();
@@ -124,7 +139,5 @@ Future<Duration> probeFirstFrame(
   } finally {
     closed = true;
     gate.cancel();
-    await errors.cancel();
-    await player.dispose();
   }
 }

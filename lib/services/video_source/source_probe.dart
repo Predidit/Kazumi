@@ -13,6 +13,14 @@ import 'package:kazumi/services/video_source/source_probe_queue.dart';
 import 'package:kazumi/services/video_source/video_source_service.dart';
 import 'package:kazumi/services/video_source/webview_video_source_service.dart';
 import 'package:kazumi/utils/episode_url.dart';
+import 'package:kazumi/webview/video/video_webview_controller.dart'
+    show GeneratedHlsSource;
+
+typedef _FirstFrame = Future<Duration> Function(
+  VideoSource,
+  RuleCancelToken,
+  void Function(ReleasePlayer) registerRelease,
+);
 
 final class SourceProbe implements ProbeTask {
   SourceProbe(
@@ -22,7 +30,9 @@ final class SourceProbe implements ProbeTask {
     this._resolver,
     this._firstFrame, {
     this.useLegacyParser = false,
-    this.budget = const Duration(seconds: 55),
+    // Playlist + two (resolve + first frame) attempts at 15 s per stage.
+    // Allow another 15 s for WebView setup and releasing the first player.
+    this.budget = const Duration(seconds: 90),
   });
 
   factory SourceProbe.forResult(Plugin p, String src) => SourceProbe(
@@ -30,7 +40,7 @@ final class SourceProbe implements ProbeTask {
     p.baseUrl,
     (token) => p.queryChapterRoads(src, cancelToken: token),
     WebViewVideoSourceService(),
-    (source, token) => probeFirstFrame(p, source, token),
+    (source, token, register) => probeFirstFrame(p, source, token, register),
     useLegacyParser: p.useLegacyParser,
   );
 
@@ -38,10 +48,33 @@ final class SourceProbe implements ProbeTask {
   final String baseUrl;
   final Future<List<Road>> Function(RuleCancelToken) _playlist;
   final IVideoSourceService _resolver;
-  final Future<Duration> Function(VideoSource, RuleCancelToken) _firstFrame;
+  final _FirstFrame _firstFrame;
   final Duration budget;
   final bool useLegacyParser;
   final _token = RuleCancelToken();
+  final _drained = Completer<void>();
+  ReleasePlayer _releasePlayer = () async {};
+
+  @override
+  Future<void> get drained => _drained.future;
+
+  void _registerRelease(ReleasePlayer release) {
+    // A stop or timeout during fallback must join the same pending release.
+    Future<void>? pending;
+    _releasePlayer = () => pending ??= _cleanup(release);
+  }
+
+  Future<void> _releaseResources() async {
+    await Future.wait([_releasePlayer(), _cleanup(_resolver.dispose)]);
+  }
+
+  Future<void> _cleanup(Future<void> Function() dispose) async {
+    try {
+      await dispose();
+    } catch (_) {
+      KazumiLogger().w('SourceProbe: cleanup failed');
+    }
+  }
 
   @override
   void cancel() {
@@ -58,20 +91,29 @@ final class SourceProbe implements ProbeTask {
     final clock = Stopwatch()..start();
     var phase = ProbePhase.playlist;
     int? road, previous;
+    var roadStart = Duration.zero;
     ProbeState state(
       ProbePhase next, {
       String? problem,
       String? page,
       Duration? measured,
-    }) => ProbeState(
-      next,
-      road: road,
-      previous: previous,
-      problem: problem,
-      page: page,
-      elapsed: measured ?? (next == ProbePhase.failed ? clock.elapsed : null),
-      finishedAt: next == ProbePhase.ready ? DateTime.now() : null,
-    );
+    }) {
+      final total =
+          measured ?? (next == ProbePhase.failed ? clock.elapsed : null);
+      return ProbeState(
+        next,
+        road: road,
+        previous: previous,
+        problem: problem,
+        page: page,
+        elapsed: total,
+        roadElapsed: total == null || previous == null
+            ? null
+            : total - roadStart,
+        finishedAt: next == ProbePhase.ready ? DateTime.now() : null,
+      );
+    }
+
     Future<ProbeState> measure() async {
       _check();
       final roads = await _playlist(_token)
@@ -88,6 +130,11 @@ final class SourceProbe implements ProbeTask {
         isActive: () => !_token.isCancelled,
         resolve: (index) async {
           _check();
+          if (road != null) {
+            await _releasePlayer();
+            _check();
+          }
+          roadStart = clock.elapsed;
           previous = road;
           road = index;
           update(state(phase = ProbePhase.resolving));
@@ -99,10 +146,11 @@ final class SourceProbe implements ProbeTask {
             timeout: const Duration(seconds: 15),
           );
           _check();
-          if (!_webUrl(media.url)) throw const VideoSourceNotFoundException();
+          final origin = media is GeneratedHlsSource ? media.origin : media.url;
+          if (!_webUrl(origin)) throw const VideoSourceNotFoundException();
           update(state(phase = ProbePhase.starting));
           final beforeOpen = clock.elapsed;
-          final toFrame = await _firstFrame(media, _token);
+          final toFrame = await _firstFrame(media, _token, _registerRelease);
           _check();
           return state(
             ProbePhase.ready,
@@ -125,11 +173,9 @@ final class SourceProbe implements ProbeTask {
           : state(ProbePhase.failed, problem: _problem(e, phase));
     } finally {
       cancel();
-      try {
-        await _resolver.dispose().timeout(const Duration(seconds: 2));
-      } catch (_) {
-        KazumiLogger().w('SourceProbe: cleanup delayed');
-      }
+      // Publish the outcome immediately. The queue retains the slot while
+      // both native resources drain, including after cancellation or timeout.
+      _drained.complete(_releaseResources());
     }
     KazumiLogger().i('SourceProbe: $name ${result.phase.name} ${result.label}');
     return result;

@@ -13,10 +13,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   app_links: ^7.2.2
-  card_settings_ui:
-    git:
-      url: https://github.com/ErBWs/card-settings-ui.git
-      ref: 6f0e5e0a687646f450df75bacbeaad382cf27436
   cupertino_icons: ^1.0.6
   flutter_modular: ^7.1.0
   mobx: ^2.6.0
@@ -106,6 +102,7 @@ dependencies:
       ref: 733f5d6b87fdec8773bd13b89225cbd54df2ccc3
       path: ./media_kit_video
   macos_secure_bookmarks: ^0.2.1
+  card_settings_ui: ^3.0.0
 
 dev_dependencies:
   plugin_platform_interface: ^2.1.8

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/services/network/proxy_utils.dart';
 import 'package:kazumi/services/network/system_proxy_service.dart';
@@ -61,6 +62,9 @@ Future<Duration> probeFirstFrame(
         androidAttachSurfaceAfterVideoParameters: false,
       ),
     );
+    // VideoController initializes in a post-frame callback. A single
+    // offscreen probe may have no pending frame after the SDK lookup.
+    SchedulerBinding.instance.ensureVisualUpdate();
     await native.setProperty('ao', 'null');
     await player.setAudioTrack(AudioTrack.no());
     await player.setVolume(0);

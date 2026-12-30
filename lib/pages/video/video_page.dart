@@ -31,6 +31,7 @@ import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/services/video_source/road_fallback.dart';
 import 'package:kazumi/utils/episode_url.dart';
 
 class VideoPage extends StatefulWidget {
@@ -183,6 +184,24 @@ class _VideoPageState extends State<VideoPage>
             videoPageController.historyOffset = progress.progress.inSeconds;
           }
         }
+      }
+    }
+    final args = widget.args;
+    if (args is OnlineVideoPlaybackArgs && args.testedPage != null) {
+      final current = videoPageController.selectedEpisode;
+      final preferred = initialOnlineRoad(
+        videoPageController.roadList,
+        baseUrl: videoPageController.currentPlugin.baseUrl,
+        road: current.road,
+        episode: current.episode,
+        testedPage: args.testedPage,
+        hasProgress: progress != null,
+      );
+      if (preferred != current.road) {
+        videoPageController.resetEpisodeState(
+          episode: current.episode,
+          road: preferred,
+        );
       }
     }
     _revealCurrentEpisode();

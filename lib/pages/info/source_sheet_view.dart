@@ -16,6 +16,9 @@ class _SourceSearchGroup {
   final PluginSearchStatus status;
   final List<SearchItem> results;
 
+  ProbeTarget get target =>
+      (name: name, keyword: keyword, src: results.first.src);
+
   bool get isSearching => status == PluginSearchStatus.pending;
   bool get hasResults =>
       status == PluginSearchStatus.success && results.isNotEmpty;
@@ -42,6 +45,7 @@ class _SourceSheetView extends StatefulWidget {
     required this.onRetry,
     required this.onVerify,
     required this.onOpenBrowser,
+    required this.pluginFor,
     required this.onPlay,
     required this.onClose,
   });
@@ -54,14 +58,57 @@ class _SourceSheetView extends StatefulWidget {
   final ValueChanged<String> onRetry;
   final ValueChanged<String> onVerify;
   final ValueChanged<String> onOpenBrowser;
-  final void Function(String sourceName, SearchItem result) onPlay;
+  final Plugin Function(String) pluginFor;
+  final void Function(String sourceName, SearchItem result, String? testedPage)
+      onPlay;
   final VoidCallback onClose;
 
   @override
   State<_SourceSheetView> createState() => _SourceSheetViewState();
 }
 
-class _SourceSheetViewState extends State<_SourceSheetView> {
+class _SourceSheetViewState extends State<_SourceSheetView>
+    with WidgetsBindingObserver {
+  NetworkTransport _network = NetworkTransport.other;
+  ProbeMode get _currentMode => Platform.isAndroid
+      ? SourceProbePreferences.read().forNetwork(_network)
+      : ProbeMode.manual;
+
+  void _onNetworkChanged() {
+    final next = MeteredNetworkService.transport.value;
+    if (!mounted || _network == next) return;
+    _network = next;
+    _probes.changeNetwork(_currentMode);
+  }
+
+  Future<void> _editProbeSettings() async {
+    await SourceProbePreferences.edit();
+    if (!mounted) return;
+    final selected = _currentMode;
+    if (_probes.mode != selected) _probes.changeMode(selected);
+  }
+
+  late final _probes = SourceProbeQueue(
+    (key) => SourceProbe.forResult(widget.pluginFor(key.name), key.src),
+    () {
+      if (mounted) setState(() {});
+    },
+    mode: _currentMode,
+  );
+
+  void _syncProbes() {
+    if (!Platform.isAndroid) return;
+    _probes.sync(widget.groups.where((g) => g.hasResults).map((g) => g.target));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _probes.stop();
+    }
+  }
+
   final _scrollController = ScrollController();
   final _display = <String, _SourceDisplay>{};
   final _headerKeys = <String, GlobalKey>{};
@@ -70,12 +117,19 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
   @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) {
+      _network = MeteredNetworkService.transport.value;
+      MeteredNetworkService.transport.addListener(_onNetworkChanged);
+      WidgetsBinding.instance.addObserver(this);
+    }
+    _syncProbes();
     _autoExpandFirstResult();
   }
 
   @override
   void didUpdateWidget(covariant _SourceSheetView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _syncProbes();
     final names = widget.groups.map((group) => group.name).toSet();
     _display.removeWhere((name, _) => !names.contains(name));
     _headerKeys.removeWhere((name, _) => !names.contains(name));
@@ -91,6 +145,11 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
 
   @override
   void dispose() {
+    if (Platform.isAndroid) {
+      MeteredNetworkService.transport.removeListener(_onNetworkChanged);
+      WidgetsBinding.instance.removeObserver(this);
+    }
+    _probes.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -137,8 +196,13 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
                 ? '检索中 ${widget.groups.length - pending}/${widget.groups.length} · $resultCount 个结果'
                 : '${widget.groups.length} 个来源 · $resultCount 个结果',
             compact: true,
-            onClose: widget.onClose,
+            onClose: () {
+              _probes.stop();
+              widget.onClose();
+            },
           ),
+          if (Platform.isAndroid && (pending > 0 || _probes.length > 0))
+            _buildProbeBar(pending),
           Expanded(
             child: Scrollbar(
               controller: _scrollController,
@@ -176,7 +240,112 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
     );
   }
 
+  Widget _measureAllMenu() {
+    final network = _network;
+    return KazumiMenuButton(
+      enabled: _probes.length > 0,
+      builder: (context, toggle) => TextButton.icon(
+        icon: const Icon(Icons.speed_rounded, size: 18),
+        label: const Text('测全部'),
+        onPressed: toggle,
+      ),
+      menuChildren: [
+        for (final mode in [ProbeMode.standard, ProbeMode.batch])
+          KazumiMenuItem(
+            label: mode == ProbeMode.batch
+                ? '仅本次 · 同时测 8 个源（高流量）'
+                : '仅本次 · 同时测 2 个源',
+            onPressed: () {
+              if (mounted && network == _network && !_probes.mode.automatic) {
+                _probes.restart(once: mode);
+              }
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildProbeBar(int pending) {
+    final theme = Theme.of(context);
+    final manual = !_probes.mode.automatic;
+    final running = _probes.busy || (!manual && !_probes.paused && pending > 0);
+    final offline = _network == NetworkTransport.offline;
+    final progress = !running && _probes.measured == 0
+        ? '尚未测速'
+        : '已测 ${_probes.measured}/${_probes.length} · 成功 ${_probes.ready}';
+    final hint = switch (_network) {
+      NetworkTransport.wifi => 'Wi-Fi · ${_probes.mode.label}',
+      NetworkTransport.mobile => '移动数据 · ${_probes.mode.label}',
+      NetworkTransport.offline => '网络已断开',
+      _ => '手动测速',
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 20, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _editProbeSettings,
+                    icon: const Icon(Icons.tune_rounded, size: 18),
+                    label: Text(hint),
+                  ),
+                ),
+              ),
+              if (!offline)
+                if (manual && !running)
+                  _measureAllMenu()
+                else
+                  TextButton.icon(
+                    icon: Icon(running ? Icons.stop_circle_outlined
+                        : Icons.refresh_rounded, size: 18),
+                    label: Text(running ? '停止' : '重测'),
+                    onPressed: running ? _probes.stop : () => _probes.restart(),
+                  ),
+            ],
+          ),
+          if (!offline)
+            Text('静音测首帧 · $progress'
+                '${_probes.queued > 0 ? " · ${_probes.queued} 个排队" : ""}',
+                style: theme.textTheme.labelLarge),
+          Text('每源首条结果的第 1 集 · 消耗流量',
+              style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProbeStatus(ProbeState probe) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final (icon, color) = switch (probe.phase) {
+      ProbePhase.ready => (Icons.check_circle_outline_rounded,
+          theme.brightness == Brightness.dark
+              ? const Color(0xff8eddb0) : const Color(0xff14663e)),
+      ProbePhase.failed => (Icons.error_outline_rounded, colors.error),
+      ProbePhase.stopped => (Icons.stop_circle_outlined, colors.onSurfaceVariant),
+      ProbePhase.idle || ProbePhase.queued => (Icons.schedule_rounded, colors.onSurfaceVariant),
+      _ => (Icons.speed_rounded, colors.primary),
+    };
+    return Row(
+      children: [
+        Icon(icon, size: 15, color: color),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(probe.label,
+              style: theme.textTheme.labelMedium?.copyWith(color: color)),
+        ),
+      ],
+    );
+  }
+
   Widget _buildSourceGroup(_SourceSearchGroup group) {
+    final probe = group.hasResults ? _probes[group.target] : null;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final display = _display[group.name] ?? _SourceDisplay.collapsed;
@@ -200,7 +369,8 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
                   header: true,
                   button: true,
                   expanded: !collapsed,
-                  label: '来源规则：${group.name}，${group.statusLabel}',
+                  label: '来源规则：${group.name}，${group.statusLabel}'
+                      '${probe == null ? "" : "，首条结果 ${probe.label}"}',
                   onTap: toggle,
                   excludeSemantics: true,
                   child: Material(
@@ -212,30 +382,39 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
                         constraints: const BoxConstraints(minHeight: 48),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                  child: Text(
-                                group.name,
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              )),
-                              const SizedBox(width: 8),
-                              Text(
-                                group.statusLabel,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                      child: Text(
+                                    group.name,
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  )),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    group.statusLabel,
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  AnimatedRotation(
+                                    turns: collapsed ? 0 : 0.5,
+                                    duration: duration,
+                                    curve: _expandCurve,
+                                    child: Icon(Icons.expand_more_rounded,
+                                        size: 20, color: colors.onSurfaceVariant),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 8),
-                              AnimatedRotation(
-                                turns: collapsed ? 0 : 0.5,
-                                duration: duration,
-                                curve: _expandCurve,
-                                child: Icon(Icons.expand_more_rounded,
-                                    size: 20, color: colors.onSurfaceVariant),
-                              ),
+                              if (probe != null && probe.phase != ProbePhase.idle) ...[
+                                const SizedBox(height: 4),
+                                _buildProbeStatus(probe),
+                              ],
                             ],
                           ),
                         ),
@@ -244,6 +423,13 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
                   ),
                 ),
               ),
+              if (probe != null && !_probes.mode.automatic &&
+                  probe.finished && _network != NetworkTransport.offline)
+                TextButton(
+                  onPressed: () => _probes.startOne(group.target),
+                  child: Text(probe.phase == ProbePhase.ready ||
+                      probe.phase == ProbePhase.failed ? '重测' : '测速'),
+                ),
               _buildSourceMenu(group),
             ],
           ),
@@ -386,7 +572,13 @@ class _SourceSheetViewState extends State<_SourceSheetView> {
     return SplitListRow(
       first: index == 0,
       last: group.results.length == 1,
-      onTap: () => widget.onPlay(group.name, result),
+      onTap: () {
+        final page = index == 0
+            ? _probes[group.target]?.freshPage(DateTime.now())
+            : null;
+        _probes.stop();
+        widget.onPlay(group.name, result, page);
+      },
       child: Semantics(
         button: true,
         label: '播放 ${result.name}，来源 ${group.name}',

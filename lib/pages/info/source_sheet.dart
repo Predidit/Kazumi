@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -17,15 +18,19 @@ import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/pages/info/info_controller.dart';
+import 'package:kazumi/pages/settings/source_probe_settings.dart';
 import 'package:kazumi/pages/video/video_playback_args.dart';
 import 'package:kazumi/plugins/anti_crawler_config.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/network/metered_network_service.dart';
 import 'package:kazumi/services/plugin/captcha_verification_service.dart';
 import 'package:kazumi/services/plugin/plugin_search_service.dart';
 import 'package:kazumi/services/plugin/rule_engine_models.dart'
     show RuleCancelToken;
+import 'package:kazumi/services/video_source/source_probe.dart';
+import 'package:kazumi/services/video_source/source_probe_queue.dart';
 import 'package:kazumi/utils/device.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -119,7 +124,11 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
     if (mounted) KazumiDialog.showToast(message: '无法打开浏览器，请稍后重试');
   }
 
-  Future<void> _openSearchItem(String name, SearchItem searchItem) async {
+  Future<void> _openSearchItem(
+    String name,
+    SearchItem searchItem,
+    String? testedPage,
+  ) async {
     if (dialogs.isRunning) return;
     final plugin = _pluginFor(name);
     await dialogs.run((task) async {
@@ -140,6 +149,7 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
               title: searchItem.name,
               src: searchItem.src,
               roads: roads,
+              testedPage: testedPage,
             ),
           ));
     }, onError: (error, stackTrace) {
@@ -212,6 +222,7 @@ class _SourceSheetState extends State<SourceSheet> with KazumiDialogOwner {
             onVerify: (name) =>
                 _captchaFlow.start(_pluginFor(name), _keywordFor(name)),
             onOpenBrowser: _openInBrowser,
+            pluginFor: _pluginFor,
             onPlay: _openSearchItem,
             onClose: () => Navigator.of(context).pop(),
           );

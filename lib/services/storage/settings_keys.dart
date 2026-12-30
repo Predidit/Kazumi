@@ -231,6 +231,16 @@ class SettingsKeys {
     false,
     group: SettingGroup.player,
   );
+  static const wifiSourceProbeMode = SettingKey<String>(
+    'wifiSourceProbeMode',
+    'batch',
+    group: SettingGroup.player,
+  );
+  static const mobileSourceProbeMode = SettingKey<String>(
+    'mobileSourceProbeMode',
+    'manual',
+    group: SettingGroup.player,
+  );
   static const autoPlay = SettingKey<bool>(
     _SettingBoxKey.autoPlay,
     true,
@@ -619,6 +629,8 @@ class SettingsKeys {
     themeMode,
     themeColor,
     privateMode,
+    wifiSourceProbeMode,
+    mobileSourceProbeMode,
     autoPlay,
     autoPlayNext,
     playResume,

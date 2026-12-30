@@ -7,6 +7,7 @@ import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
 import 'package:kazumi/pages/player/controller/player_aspect_ratio.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/pages/settings/low_memory_mode_settings.dart';
+import 'package:kazumi/pages/settings/source_probe_settings.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
@@ -262,6 +263,16 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
               title: const Text('继续上次播放'),
               initialValue: playResume,
             ),
+            if (Platform.isAndroid)
+              SettingsTile(
+                title: const Text('播放来源测速'),
+                description: Text(SourceProbePreferences.read().summary),
+                trailing: const Icon(Icons.tune_rounded),
+                onPressed: (_) async {
+                  await SourceProbePreferences.edit();
+                  if (mounted) setState(() {});
+                },
+              ),
             SettingsTile.switchTile(
               onToggle: (value) async {
                 autoPlayNext = value ?? !autoPlayNext;

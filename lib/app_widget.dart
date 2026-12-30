@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -8,6 +9,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/network/metered_network_service.dart';
 import 'package:kazumi/services/platform/app_exit.dart';
+import 'package:kazumi/services/platform/desktop_window_bounds_service.dart';
 import 'package:kazumi/services/platform/tray_service.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
@@ -34,6 +36,7 @@ class _AppWidgetState extends State<AppWidget>
     super.initState();
     trayManager.addListener(this);
     windowManager.addListener(this);
+    DesktopWindowBoundsService.instance.attach();
     WidgetsBinding.instance.addObserver(this);
     _initializePlatformIntegrations();
   }
@@ -73,6 +76,7 @@ class _AppWidgetState extends State<AppWidget>
   void dispose() {
     trayManager.removeListener(this);
     windowManager.removeListener(this);
+    DesktopWindowBoundsService.instance.detach();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -98,7 +102,7 @@ class _AppWidgetState extends State<AppWidget>
 
   @override
   void onTrayIconMouseDown() {
-    windowManager.show();
+    unawaited(DesktopWindowBoundsService.instance.showAndEnsureVisible());
   }
 
   @override
@@ -110,7 +114,9 @@ class _AppWidgetState extends State<AppWidget>
   void onTrayMenuItemClick(MenuItem menuItem) {
     switch (menuItem.key) {
       case 'show_window':
-        windowManager.show();
+        unawaited(DesktopWindowBoundsService.instance.showAndEnsureVisible());
+      case 'reset_window':
+        unawaited(DesktopWindowBoundsService.instance.resetToDefault());
       case 'exit':
         AppExit.quit();
     }
@@ -150,6 +156,7 @@ class _AppWidgetState extends State<AppWidget>
         case ExitDialogAction.exit:
           await AppExit.quit();
         case ExitDialogAction.minimizeToTray:
+          await DesktopWindowBoundsService.instance.flushPendingSave();
           await windowManager.hide();
       }
     } finally {

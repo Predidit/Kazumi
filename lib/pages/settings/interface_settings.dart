@@ -3,6 +3,7 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/modules/collect/collect_layout.dart';
+import 'package:kazumi/services/platform/desktop_window_bounds_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
 
@@ -18,6 +19,7 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
   late String defaultPage;
   late CollectLayout _defaultCollectLayout;
   bool _savingCollectLayout = false;
+  bool _resettingWindow = false;
   static const _exitBehaviorTitles = ['退出 Kazumi', '最小化至托盘', '每次都询问'];
   int _exitBehavior = GStorage.getSetting(SettingsKeys.exitBehavior)
       .clamp(0, _exitBehaviorTitles.length - 1);
@@ -56,6 +58,23 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
       if (mounted) KazumiDialog.showToast(message: '追番默认布局保存失败，请重试');
     } finally {
       if (mounted) setState(() => _savingCollectLayout = false);
+    }
+  }
+
+  Future<void> _resetWindowBounds() async {
+    if (_resettingWindow) return;
+    setState(() => _resettingWindow = true);
+    try {
+      await DesktopWindowBoundsService.instance.resetToDefault();
+      if (mounted) {
+        KazumiDialog.showToast(context: context, message: '窗口位置与大小已重置');
+      }
+    } catch (_) {
+      if (mounted) {
+        KazumiDialog.showToast(context: context, message: '窗口重置失败，请重试');
+      }
+    } finally {
+      if (mounted) setState(() => _resettingWindow = false);
     }
   }
 
@@ -102,6 +121,13 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
               setState(() => _exitBehavior = value);
               GStorage.putSetting(SettingsKeys.exitBehavior, value);
             },
+          ),
+        if (isDesktop())
+          SettingsTile(
+            title: const Text('重置窗口位置与大小'),
+            description: const Text('恢复默认尺寸并居中显示'),
+            enabled: !_resettingWindow,
+            onPressed: (_) => _resetWindowBounds(),
           ),
       ]),
     ]);

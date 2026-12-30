@@ -378,6 +378,16 @@ class SettingsKeys {
     2,
     group: SettingGroup.interface,
   );
+  static const desktopWindowBounds = SettingKey<String>(
+    'desktopWindowBounds',
+    '',
+    group: SettingGroup.interface,
+  );
+  static const desktopPipWindowBounds = SettingKey<String>(
+    'desktopPipWindowBounds',
+    '',
+    group: SettingGroup.interface,
+  );
   static const playerDebugMode = SettingKey<bool>(
     _SettingBoxKey.playerDebugMode,
     false,
@@ -648,6 +658,8 @@ class SettingsKeys {
     showWindowButton,
     useDynamicColor,
     exitBehavior,
+    desktopWindowBounds,
+    desktopPipWindowBounds,
     playerDebugMode,
     syncPlayEndPoint,
     syncPlayUserName,

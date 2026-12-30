@@ -19,13 +19,14 @@ import 'package:window_manager/window_manager.dart';
 import 'package:kazumi/pages/error/storage_error_page.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:kazumi/utils/device.dart';
+import 'package:kazumi/services/platform/desktop_window_bounds_service.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:kazumi/services/platform/msix_path_provider.dart';
 import 'package:kazumi/services/platform/webview_feature_service.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/navigation.dart';
 
-void main() async {
+void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   registerMsixPathProvider();
   AppDeepLinks().start();
@@ -77,10 +78,14 @@ void main() async {
   final showWindowButton = DesktopWindowConfig.showWindowButton;
   if (isDesktop()) {
     await windowManager.ensureInitialized();
-    final lowResolution = await isLowResolution();
+    final resetWindow =
+        args.contains(DesktopWindowBoundsService.resetWindowArg);
+    final startupPlan = await DesktopWindowBoundsService.instance
+        .prepareStartup(resetToDefault: resetWindow);
     final windowOptions = WindowOptions(
-      size: lowResolution ? const Size(840, 600) : const Size(1280, 860),
-      center: true,
+      size: startupPlan.size,
+      minimumSize: startupPlan.minimumSize,
+      center: startupPlan.center,
       skipTaskbar: false,
       // macOS embeds native buttons in the Flutter view.
       titleBarStyle: (Platform.isMacOS || !showWindowButton)
@@ -93,9 +98,13 @@ void main() async {
     // pin the Windows swap chain to a stale size, stretching every later frame.
     if (Platform.isWindows) WidgetsBinding.instance.deferFirstFrame();
     windowManager.waitUntilReadyToShow(windowOptions, () async {
+      await DesktopWindowBoundsService.instance
+          .applyStartupPosition(startupPlan);
       if (Platform.isWindows) WidgetsBinding.instance.allowFirstFrame();
       // window_manager controls desktop visibility to avoid startup flicker.
       await windowManager.show();
+      await DesktopWindowBoundsService.instance
+          .applyStartupPostShow(startupPlan);
       await windowManager.focus();
     });
   }

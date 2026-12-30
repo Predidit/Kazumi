@@ -24,6 +24,7 @@ class TrayService {
 
     Menu trayMenu = Menu(items: [
       MenuItem(key: 'show_window', label: '显示窗口'),
+      MenuItem(key: 'reset_window', label: '重置窗口位置与大小'),
       MenuItem.separator(),
       MenuItem(key: 'exit', label: '退出 Kazumi')
     ]);

@@ -27,6 +27,7 @@ import 'package:kazumi/pages/video/video_playback_args.dart';
 import 'package:kazumi/pages/video/video_page_layout.dart';
 import 'package:kazumi/pages/video/video_side_panel.dart';
 import 'package:kazumi/pages/video/video_system_bars.dart';
+import 'package:kazumi/services/platform/desktop_window_bounds_service.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -96,6 +97,16 @@ class _VideoPageState extends State<VideoPage>
       (_) => videoPageController.isPip,
       _syncDesktopPipHistory,
     );
+    if (isDesktop()) {
+      DesktopWindowBoundsService.instance.onPipForceExited =
+          _handleDesktopPipForceExited;
+    }
+  }
+
+  void _handleDesktopPipForceExited() {
+    if (mounted && videoPageController.isPip) {
+      videoPageController.isPip = false;
+    }
   }
 
   @override
@@ -221,6 +232,13 @@ class _VideoPageState extends State<VideoPage>
       _logSubscription?.cancel();
     } catch (_) {}
     _pipModeListener();
+    if (isDesktop() &&
+        identical(
+          DesktopWindowBoundsService.instance.onPipForceExited,
+          _handleDesktopPipForceExited,
+        )) {
+      DesktopWindowBoundsService.instance.onPipForceExited = null;
+    }
     _desktopPipEntry?.remove();
     _desktopPipEntry = null;
     if (!isDesktop()) {

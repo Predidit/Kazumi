@@ -34,6 +34,7 @@ class EditorTextField extends StatelessWidget {
             ? text.bodyMedium?.copyWith(fontFamily: 'monospace')
             : text.bodyLarge,
         decoration: splitListFieldDecoration(
+          context,
           label: label,
           hint: hint ?? '未填写',
           helper: helper,

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:kazumi/bean/dialog/dialog_helper.dart';
+import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/services/network/acceleration_mode.dart';
 import 'package:kazumi/services/network/bangumi_acceleration.dart';
@@ -56,7 +56,6 @@ class _NetworkMirrorSettingsState extends State<NetworkMirrorSettings> {
       overflow: TextOverflow.ellipsis,
     ),
     value: Text(current.label),
-    trailing: const Icon(Icons.arrow_drop_down_rounded),
     onPressed: (context) async {
       final changed = await selectAccelerationMode(
         context,
@@ -78,32 +77,18 @@ Future<bool> selectAccelerationMode<T extends AccelerationMode>(
   required List<T> modes,
   required SettingKey<String> setting,
 }) async {
-  final selected = await KazumiDialog.show<T>(
-    context: context,
-    builder: (context) => SimpleDialog(
-      title: Text(title),
-      children: [
-        RadioGroup<T>(
-          groupValue: current,
-          onChanged: (value) => Navigator.of(context).pop(value),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final mode in modes)
-                RadioListTile<T>(
-                  value: mode,
-                  title: Text(mode.label),
-                  subtitle: Text(
-                    mode.description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-          ),
+  final selected = await showSettingsOptionDialog<T>(
+    context,
+    title: title,
+    currentValue: current,
+    options: [
+      for (final mode in modes)
+        SettingsOption(
+          value: mode,
+          title: mode.label,
+          description: mode.description,
         ),
-      ],
-    ),
+    ],
   );
   if (selected == null || selected == current) return false;
   await GStorage.putSetting(setting, selected.name);

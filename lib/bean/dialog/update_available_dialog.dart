@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog.dart';
-import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
+import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/bean/widget/tonal_card.dart';
@@ -228,20 +228,23 @@ class _UpdateAvailableDialogState extends State<UpdateAvailableDialog> {
     final types = widget.updateInfo.availableInstallationTypes;
     return SettingsSection(
       tiles: [
-        SettingsDropdownTile<UpdateDownloadSource>(
-          title: const Text('下载源'),
+        SettingsOptionTile<UpdateDownloadSource>(
+          title: '下载源',
           value: _source,
-          options: {
+          options: [
             for (final source in UpdateDownloadSource.values)
-              source: source.label,
-          },
+              SettingsOption(value: source, title: source.label),
+          ],
           onChanged: (source) => setState(() => _source = source),
         ),
         if (types.length > 1)
-          SettingsDropdownTile<InstallationType>(
-            title: const Text('安装类型'),
+          SettingsOptionTile<InstallationType>(
+            title: '安装类型',
             value: _type,
-            options: {for (final type in types) type: type.label},
+            options: [
+              for (final type in types)
+                SettingsOption(value: type, title: type.label),
+            ],
             onChanged: (type) => setState(() => _type = type),
           ),
       ],

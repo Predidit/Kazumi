@@ -46,15 +46,22 @@ class SettingsDetailScaffold extends StatelessWidget {
     final scope = SettingsPaneScope.of(context);
     final PreferredSizeWidget appBar;
 
+    final backButton = IconButton(
+      icon: const Icon(Icons.arrow_back),
+      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+      onPressed: scope?.onBack ?? () => Navigator.maybePop(context),
+    );
+
     if (scope != null && scope.embedded) {
+      final showBack = scope.hasBackButton(context);
       appBar = AppBar(
         backgroundColor: Colors.transparent,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
+        centerTitle: false,
         toolbarHeight: 64,
-        leading: scope.hasBackButton(context)
-            ? BackButton(onPressed: scope.onBack)
-            : null,
+        titleSpacing: showBack ? 0 : null,
+        leading: showBack ? backButton : null,
         title: title,
       );
     } else {
@@ -62,7 +69,7 @@ class SettingsDetailScaffold extends StatelessWidget {
         toolbarHeight: 64,
         title: title,
         titleSpacing: scope == null ? null : 0,
-        leading: scope == null ? null : BackButton(onPressed: scope.onBack),
+        leading: scope == null ? null : backButton,
       );
     }
 

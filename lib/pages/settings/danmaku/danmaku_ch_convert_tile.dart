@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
+import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
 import 'package:kazumi/modules/danmaku/danmaku_ch_convert.dart';
 import 'package:kazumi/services/storage/storage.dart';
 
@@ -47,14 +47,15 @@ class _DanmakuChConvertTileState extends State<DanmakuChConvertTile> {
         final mode = DanmakuChConvert.fromValue(
           GStorage.getSetting(SettingsKeys.danmakuChConvert),
         );
-        return SettingsDropdownTile<DanmakuChConvert>(
-          title: const Text('简繁转换'),
+        return SettingsOptionTile<DanmakuChConvert>(
+          title: '简繁转换',
           description: const Text('对已缓存的弹幕无效'),
           enabled: !_saving,
           value: mode,
-          options: {
-            for (final option in DanmakuChConvert.values) option: option.label,
-          },
+          options: [
+            for (final option in DanmakuChConvert.values)
+              SettingsOption(value: option, title: option.label),
+          ],
           onChanged: _selectMode,
         );
       },

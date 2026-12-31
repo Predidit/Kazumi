@@ -5,11 +5,30 @@ import 'package:flutter/material.dart';
 import 'package:kazumi/bean/widget/expressive_motion.dart';
 import 'package:kazumi/bean/widget/tonal_card.dart';
 
-// Compose Material 3 segmented list item tokens.
+// Material 3 Expressive segmented list item tokens.
 const double splitListRowGap = 2;
 const double _outerRadius = tonalCardRadius;
 const double _innerRadius = 4;
 const double _hoveredRadius = 12;
+const double _disabledOpacity = 0.38;
+const double _hoverOpacity = 0.08;
+const double _focusOpacity = 0.10;
+const double _pressedOpacity = 0.10;
+
+/// M3E state layer overlay color for segmented rows.
+WidgetStateProperty<Color?> splitListOverlayColor(Color content) =>
+    WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.pressed)) {
+        return content.withValues(alpha: _pressedOpacity);
+      }
+      if (states.contains(WidgetState.focused)) {
+        return content.withValues(alpha: _focusOpacity);
+      }
+      if (states.contains(WidgetState.hovered)) {
+        return content.withValues(alpha: _hoverOpacity);
+      }
+      return null;
+    });
 
 /// Resting shape of a row, for surfaces that cannot be a [SplitListRow].
 BorderRadius splitListRowRadius({required bool first, required bool last}) {
@@ -20,24 +39,61 @@ BorderRadius splitListRowRadius({required bool first, required bool last}) {
 }
 
 /// For a text field that fills a [SplitListRow].
-InputDecoration splitListFieldDecoration({
+InputDecoration splitListFieldDecoration(
+  BuildContext context, {
   required String label,
   String? hint,
   String? helper,
   Widget? suffixIcon,
-}) =>
-    InputDecoration(
-      labelText: label,
-      hintText: hint,
-      helperText: helper,
-      helperMaxLines: 4,
-      suffixIcon: suffixIcon,
-      filled: false,
-      border: InputBorder.none,
-      visualDensity: VisualDensity.standard,
-      floatingLabelBehavior: FloatingLabelBehavior.always,
-      contentPadding: EdgeInsets.fromLTRB(16, 12, 16, helper == null ? 12 : 4),
-    );
+}) {
+  final theme = Theme.of(context);
+  final colors = theme.colorScheme;
+  final text = theme.textTheme;
+  final disabled = colors.onSurface.withValues(alpha: _disabledOpacity);
+  final labelBase = text.bodyLarge ?? const TextStyle(fontSize: 16);
+
+  return InputDecoration(
+    labelText: label,
+    floatingLabelBehavior: FloatingLabelBehavior.always,
+    labelStyle: labelBase.copyWith(color: colors.onSurfaceVariant),
+    // InputDecorator scales floatingLabelStyle by 0.75 (16sp -> 12sp).
+    floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) {
+      final color = states.contains(WidgetState.disabled)
+          ? disabled
+          : states.contains(WidgetState.error)
+              ? colors.error
+              : states.contains(WidgetState.focused)
+                  ? colors.primary
+                  : colors.onSurfaceVariant;
+      return labelBase.copyWith(color: color);
+    }),
+    hintText: hint,
+    hintStyle: text.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
+    helperText: helper,
+    helperMaxLines: 4,
+    helperStyle: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+    suffixIcon: suffixIcon == null
+        ? null
+        : Padding(
+            padding: const EdgeInsetsDirectional.only(end: 4),
+            child: suffixIcon,
+          ),
+    suffixIconColor: WidgetStateColor.resolveWith(
+      (states) => states.contains(WidgetState.disabled)
+          ? disabled
+          : colors.onSurfaceVariant,
+    ),
+    filled: false,
+    border: InputBorder.none,
+    visualDensity: VisualDensity.standard,
+    contentPadding: EdgeInsetsDirectional.fromSTEB(
+      16,
+      16,
+      16,
+      helper == null ? 16 : 4,
+    ),
+  );
+}
 
 class SplitListRow extends StatefulWidget {
   const SplitListRow({
@@ -115,55 +171,70 @@ class _SplitListRowState extends State<SplitListRow> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final radius = widget.selected ? _outerRadius : _interactionRadius;
-    final child = ListTileTheme(
-      data: theme.listTileTheme.copyWith(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        titleTextStyle:
-            theme.textTheme.bodyLarge?.copyWith(color: colors.onSurface),
-        subtitleTextStyle: theme.textTheme.bodyMedium
-            ?.copyWith(color: colors.onSurfaceVariant),
-      ),
-      child: widget.onTap == null && widget.onLongPress == null
-          ? widget.child
-          : InkWell(
-              onTap: widget.onTap,
-              onLongPress: widget.onLongPress,
-              statesController: _states,
-              child: widget.child,
-            ),
-    );
+    final interactive = widget.onTap != null || widget.onLongPress != null;
     return SpringBuilder(
       value: radius ?? (widget.first ? _outerRadius : _innerRadius),
       spring: ExpressiveMotion.fastSpatial,
-      child: child,
-      builder: (context, top, child) => SpringBuilder(
+      builder: (context, top, _) => SpringBuilder(
         value: radius ?? (widget.last ? _outerRadius : _innerRadius),
         spring: ExpressiveMotion.fastSpatial,
-        child: child,
-        builder: (context, bottom, child) => SpringBuilder(
+        builder: (context, bottom, _) => SpringBuilder(
           value: widget.selected ? 1 : 0,
           spring: ExpressiveMotion.defaultEffects,
-          child: child,
-          builder: (context, selection, child) => Material(
-            animationDuration: Duration.zero,
-            color: Color.lerp(
-              widget.color ?? colors.surfaceContainerLow,
-              colors.secondaryContainer,
-              selection.clamp(0, 1),
-            ),
-            shape: RoundedRectangleBorder(
+          builder: (context, selection, _) {
+            final t = selection.clamp(0.0, 1.0);
+            final content =
+                Color.lerp(colors.onSurface, colors.onSecondaryContainer, t)!;
+            final secondary = Color.lerp(
+              colors.onSurfaceVariant,
+              colors.onSecondaryContainer,
+              t,
+            )!;
+            final shape = RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(
                 top: Radius.circular(math.max(top, 0)),
                 bottom: Radius.circular(math.max(bottom, 0)),
               ),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: _SplitRowScope(
-              states: _states,
-              selection: selection.clamp(0, 1),
-              child: child!,
-            ),
-          ),
+            );
+            final child = ListTileTheme(
+              data: theme.listTileTheme.copyWith(
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                iconColor: secondary,
+                titleTextStyle: theme.textTheme.bodyLarge?.copyWith(
+                  color: content,
+                ),
+                subtitleTextStyle: theme.textTheme.bodyMedium?.copyWith(
+                  color: secondary,
+                ),
+              ),
+              child: interactive
+                  ? InkWell(
+                      onTap: widget.onTap,
+                      onLongPress: widget.onLongPress,
+                      statesController: _states,
+                      customBorder: shape,
+                      overlayColor: splitListOverlayColor(content),
+                      child: widget.child,
+                    )
+                  : widget.child,
+            );
+            return Material(
+              animationDuration: Duration.zero,
+              color: Color.lerp(
+                widget.color ?? colors.surfaceContainer,
+                colors.secondaryContainer,
+                t,
+              ),
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: _SplitRowScope(
+                states: _states,
+                selection: t,
+                child: child,
+              ),
+            );
+          },
         ),
       ),
     );
@@ -186,13 +257,19 @@ class _SplitRowScope extends InheritedWidget {
 }
 
 class SplitListGroup extends StatelessWidget {
-  const SplitListGroup({super.key, required this.children});
+  const SplitListGroup({
+    super.key,
+    required this.children,
+    this.selectedIndex,
+  });
 
   final List<Widget> children;
+  final int? selectedIndex;
 
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (int i = 0; i < children.length; i++) ...[
@@ -200,6 +277,7 @@ class SplitListGroup extends StatelessWidget {
           SplitListRow(
             first: i == 0,
             last: i == children.length - 1,
+            selected: selectedIndex == i,
             child: children[i],
           ),
         ],

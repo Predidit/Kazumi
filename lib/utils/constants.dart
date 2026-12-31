@@ -26,6 +26,15 @@ const SliderThemeData sliderTheme2024 = SliderThemeData(
   showValueIndicator: ShowValueIndicator.onDrag,
 );
 
+/// Material 3 Expressive switch thumb icon and splash radius.
+const SwitchThemeData switchTheme2024 = SwitchThemeData(
+  thumbIcon: WidgetStateProperty<Icon>.fromMap(<WidgetStatesConstraint, Icon>{
+    WidgetState.selected: Icon(Icons.check_rounded),
+    WidgetState.any: Icon(Icons.close_rounded),
+  }),
+  splashRadius: 20,
+);
+
 const _pageTransitionBuilders = <TargetPlatform, PageTransitionsBuilder>{
   TargetPlatform.android: CupertinoPageTransitionsBuilder(),
   TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),

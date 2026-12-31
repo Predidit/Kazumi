@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
+import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
 import 'package:kazumi/pages/player/controller/player_aspect_ratio.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/pages/settings/low_memory_mode_settings.dart';
@@ -319,12 +319,13 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
               description: const Text('不保留观看记录'),
               initialValue: privateMode,
             ),
-            SettingsDropdownTile<PlayerAspectRatio>(
-              title: const Text('视频比例'),
+            SettingsOptionTile<PlayerAspectRatio>(
+              title: '视频比例',
               value: defaultAspectRatioMode,
-              options: {
-                for (final mode in PlayerAspectRatio.values) mode: mode.label,
-              },
+              options: [
+                for (final mode in PlayerAspectRatio.values)
+                  SettingsOption(value: mode, title: mode.label),
+              ],
               onChanged: updateDefaultAspectRatioMode,
             ),
             SettingsSliderTile(
@@ -333,6 +334,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
               min: 0.25,
               max: 3,
               divisions: 11,
+              showStops: true,
               valueLabel: '${defaultPlaySpeed}x',
               onChanged: (value) => updateDefaultPlaySpeed(
                   double.parse(value.toStringAsFixed(2))),
@@ -372,7 +374,6 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
               },
               title: const Text('跳过按钮时长'),
               value: Text('$playerButtonSkipTime 秒'),
-              trailing: const Icon(Icons.arrow_drop_down_rounded),
             ),
             SettingsSliderTile(
               title: const Text('长按倍速'),
@@ -380,6 +381,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
               min: 1.25,
               max: 3,
               divisions: 7,
+              showStops: true,
               valueLabel: '${defaultShortcutForwardPlaySpeed}x',
               onChanged: (value) => updateDefaultShortcutForwardPlaySpeed(
                   double.parse(value.toStringAsFixed(2))),
@@ -432,7 +434,6 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
               onPressed: (_) => _openPage('/settings/player/decoder'),
               title: const Text('硬件解码器'),
               value: Text(GStorage.getSetting(SettingsKeys.hardwareDecoder)),
-              trailing: const Icon(Icons.chevron_right_rounded),
             ),
             if (Platform.isAndroid) ...[
               SettingsTile(
@@ -440,7 +441,6 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
                 title: const Text('视频渲染器'),
                 value: Text(
                     GStorage.getSetting(SettingsKeys.androidVideoRenderer)),
-                trailing: const Icon(Icons.chevron_right_rounded),
               ),
               SettingsTile.switchTile(
                 onToggle: (value) async {
@@ -462,7 +462,6 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
                       GStorage.getSetting(
                           SettingsKeys.defaultSuperResolutionMode))
                   .label),
-              trailing: const Icon(Icons.chevron_right_rounded),
             ),
             const LowMemoryModeSettingsTile(),
           ],
@@ -490,10 +489,13 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
               title: const Text('记录调试日志'),
               initialValue: playerDebugMode,
             ),
-            SettingsDropdownTile<int>(
-              title: const Text('日志等级'),
+            SettingsOptionTile<int>(
+              title: '日志等级',
               value: playerLogLevel,
-              options: playerLogLevelMap,
+              options: [
+                for (final entry in playerLogLevelMap.entries)
+                  SettingsOption(value: entry.key, title: entry.value),
+              ],
               fallbackLabel: '???',
               onChanged: updatePlayerLogLevel,
             ),

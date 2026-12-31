@@ -75,6 +75,7 @@ class ThemeProvider extends ChangeNotifier {
             ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness),
         progressIndicatorTheme: progressIndicatorTheme2024,
         sliderTheme: sliderTheme2024,
+        switchTheme: switchTheme2024,
         pageTransitionsTheme: pageTransitionsTheme2024,
       );
 

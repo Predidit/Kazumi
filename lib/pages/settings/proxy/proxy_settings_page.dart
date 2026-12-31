@@ -54,7 +54,6 @@ class _ProxySettingsPageState extends State<ProxySettingsPage> {
                     ? '已配置'
                     : '未配置',
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
             ),
           ],
         ),

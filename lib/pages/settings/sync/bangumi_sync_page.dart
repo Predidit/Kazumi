@@ -6,8 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
-import 'package:kazumi/bean/widget/content_section.dart';
-import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/modules/bangumi/sync_priority.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_widgets.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -91,67 +89,66 @@ class _BangumiSyncPageState extends State<BangumiSyncPage> {
   @override
   Widget build(BuildContext context) => Observer(builder: _buildPage);
 
-  Widget _buildPage(BuildContext context) => SyncPageScaffold(
+  Widget _buildPage(BuildContext context) {
+    final showToast =
+        GStorage.getSetting(SettingsKeys.bangumiImmediateSyncToastEnable);
+    return PopScope(
+      canPop: !_saving,
+      child: SettingsListPage(
         title: 'Bangumi',
         subtitle: _bangumi.initialized
             ? _bangumi.username
             : _connected
                 ? '尚未验证'
                 : '尚未连接',
-        canPop: !_saving,
-        content: _connected ? _buildOptions() : _buildForm(),
-        supporting: _connected ? _buildForm() : null,
-        supportingTitle: '授权码',
-      );
-
-  Widget _buildOptions() {
-    final showToast =
-        GStorage.getSetting(SettingsKeys.bangumiImmediateSyncToastEnable);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 24,
-      children: [
-        SplitListGroup(children: [
-          SettingsTile.switchTile(
-            title: const Text('同步结果提示'),
-            description: const Text('修改追番状态后显示'),
-            initialValue: showToast,
-            onToggle: (value) => _put(
-                SettingsKeys.bangumiImmediateSyncToastEnable,
-                value ?? !showToast),
-          ),
-        ]),
-        RadioGroup<BangumiSyncPriority>(
-          groupValue: BangumiSyncPriority.fromValue(
-              GStorage.getSetting(SettingsKeys.bangumiSyncPriority)),
-          onChanged: (value) {
-            if (value != null) {
-              _put(SettingsKeys.bangumiSyncPriority, value.value);
-            }
-          },
-          child: const ContentSection.group(title: '状态冲突时', children: [
-            SettingsTile<BangumiSyncPriority>.radioTile(
-              title: Text('保留最近更新'),
-              description: Text('比较两边的更新时间'),
-              radioValue: BangumiSyncPriority.timeFirst,
+        sections: [
+          if (_connected) ...[
+            SettingsSection(tiles: [
+              SettingsTile.switchTile(
+                title: const Text('同步结果提示'),
+                description: const Text('修改追番状态后显示'),
+                initialValue: showToast,
+                onToggle: (value) => _put(
+                    SettingsKeys.bangumiImmediateSyncToastEnable,
+                    value ?? !showToast),
+              ),
+            ]),
+            SettingsRadioSection<BangumiSyncPriority>(
+              title: const Text('状态冲突时'),
+              groupValue: BangumiSyncPriority.fromValue(
+                  GStorage.getSetting(SettingsKeys.bangumiSyncPriority)),
+              onChanged: (value) {
+                if (value != null) {
+                  _put(SettingsKeys.bangumiSyncPriority, value.value);
+                }
+              },
+              tiles: const [
+                SettingsTile<BangumiSyncPriority>.radioTile(
+                  title: Text('保留最近更新'),
+                  description: Text('比较两边的更新时间'),
+                  radioValue: BangumiSyncPriority.timeFirst,
+                ),
+                SettingsTile<BangumiSyncPriority>.radioTile(
+                  title: Text('保留本机'),
+                  description: Text('覆盖 Bangumi 上的状态'),
+                  radioValue: BangumiSyncPriority.localFirst,
+                ),
+                SettingsTile<BangumiSyncPriority>.radioTile(
+                  title: Text('保留 Bangumi'),
+                  description: Text('覆盖本机的状态'),
+                  radioValue: BangumiSyncPriority.bangumiFirst,
+                ),
+              ],
             ),
-            SettingsTile<BangumiSyncPriority>.radioTile(
-              title: Text('保留本机'),
-              description: Text('覆盖 Bangumi 上的状态'),
-              radioValue: BangumiSyncPriority.localFirst,
-            ),
-            SettingsTile<BangumiSyncPriority>.radioTile(
-              title: Text('保留 Bangumi'),
-              description: Text('覆盖本机的状态'),
-              radioValue: BangumiSyncPriority.bangumiFirst,
-            ),
-          ]),
-        ),
-      ],
+          ],
+          _buildForm(title: _connected ? const Text('授权码') : null),
+        ],
+      ),
     );
   }
 
-  Widget _buildForm() => SyncForm(
+  Widget _buildForm({Widget? title}) => SyncForm(
+        title: title,
         fields: [
           SyncTextField(
             controller: _token,

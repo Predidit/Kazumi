@@ -13,7 +13,12 @@ bool isBangumiInfoStale(
   Duration maxAge = bangumiInfoMaxAge,
 }) {
   if (lastRefreshedTime == null) return true;
-  return now.difference(lastRefreshedTime) > maxAge;
+  final Duration diff = now.difference(lastRefreshedTime);
+  // 时间戳位于未来（时钟偏差 / 跨设备已同步到未来）时，若按差值判断会一直
+  // 视作「新鲜」，直到未来时间点之后 maxAge 才再次刷新。这里把未来时间也
+  // 判为过期，从而触发一次纠正性刷新，写回接近当前的时间后即恢复。
+  if (diff.isNegative) return true;
+  return diff > maxAge;
 }
 
 /// 静默刷新的结果，供调用页区分「无需刷新」「已刷新」「刷新失败」。

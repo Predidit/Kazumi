@@ -3,6 +3,7 @@ import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/modules/bangumi/bangumi_relation.dart';
 import 'package:kazumi/modules/bangumi/bangumi_review.dart';
+import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/pages/collect/collect_controller.dart';
 import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
@@ -154,6 +155,15 @@ abstract class _InfoController with Store {
     if (type == "init") {
       bangumiItem = value;
     } else {
+      // alias 里可能存着用户自定义的检索关键词（source_sheet 会写入本地收藏），
+      // 也可能已被用户手动删过某些别名；静默刷新若直接用服务端 alias 覆盖，会
+      // 清掉自定义关键词并复活已删别名。因此本地已有别名时一律保留；但本地别名
+      // 为空（如 Bangumi 导入的条目）时改用服务端别名，否则这类条目永远拿不到别名。
+      // #2825 评审。
+      final CollectedBangumi? localCollectible =
+          collectController.getCollectible(id);
+      final List<String> localAlias =
+          localCollectible?.bangumiItem.alias ?? const <String>[];
       bangumiItem.name = value.name;
       bangumiItem.nameCn = value.nameCn;
       bangumiItem.summary = value.summary;
@@ -161,7 +171,7 @@ abstract class _InfoController with Store {
       bangumiItem.rank = value.rank;
       bangumiItem.airDate = value.airDate;
       bangumiItem.airWeekday = value.airWeekday;
-      bangumiItem.alias = value.alias;
+      bangumiItem.alias = localAlias.isNotEmpty ? localAlias : value.alias;
       bangumiItem.ratingScore = value.ratingScore;
       bangumiItem.votes = value.votes;
       bangumiItem.votesCount = value.votesCount;

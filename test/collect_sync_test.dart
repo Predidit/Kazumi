@@ -103,6 +103,98 @@ void main() {
       expect(mergeResult.changes.map((change) => change.id), [9, 10, 11, 12]);
     });
 
+    test('keeps locally refreshed metadata and lastRefreshedTime over older remote copy', () {
+      final localRefreshed = DateTime.fromMillisecondsSinceEpoch(1000 * 1000);
+      final local = CollectedBangumi(
+        _item(1)
+          ..ratingScore = 9.0
+          ..alias = ['本机关键词'],
+        DateTime.fromMillisecondsSinceEpoch(10 * 1000),
+        CollectType.watching.value,
+        lastRefreshedTime: localRefreshed,
+      );
+      // 远端副本没有 lastRefreshedTime，且元数据更旧。
+      final remote = CollectedBangumi(
+        _item(1),
+        DateTime.fromMillisecondsSinceEpoch(5 * 1000),
+        CollectType.watching.value,
+      );
+
+      final mergeResult = CollectSyncMerger.mergeWebDav(
+        localCollectibles: [local],
+        localChanges: const [],
+        remoteCollectibles: [remote],
+        remoteChanges: const [],
+      );
+
+      expect(mergeResult.collectibles, hasLength(1));
+      final merged = mergeResult.collectibles.single;
+      // 刷新后的元数据与时间戳应保留，不被远端旧值回滚。
+      expect(merged.bangumiItem.ratingScore, 9.0);
+      expect(merged.bangumiItem.alias, contains('本机关键词'));
+      expect(merged.lastRefreshedTime, localRefreshed);
+      // 收藏状态仍以远端为准。
+      expect(merged.type, CollectType.watching.value);
+    });
+
+    test('does not adopt older local metadata when remote was refreshed later', () {
+      final localRefreshed = DateTime.fromMillisecondsSinceEpoch(10 * 1000);
+      final remoteRefreshed = DateTime.fromMillisecondsSinceEpoch(50 * 1000);
+      final local = CollectedBangumi(
+        _item(1)..ratingScore = 3.0,
+        DateTime.fromMillisecondsSinceEpoch(10 * 1000),
+        CollectType.watching.value,
+        lastRefreshedTime: localRefreshed,
+      );
+      final remote = CollectedBangumi(
+        _item(1)..ratingScore = 8.0,
+        DateTime.fromMillisecondsSinceEpoch(5 * 1000),
+        CollectType.watching.value,
+        lastRefreshedTime: remoteRefreshed,
+      );
+
+      final mergeResult = CollectSyncMerger.mergeWebDav(
+        localCollectibles: [local],
+        localChanges: const [],
+        remoteCollectibles: [remote],
+        remoteChanges: const [],
+      );
+
+      final merged = mergeResult.collectibles.single;
+      expect(merged.bangumiItem.ratingScore, 8.0);
+      expect(merged.lastRefreshedTime, remoteRefreshed);
+    });
+
+    test('ignores future remote lastRefreshedTime so local refresh wins', () {
+      final now = DateTime.now();
+      final localRefreshed = now.subtract(const Duration(days: 1));
+      final futureRemote = now.add(const Duration(days: 10));
+      final local = CollectedBangumi(
+        _item(1)..ratingScore = 9.0,
+        now.subtract(const Duration(days: 2)),
+        CollectType.watching.value,
+        lastRefreshedTime: localRefreshed,
+      );
+      // 远端时间戳位于未来（时钟偏差），不应压制本地刷新结果。
+      final remote = CollectedBangumi(
+        _item(1)..ratingScore = 6.0,
+        now.subtract(const Duration(days: 3)),
+        CollectType.watching.value,
+        lastRefreshedTime: futureRemote,
+      );
+
+      final mergeResult = CollectSyncMerger.mergeWebDav(
+        localCollectibles: [local],
+        localChanges: const [],
+        remoteCollectibles: [remote],
+        remoteChanges: const [],
+      );
+
+      final merged = mergeResult.collectibles.single;
+      expect(merged.bangumiItem.ratingScore, 9.0);
+      expect(merged.lastRefreshedTime, localRefreshed);
+    });
+
     test('plans Bangumi changes after local and WebDAV already diverged', () {
       final webDavResult = CollectSyncMerger.mergeWebDav(
         localCollectibles: [

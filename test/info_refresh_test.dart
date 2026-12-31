@@ -123,6 +123,93 @@ void main() {
     expect(adapter.requests, isEmpty);
   });
 
+  test('过期自动刷新保留本地自定义 alias（检索关键词）', () async {
+    // 收藏条目已带一个用户自定义检索关键词。
+    final collectedItem = _snapshot(
+      ratingScore: 7.0,
+      votes: 100,
+      summary: '旧简介',
+    );
+    collectedItem.alias = ['自定义关键词'];
+    await collectController.addCollect(collectedItem, type: 1);
+
+    // 详情页从一个不含该关键词的快照进入（模拟从搜索页进入已收藏番剧）。
+    infoController.bangumiItem = _snapshot(
+      ratingScore: 7.0,
+      votes: 100,
+      summary: '旧简介',
+    );
+    // 服务端返回的别名不含用户自定义关键词。
+    adapter.respond = (options) async => _json(
+      _subjectJson(
+        ratingScore: 8.5,
+        votes: 999,
+        summary: '最新简介',
+        alias: ['服务端别名'],
+      ),
+    );
+
+    final outcome = await autoRefreshCollectedBangumiInfoIfStale(
+      infoController: infoController,
+      collectController: collectController,
+    );
+
+    expect(outcome, BangumiAutoRefreshOutcome.refreshed);
+    final collectible = collectController.getCollectible(2825)!;
+    // 元数据已刷新。
+    expect(collectible.bangumiItem.ratingScore, 8.5);
+    expect(collectible.bangumiItem.summary, '最新简介');
+    // 本地自定义关键词保留，服务端别名不覆盖、也不复活已删别名。
+    expect(collectible.bangumiItem.alias, contains('自定义关键词'));
+    expect(collectible.bangumiItem.alias, isNot(contains('服务端别名')));
+  });
+
+  test('已收藏但本地别名为空时采用服务端别名', () async {
+    // 模拟 Bangumi 导入的条目：本地 alias 为空。
+    await collectController.addCollect(
+      _snapshot(ratingScore: 7.0, votes: 100, summary: '旧简介'),
+      type: 1,
+    );
+    infoController.bangumiItem = _snapshot(
+      ratingScore: 7.0,
+      votes: 100,
+      summary: '旧简介',
+    );
+    adapter.respond = (options) async => _json(_subjectJson(
+          ratingScore: 8.5,
+          votes: 999,
+          summary: '最新简介',
+          alias: ['服务端别名'],
+        ));
+
+    final outcome = await autoRefreshCollectedBangumiInfoIfStale(
+      infoController: infoController,
+      collectController: collectController,
+    );
+
+    expect(outcome, BangumiAutoRefreshOutcome.refreshed);
+    final collectible = collectController.getCollectible(2825)!;
+    // 本地别名为空时，应填入服务端别名，否则导入条目永远没有别名。
+    expect(collectible.bangumiItem.alias, contains('服务端别名'));
+  });
+
+  test('isBangumiInfoStale: 未来时间戳视为过期', () {
+    final now = DateTime(2026, 12, 31, 12);
+    // 未来时间（时钟偏差）应判为过期，触发一次纠正性刷新。
+    expect(isBangumiInfoStale(now.add(const Duration(days: 3)), now), isTrue);
+    // 未过期。
+    expect(
+      isBangumiInfoStale(now.subtract(const Duration(days: 1)), now),
+      isFalse,
+    );
+    // 恰好等于上限不算过期，超过则过期。
+    expect(isBangumiInfoStale(now.subtract(bangumiInfoMaxAge), now), isFalse);
+    expect(
+      isBangumiInfoStale(now.subtract(const Duration(days: 8)), now),
+      isTrue,
+    );
+  });
+
   test('别名/关键词编辑（默认 markRefreshed:false）不重置 lastRefreshedTime', () async {
     await collectController.addCollect(
       _snapshot(ratingScore: 7.0, votes: 100, summary: '旧简介'),
@@ -161,6 +248,7 @@ Map<String, dynamic> _subjectJson({
   required String summary,
   String name = 'Example',
   String nameCn = '示例番剧',
+  List<String> alias = const [],
 }) => {
   'id': 2825,
   'type': 2,
@@ -172,6 +260,15 @@ Map<String, dynamic> _subjectJson({
   'tags': [
     {'name': '标签A', 'count': 10},
   ],
+  if (alias.isNotEmpty)
+    'infobox': [
+      {
+        'key': '别名',
+        'values': [
+          for (final value in alias) {'v': value},
+        ],
+      },
+    ],
   'rating': {
     'score': ratingScore,
     'total': votes,

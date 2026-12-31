@@ -97,7 +97,7 @@ class SettingsSection extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             child: Semantics(
               header: true,
-              child: DefaultTextStyle(
+              child: DefaultTextStyle.merge(
                 style: TextStyle(
                   fontSize: 13,
                   color: colorScheme.onPrimaryContainer,
@@ -111,7 +111,7 @@ class SettingsSection extends StatelessWidget {
         if (bottomInfo != null)
           Padding(
             padding: const EdgeInsets.all(10),
-            child: DefaultTextStyle(
+            child: DefaultTextStyle.merge(
               style: TextStyle(
                 fontSize: 13,
                 color: theme.hintColor,

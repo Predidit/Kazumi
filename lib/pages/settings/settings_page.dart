@@ -259,8 +259,6 @@ class _SettingsPageState extends State<SettingsPage> {
               body: SafeArea(
                 top: false,
                 bottom: false,
-                left: t > 0,
-                right: t > 0,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

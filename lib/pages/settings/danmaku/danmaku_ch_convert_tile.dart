@@ -27,7 +27,8 @@ class _DanmakuChConvertTileState extends State<DanmakuChConvertTile> {
 
   Future<void> _selectMode(DanmakuChConvert mode) async {
     if (_saving) return;
-    setState(() => _saving = true);
+    _saving = true;
+    if (mounted) setState(() {});
     try {
       await GStorage.putSetting(SettingsKeys.danmakuChConvert, mode.value);
     } catch (_) {
@@ -35,7 +36,8 @@ class _DanmakuChConvertTileState extends State<DanmakuChConvertTile> {
         KazumiDialog.showToast(context: context, message: '简繁转换设置保存失败，请重试');
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      _saving = false;
+      if (mounted) setState(() {});
     }
   }
 

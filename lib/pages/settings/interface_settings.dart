@@ -41,6 +41,7 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
 
   void updateDefaultPage(String page) {
     GStorage.putSetting(SettingsKeys.defaultStartupPage, page);
+    if (!mounted) return;
     setState(() {
       defaultPage = page;
     });
@@ -48,14 +49,16 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
 
   Future<void> _updateDefaultCollectLayout(CollectLayout layout) async {
     if (_savingCollectLayout || layout == _defaultCollectLayout) return;
-    setState(() => _savingCollectLayout = true);
+    _savingCollectLayout = true;
+    if (mounted) setState(() {});
     try {
       await GStorage.putSetting(SettingsKeys.defaultCollectLayout, layout.name);
       if (mounted) setState(() => _defaultCollectLayout = layout);
     } catch (_) {
       if (mounted) KazumiDialog.showToast(message: '追番默认布局保存失败，请重试');
     } finally {
-      if (mounted) setState(() => _savingCollectLayout = false);
+      _savingCollectLayout = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -103,8 +106,8 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
                 SettingsOption(value: i, title: _exitBehaviorTitles[i]),
             ],
             onChanged: (value) {
-              setState(() => _exitBehavior = value);
               GStorage.putSetting(SettingsKeys.exitBehavior, value);
+              if (mounted) setState(() => _exitBehavior = value);
             },
           ),
       ]),

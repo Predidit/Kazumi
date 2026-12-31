@@ -16,8 +16,11 @@ class ThemeSettingsPage extends StatefulWidget {
 }
 
 class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
-  Future<void> _update<T>(SettingKey<T> key, T value) async {
-    final provider = context.read<ThemeProvider>();
+  Future<void> _update<T>(
+    ThemeProvider provider,
+    SettingKey<T> key,
+    T value,
+  ) async {
     await GStorage.putSetting(key, value);
     provider.refresh();
   }
@@ -55,11 +58,12 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
               SettingsOption(value: 'light', title: '浅色'),
               SettingsOption(value: 'dark', title: '深色'),
             ],
-            onChanged: (value) => _update(SettingsKeys.themeMode, value),
+            onChanged: (value) =>
+                _update(provider, SettingsKeys.themeMode, value),
           ),
           SettingsTile.switchTile(
-            onToggle: (value) =>
-                _update(SettingsKeys.oledEnhance, value ?? !oledEnhance),
+            onToggle: (value) => _update(
+                provider, SettingsKeys.oledEnhance, value ?? !oledEnhance),
             title: const Text('OLED 优化'),
             description: const Text('深色模式下使用纯黑背景'),
             initialValue: oledEnhance,
@@ -75,8 +79,8 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
         title: const Text('显示'),
         tiles: [
           SettingsTile.switchTile(
-            onToggle: (value) =>
-                _update(SettingsKeys.useSystemFont, value ?? !useSystemFont),
+            onToggle: (value) => _update(
+                provider, SettingsKeys.useSystemFont, value ?? !useSystemFont),
             title: const Text('使用系统字体'),
             description: const Text('关闭后使用 MI Sans'),
             initialValue: useSystemFont,

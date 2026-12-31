@@ -134,6 +134,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
 
   void updatePlayerLogLevel(int level) {
     GStorage.putSetting<int>(SettingsKeys.playerLogLevel, level);
+    if (!mounted) return;
     setState(() {
       playerLogLevel = level;
     });
@@ -144,6 +145,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
       SettingsKeys.defaultAspectRatioType,
       mode.storageValue,
     );
+    if (!mounted) return;
     setState(() {
       defaultAspectRatioMode = mode;
     });

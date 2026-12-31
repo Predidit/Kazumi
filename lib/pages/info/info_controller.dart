@@ -126,8 +126,8 @@ abstract class _InfoController with Store {
     }
   }
 
-  Future<void> refreshBangumiInfoByID(int id) async {
-    await _updateBangumiInfoByID(id, type: "update");
+  Future<bool> refreshBangumiInfoByID(int id) {
+    return _updateBangumiInfoByID(id, type: "update");
   }
 
   Future<BangumiInterest?> loadReview() async {
@@ -145,15 +145,17 @@ abstract class _InfoController with Store {
     return value.interest;
   }
 
-  Future<void> _updateBangumiInfoByID(int id, {required String type}) async {
+  Future<bool> _updateBangumiInfoByID(int id, {required String type}) async {
     final interests = BangumiInterestStore.instance;
     final write = interests.begin(id);
     final personal = interests.enabled;
     final value = await BangumiApi.getBangumiInfoByID(id, personal: personal);
-    if (value == null) return;
+    if (value == null) return false;
     if (type == "init") {
       bangumiItem = value;
     } else {
+      bangumiItem.name = value.name;
+      bangumiItem.nameCn = value.nameCn;
       bangumiItem.summary = value.summary;
       bangumiItem.tags = value.tags;
       bangumiItem.rank = value.rank;
@@ -165,7 +167,8 @@ abstract class _InfoController with Store {
       bangumiItem.votesCount = value.votesCount;
     }
     if (personal) await write.commit({id: value.interest});
-    await collectController.updateLocalCollect(bangumiItem);
+    await collectController.updateLocalCollect(bangumiItem, markRefreshed: true);
+    return true;
   }
 
   Future<void> queryBangumiCommentsByID(int id, {bool refresh = true}) async {

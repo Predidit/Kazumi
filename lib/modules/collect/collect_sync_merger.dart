@@ -88,6 +88,7 @@ class CollectSyncMerger {
         localCollectible.bangumiItem,
         localCollectible.time,
         change.type,
+        lastRefreshedTime: localCollectible.lastRefreshedTime,
       );
       final index = mergedCollectibles.indexWhere(
         (item) => item.bangumiItem.id == change.bangumiID,
@@ -237,6 +238,7 @@ class CollectSyncMerger {
       collectible.bangumiItem,
       collectible.time,
       collectible.type,
+      lastRefreshedTime: collectible.lastRefreshedTime,
     );
   }
 

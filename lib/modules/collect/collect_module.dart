@@ -21,9 +21,20 @@ class CollectedBangumi {
   @HiveField(2)
   int type;
 
+  /// 上次用最新 Bangumi 元数据刷新的时间（仅元数据刷新成功时写入）。
+  /// 随收藏持久化，并会随 WebDAV 收藏同步跨设备（值同源，可接受）。
+  /// 为 null 表示从未记录，视为过期。
+  @HiveField(3)
+  DateTime? lastRefreshedTime;
+
   String get key => bangumiItem.id.toString();
 
-  CollectedBangumi(this.bangumiItem, this.time, this.type);
+  CollectedBangumi(
+    this.bangumiItem,
+    this.time,
+    this.type, {
+    this.lastRefreshedTime,
+  });
 
   static String getKey(BangumiItem bangumiItem) => bangumiItem.id.toString();
 

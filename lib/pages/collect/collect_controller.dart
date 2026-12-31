@@ -50,6 +50,10 @@ abstract class _CollectController with Store {
     return _collectCrudRepository.getCollectType(bangumiItem.id);
   }
 
+  CollectedBangumi? getCollectible(int id) {
+    return _collectCrudRepository.getCollectible(id);
+  }
+
   @action
   Future<void> addCollect(BangumiItem bangumiItem, {type = 1}) async {
     if (type == 0) {
@@ -201,8 +205,14 @@ abstract class _CollectController with Store {
     }
   }
 
-  Future<void> updateLocalCollect(BangumiItem bangumiItem) async {
-    await _collectCrudRepository.updateCollectible(bangumiItem);
+  Future<void> updateLocalCollect(
+    BangumiItem bangumiItem, {
+    bool markRefreshed = false,
+  }) async {
+    await _collectCrudRepository.updateCollectible(
+      bangumiItem,
+      markRefreshed: markRefreshed,
+    );
     loadCollectibles();
   }
 

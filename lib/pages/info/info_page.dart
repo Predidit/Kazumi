@@ -15,6 +15,7 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/widget/collect_button.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
+import 'package:kazumi/pages/info/bangumi_info_refresh.dart';
 import 'package:kazumi/pages/info/info_actions_menu.dart';
 import 'package:kazumi/pages/info/info_controller.dart';
 import 'package:kazumi/pages/info/info_tabview.dart';
@@ -68,6 +69,7 @@ class _InfoPageState extends State<InfoPage>
   bool staffQueryTimeout = false;
   bool staffIsEmpty = false;
   bool _showBangumiInfoSkeleton = false;
+  bool _isAutoRefreshingBangumiInfo = false;
 
   bool get _isShowingBangumiInfoSkeleton =>
       infoController.isLoading || _showBangumiInfoSkeleton;
@@ -223,16 +225,20 @@ class _InfoPageState extends State<InfoPage>
     if (_needsBangumiInfoRefresh(infoController.bangumiItem)) {
       _showBangumiInfoSkeleton = true;
       _loadBangumiInfo();
-    } else if (infoController.reviewsEnabled) {
-      unawaited(
-        infoController.loadReview().catchError((Object error) {
-          KazumiLogger().w(
-            'InfoPage: personal review refresh failed',
-            error: error,
-          );
-          return null;
-        }),
-      );
+    } else {
+      // 已收藏且元数据过期时，进入详情页静默刷新一次（无骨架、无 toast）。
+      unawaited(_autoRefreshBangumiInfo());
+      if (infoController.reviewsEnabled) {
+        unawaited(
+          infoController.loadReview().catchError((Object error) {
+            KazumiLogger().w(
+              'InfoPage: personal review refresh failed',
+              error: error,
+            );
+            return null;
+          }),
+        );
+      }
     }
     infoTabController = TabController(length: _infoTabs.length, vsync: this);
     showRating = GStorage.getSetting(SettingsKeys.showRating);
@@ -312,6 +318,30 @@ class _InfoPageState extends State<InfoPage>
           _showBangumiInfoSkeleton = false;
         });
       }
+    }
+  }
+
+  Future<void> _autoRefreshBangumiInfo() async {
+    if (_isAutoRefreshingBangumiInfo) return;
+    _isAutoRefreshingBangumiInfo = true;
+    try {
+      final outcome = await autoRefreshCollectedBangumiInfoIfStale(
+        infoController: infoController,
+        collectController: infoController.collectController,
+      );
+      if (!mounted) return;
+      if (outcome == BangumiAutoRefreshOutcome.refreshed) {
+        setState(() {});
+      } else if (outcome == BangumiAutoRefreshOutcome.failed) {
+        KazumiLogger().w('InfoPage: auto bangumi info refresh failed');
+      }
+    } catch (e) {
+      KazumiLogger().w(
+        'InfoPage: auto refresh bangumi info failed',
+        error: e,
+      );
+    } finally {
+      _isAutoRefreshingBangumiInfo = false;
     }
   }
 

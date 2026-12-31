@@ -35,7 +35,13 @@ abstract class ICollectCrudRepository {
   /// 更新收藏的番剧信息
   ///
   /// [bangumiItem] 更新后的番剧信息
-  Future<void> updateCollectible(BangumiItem bangumiItem);
+  /// [markRefreshed] 仅在元数据刷新成功时设为 true，用于把
+  ///   [CollectedBangumi.lastRefreshedTime] 记为当前时间；别名/关键词等
+  ///   本地编辑应保持默认 false，避免重置过期计时。
+  Future<void> updateCollectible(
+    BangumiItem bangumiItem, {
+    bool markRefreshed = false,
+  });
 
   /// 删除收藏
   ///
@@ -124,7 +130,10 @@ class CollectCrudRepository implements ICollectCrudRepository {
   }
 
   @override
-  Future<void> updateCollectible(BangumiItem bangumiItem) async {
+  Future<void> updateCollectible(
+    BangumiItem bangumiItem, {
+    bool markRefreshed = false,
+  }) async {
     try {
       final collectible = _collectiblesBox.get(bangumiItem.id);
       if (collectible == null) {
@@ -134,6 +143,9 @@ class CollectCrudRepository implements ICollectCrudRepository {
         return;
       }
       collectible.bangumiItem = bangumiItem;
+      if (markRefreshed) {
+        collectible.lastRefreshedTime = DateTime.now();
+      }
       await GStorage.putCollectible(collectible);
     } catch (e, stackTrace) {
       KazumiLogger().e(

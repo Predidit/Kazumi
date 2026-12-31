@@ -88,6 +88,7 @@ class CollectSyncMerger {
         localCollectible.bangumiItem,
         localCollectible.time,
         change.type,
+        lastRefreshedTime: localCollectible.lastRefreshedTime,
       );
       final index = mergedCollectibles.indexWhere(
         (item) => item.bangumiItem.id == change.bangumiID,
@@ -102,6 +103,33 @@ class CollectSyncMerger {
       } else if (change.action == 2 && index != -1) {
         mergedCollectibles[index] = changedCollectible;
       }
+    }
+
+    // WebDAV 以远端收藏为基底，而元数据刷新（updateLocalCollect）不会写入
+    // 变更日志，若不额外处理，同步会把刷新后的元数据连同 lastRefreshedTime
+    // 一起回滚成远端旧值，导致下次进详情页再次刷新，形成反复刷新。
+    // 解决：当本地条目带有更新的 lastRefreshedTime 时，采用本地元数据与时间戳；
+    // 收藏状态（type/time）仍以远端为准，以免覆盖其它设备的收藏变更。
+    // #2825 评审 WARNING。
+    final DateTime now = DateTime.now();
+    for (final merged in mergedCollectibles) {
+      final CollectedBangumi? local =
+          _findCollectible(localCollectibles, merged.bangumiItem.id);
+      final DateTime? localRefreshed = local?.lastRefreshedTime;
+      if (local == null || localRefreshed == null) {
+        continue;
+      }
+      // 远端时间戳位于未来（跨设备时钟偏差）时不可信，不能用它压制本地刷新，
+      // 否则会在该日期之前一直回滚本地刷新结果。#2825 评审 SUGGESTION。
+      final DateTime? remoteRefreshed = merged.lastRefreshedTime;
+      final bool remoteIsTrustedNewer = remoteRefreshed != null &&
+          !remoteRefreshed.isAfter(now) &&
+          !localRefreshed.isAfter(remoteRefreshed);
+      if (remoteIsTrustedNewer) {
+        continue;
+      }
+      merged.bangumiItem = local.bangumiItem;
+      merged.lastRefreshedTime = localRefreshed;
     }
 
     final mergedChanges = <int, CollectedBangumiChange>{
@@ -237,6 +265,7 @@ class CollectSyncMerger {
       collectible.bangumiItem,
       collectible.time,
       collectible.type,
+      lastRefreshedTime: collectible.lastRefreshedTime,
     );
   }
 

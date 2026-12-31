@@ -57,7 +57,7 @@ class _DanmakuChConvertTileContentState
         final mode = DanmakuChConvert.fromValue(
           GStorage.getSetting(SettingsKeys.danmakuChConvert),
         );
-        return settingsOptionTile<DanmakuChConvert>(
+        return SettingsOptionTile<DanmakuChConvert>(
           title: '简繁转换',
           description: '对已缓存的弹幕无效',
           enabled: !_saving,

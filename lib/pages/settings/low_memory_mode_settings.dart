@@ -56,9 +56,6 @@ class _LowMemoryModeDialogState extends State<_LowMemoryModeDialog> {
     final colors = theme.colorScheme;
     final textTheme = theme.textTheme;
     return AlertDialog(
-      backgroundColor: theme.brightness == Brightness.dark
-          ? colors.surfaceContainerLow
-          : null,
       title: const Text('低内存模式'),
       scrollable: true,
       content: SizedBox(

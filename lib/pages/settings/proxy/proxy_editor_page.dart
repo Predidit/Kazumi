@@ -2,7 +2,6 @@ import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_detail_actions.dart';
-import 'package:kazumi/bean/settings/settings_text_field_tile.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/network/proxy_utils.dart';
 import 'package:kazumi/services/network/proxy_manager.dart';
@@ -99,9 +98,10 @@ class _ProxyEditorPageState extends State<ProxyEditorPage> {
           sections: [
             SettingsSection(
               tiles: [
-                SettingsTextFieldTile(
+                SettingsTile.textField(
                   controller: urlController,
-                  label: '代理地址',
+                  title: const Text('代理地址'),
+                  hintText: 'http://127.0.0.1:7890',
                   keyboardType: TextInputType.url,
                   textInputAction: TextInputAction.next,
                   validator: (value) {
@@ -114,9 +114,10 @@ class _ProxyEditorPageState extends State<ProxyEditorPage> {
                     return null;
                   },
                 ),
-                SettingsTextFieldTile(
+                SettingsTile.textField(
                   controller: testUrlController,
-                  label: '测试地址',
+                  title: const Text('测试地址'),
+                  hintText: 'https://www.google.com',
                   keyboardType: TextInputType.url,
                 ),
               ],

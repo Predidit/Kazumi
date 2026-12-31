@@ -4,7 +4,6 @@ import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_detail_actions.dart';
-import 'package:kazumi/bean/settings/settings_text_field_tile.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_widgets.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -91,26 +90,30 @@ class _WebDavServerPageState extends State<WebDavServerPage> {
               sections: [
                 SettingsSection(
                   tiles: [
-                    SettingsTextFieldTile(
+                    SettingsTile.textField(
                       controller: _url,
-                      label: '地址',
+                      title: const Text('地址'),
+                      hintText: 'https://example.com/dav/',
                       enabled: !_saving,
                       keyboardType: TextInputType.url,
                       textInputAction: TextInputAction.next,
                       validator: _validateUrl,
                     ),
-                    SettingsTextFieldTile(
+                    SettingsTile.textField(
                       controller: _username,
-                      label: '用户名',
+                      title: const Text('用户名'),
                       enabled: !_saving,
                       textInputAction: TextInputAction.next,
                     ),
-                    SettingsTextFieldTile(
+                    SettingsTile.textField(
                       controller: _password,
-                      label: '密码或应用授权码',
+                      title: const Text('密码或应用授权码'),
                       obscureText: _obscurePassword,
                       enabled: !_saving,
                       suffixIcon: IconButton(
+                        tooltip: _obscurePassword
+                            ? '显示密码或应用授权码'
+                            : '隐藏密码或应用授权码',
                         onPressed: _saving
                             ? null
                             : () => setState(

@@ -2,7 +2,6 @@ import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 
-import 'package:kazumi/bean/settings/settings_text_field_tile.dart';
 import 'package:kazumi/bean/widget/empty_state_widget.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
 
@@ -42,10 +41,12 @@ class _DanmakuShieldEditorState extends State<DanmakuShieldEditor> {
         SettingsSection(
           margin: EdgeInsetsDirectional.zero,
           tiles: [
-            SettingsTextFieldTile(
+            SettingsTile.textField(
               controller: textEditingController,
-              label: '添加规则',
+              title: const Text('添加规则'),
+              hintText: '关键词或 /正则表达式/',
               suffixIcon: IconButton(
+                tooltip: '添加规则',
                 onPressed: _addRule,
                 icon: const Icon(Icons.add_rounded),
               ),

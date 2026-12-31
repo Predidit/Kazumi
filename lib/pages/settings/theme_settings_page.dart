@@ -59,7 +59,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
         sections: [
           SettingsSection(
             tiles: [
-              settingsOptionTile<String>(
+              SettingsOptionTile<String>(
                 title: '深色模式',
                 value: themeMode,
                 options: _themeModeOptions,

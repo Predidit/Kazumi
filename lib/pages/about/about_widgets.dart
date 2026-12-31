@@ -69,10 +69,14 @@ SettingsTile aboutLinkTile(
     title: Text(title),
     description: subtitle == null ? null : Text(subtitle),
     trailing: url != null
-        ? Icon(
-            Icons.open_in_new_rounded,
-            size: 20,
-            color: colorScheme.onSurfaceVariant,
+        ? Semantics(
+            link: true,
+            child: Icon(
+              Icons.open_in_new_rounded,
+              size: 20,
+              semanticLabel: '外部链接',
+              color: colorScheme.onSurfaceVariant,
+            ),
           )
         : null,
     onPressed: (context) =>

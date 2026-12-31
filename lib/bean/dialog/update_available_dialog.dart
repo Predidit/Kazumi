@@ -225,13 +225,11 @@ class _UpdateAvailableDialogState extends State<UpdateAvailableDialog> {
   }
 
   Widget _buildDownloadOptions() {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final types = widget.updateInfo.availableInstallationTypes;
-    final section = SettingsSection(
+    return SettingsSection(
       margin: EdgeInsetsDirectional.zero,
       tiles: [
-        settingsOptionTile<UpdateDownloadSource>(
+        SettingsOptionTile<UpdateDownloadSource>(
           title: '下载源',
           value: _source,
           options: {
@@ -241,22 +239,13 @@ class _UpdateAvailableDialogState extends State<UpdateAvailableDialog> {
           onChanged: (source) => setState(() => _source = source),
         ),
         if (types.length > 1)
-          settingsOptionTile<InstallationType>(
+          SettingsOptionTile<InstallationType>(
             title: '安装类型',
             value: _type,
             options: {for (final type in types) type: type.label},
             onChanged: (type) => setState(() => _type = type),
           ),
       ],
-    );
-    if (theme.brightness != Brightness.dark) return section;
-    return Theme(
-      data: theme.copyWith(
-        colorScheme: colors.copyWith(
-          surfaceContainerHigh: colors.surfaceContainerLow,
-        ),
-      ),
-      child: section,
     );
   }
 }

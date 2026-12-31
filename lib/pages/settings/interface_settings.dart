@@ -70,14 +70,14 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
         sections: [
           SettingsSection(
             tiles: [
-              settingsOptionTile<String>(
+              SettingsOptionTile<String>(
                 title: '启动页面',
                 value: defaultPage,
                 options: defaultPageMap,
                 fallbackLabel: '推荐',
                 onChanged: updateDefaultPage,
               ),
-              settingsOptionTile<CollectLayout>(
+              SettingsOptionTile<CollectLayout>(
                 title: '追番默认布局',
                 description: '页面内切换不影响此设置',
                 enabled: !_savingCollectLayout,
@@ -100,7 +100,7 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
                 initialValue: showRating,
               ),
               if (isDesktop())
-                settingsOptionTile<int>(
+                SettingsOptionTile<int>(
                   title: '关闭窗口时',
                   value: _exitBehavior,
                   options: {

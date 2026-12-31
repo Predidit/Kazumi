@@ -7,7 +7,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_detail_actions.dart';
-import 'package:kazumi/bean/settings/settings_text_field_tile.dart';
 import 'package:kazumi/modules/bangumi/sync_priority.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_widgets.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -168,13 +167,16 @@ class _BangumiSyncPageState extends State<BangumiSyncPage> {
             SettingsSection(
               title: _connected ? const Text('授权码') : null,
               tiles: [
-                SettingsTextFieldTile(
+                SettingsTile.textField(
                   controller: _token,
-                  label: 'Access Token',
+                  title: const Text('Access Token'),
                   obscureText: _obscureToken,
                   enabled: !_saving,
                   errorText: _error,
                   suffixIcon: IconButton(
+                    tooltip: _obscureToken
+                        ? '显示 Access Token'
+                        : '隐藏 Access Token',
                     onPressed: _saving
                         ? null
                         : () => setState(() => _obscureToken = !_obscureToken),

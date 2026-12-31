@@ -102,7 +102,7 @@ dependencies:
       ref: 733f5d6b87fdec8773bd13b89225cbd54df2ccc3
       path: ./media_kit_video
   macos_secure_bookmarks: ^0.2.1
-  card_settings_ui: ^3.0.0
+  card_settings_ui: ^3.1.0
 
 dev_dependencies:
   plugin_platform_interface: ^2.1.8

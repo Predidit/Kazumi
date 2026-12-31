@@ -18,47 +18,65 @@ class SettingsOption<T> {
   final Widget? leading;
 }
 
-/// Builds a [SettingsTile.navigation] that opens [showSettingsOptionDialog]
-/// when tapped and invokes [onChanged] when a different value is selected.
-SettingsTile settingsOptionTile<T>({
-  required String title,
-  required T value,
-  required Map<T, String> options,
-  required FutureOr<void> Function(T value) onChanged,
-  String? description,
-  Map<T, String> optionDescriptions = const {},
-  Widget? leading,
-  String fallbackLabel = '',
-  String? footerText,
-  String cancelLabel = '取消',
-  bool enabled = true,
-}) {
-  return SettingsTile.navigation(
-    leading: leading,
-    title: Text(title),
-    description: description == null ? null : Text(description),
-    value: Text(options[value] ?? fallbackLabel),
-    enabled: enabled && options.isNotEmpty,
-    onPressed: (context) async {
-      final selected = await showSettingsOptionDialog<T>(
-        context,
-        title: title,
-        groupValue: value,
-        footerText: footerText,
-        cancelLabel: cancelLabel,
-        options: [
-          for (final entry in options.entries)
-            SettingsOption<T>(
-              value: entry.key,
-              title: entry.value,
-              description: optionDescriptions[entry.key],
-            ),
-        ],
-      );
-      if (selected == null || selected == value || !context.mounted) return;
-      await onChanged(selected);
-    },
-  );
+/// A [SettingsTile.navigation] that opens [showSettingsOptionDialog] when
+/// tapped and invokes [onChanged] when a different value is selected.
+class SettingsOptionTile<T> extends AbstractSettingsTile {
+  const SettingsOptionTile({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.description,
+    this.optionDescriptions = const {},
+    this.leading,
+    this.fallbackLabel = '',
+    this.footerText,
+    this.cancelLabel = '取消',
+    this.enabled = true,
+  });
+
+  final String title;
+  final T value;
+  final Map<T, String> options;
+  final FutureOr<void> Function(T value) onChanged;
+  final String? description;
+  final Map<T, String> optionDescriptions;
+  final Widget? leading;
+  final String fallbackLabel;
+  final String? footerText;
+  final String cancelLabel;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsTile.navigation(
+      leading: leading,
+      title: Text(title),
+      description: description == null ? null : Text(description!),
+      value: Text(options[value] ?? fallbackLabel),
+      enabled: enabled && options.isNotEmpty,
+      onPressed: (context) async {
+        final selected = await showSettingsOptionDialog<T>(
+          context,
+          title: title,
+          groupValue: value,
+          footerText: footerText,
+          cancelLabel: cancelLabel,
+          options: [
+            for (final entry in options.entries)
+              SettingsOption<T>(
+                value: entry.key,
+                title: entry.value,
+                description: optionDescriptions[entry.key],
+              ),
+          ],
+        );
+        if (selected == null || selected == value || !context.mounted) return;
+        await onChanged(selected);
+      },
+    );
+  }
 }
 
 /// Shows a single-choice settings dialog backed by [SettingsTile.radioTile].
@@ -76,9 +94,6 @@ Future<T?> showSettingsOptionDialog<T>(
       final theme = Theme.of(dialogContext);
       final colors = theme.colorScheme;
       return AlertDialog(
-        backgroundColor: theme.brightness == Brightness.dark
-            ? colors.surfaceContainerLow
-            : null,
         title: Text(title),
         scrollable: true,
         content: SizedBox(

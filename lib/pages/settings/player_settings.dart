@@ -328,7 +328,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
                 description: const Text('不保留观看记录'),
                 initialValue: privateMode,
               ),
-              settingsOptionTile<PlayerAspectRatio>(
+              SettingsOptionTile<PlayerAspectRatio>(
                 title: '视频比例',
                 value: defaultAspectRatioMode,
                 options: {
@@ -495,7 +495,7 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
                 title: const Text('记录调试日志'),
                 initialValue: playerDebugMode,
               ),
-              settingsOptionTile<int>(
+              SettingsOptionTile<int>(
                 title: '日志等级',
                 value: playerLogLevel,
                 options: playerLogLevelMap,

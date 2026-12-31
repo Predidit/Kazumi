@@ -555,11 +555,13 @@ class _StageTile extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final failed = status == _StageStatus.failed;
-    final (background, foreground) = failed
+    final (restBg, restFg) = failed
         ? (colors.errorContainer, colors.onErrorContainer)
-        : selected
-            ? (colors.tertiaryContainer, colors.onTertiaryContainer)
-            : (colors.surfaceContainerLow, colors.onSurface);
+        : (colors.surfaceContainer, colors.onSurface);
+    final (selectedBg, selectedFg) = failed
+        ? (colors.errorContainer, colors.onErrorContainer)
+        : (colors.tertiaryContainer, colors.onTertiaryContainer);
+    final foreground = selected ? selectedFg : restFg;
     final figure = SizedBox(
       height: MediaQuery.textScalerOf(context).scale(40),
       child: Align(
@@ -590,9 +592,10 @@ class _StageTile extends StatelessWidget {
         spring: ExpressiveMotion.fastSpatial,
         builder: (context, progress, child) {
           Radius radius(bool outer) => Radius.circular(
-              (outer ? 16 : 4) * (1 - progress) + 28 * progress);
+              math.max(0, (outer ? 16 : 4) * (1 - progress) + 28 * progress));
           return Material(
-            color: background,
+            animationDuration: Duration.zero,
+            color: Color.lerp(restBg, selectedBg, progress.clamp(0.0, 1.0)),
             borderRadius: BorderRadius.only(
               topLeft: radius(first),
               topRight: radius(vertical ? first : last),

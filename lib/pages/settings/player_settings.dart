@@ -1,17 +1,16 @@
 import 'dart:io';
-import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
-import 'package:kazumi/bean/settings/settings_detail_actions.dart';
+import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
 import 'package:kazumi/pages/player/controller/player_aspect_ratio.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/pages/settings/low_memory_mode_settings.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/utils/device.dart';
 
 class PlayerSettingsPage extends StatefulWidget {
@@ -97,11 +96,11 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
             actions: [
               TextButton(
                 onPressed: () => KazumiDialog.dismiss(popWith: false),
-                child: const Text('取消'),
+                child: Text('取消'),
               ),
               TextButton(
                 onPressed: () => KazumiDialog.dismiss(popWith: true),
-                child: const Text('恢复默认'),
+                child: Text('恢复默认'),
               ),
             ],
           ),
@@ -247,265 +246,260 @@ class _PlayerSettingsPageState extends State<PlayerSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsDetailScaffold(
-      title: const Text('播放'),
-      actions: settingsDetailActions(context, [
-        IconButton(
-          icon: const Icon(Icons.settings_backup_restore_rounded),
-          tooltip: '恢复默认',
-          onPressed: resetPlayerSettings,
+    return SettingsListPage(
+      title: '播放',
+      onReset: resetPlayerSettings,
+      sections: [
+        SettingsSection(
+          tiles: [
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                playResume = value ?? !playResume;
+                await GStorage.putSetting<bool>(
+                    SettingsKeys.playResume, playResume);
+                setState(() {});
+              },
+              title: const Text('继续上次播放'),
+              initialValue: playResume,
+            ),
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                autoPlayNext = value ?? !autoPlayNext;
+                await GStorage.putSetting<bool>(
+                    SettingsKeys.autoPlayNext, autoPlayNext);
+                setState(() {});
+              },
+              title: const Text('自动连播'),
+              initialValue: autoPlayNext,
+            ),
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                backgroundPlayback = value ?? !backgroundPlayback;
+                await GStorage.putSetting<bool>(
+                    SettingsKeys.backgroundPlayback, backgroundPlayback);
+                setState(() {});
+              },
+              title: const Text('后台播放'),
+              description: const Text('熄屏或切到后台时继续播放音频'),
+              initialValue: backgroundPlayback,
+            ),
+            if (Platform.isAndroid)
+              SettingsTile.switchTile(
+                onToggle: (value) async {
+                  androidAutoEnterPIP = value ?? !androidAutoEnterPIP;
+                  await GStorage.putSetting<bool>(
+                      SettingsKeys.androidAutoEnterPIP, androidAutoEnterPIP);
+                  await PipUtils.setAndroidAutoEnterPIPEnabled(
+                      androidAutoEnterPIP);
+                  setState(() {});
+                },
+                title: const Text('自动画中画'),
+                description: const Text('切到后台时进入'),
+                initialValue: androidAutoEnterPIP,
+              ),
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                forceAdBlocker = value ?? !forceAdBlocker;
+                await GStorage.putSetting<bool>(
+                    SettingsKeys.forceAdBlocker, forceAdBlocker);
+                setState(() {});
+              },
+              title: const Text('广告过滤'),
+              description: const Text('强制过滤 HLS 广告，忽略规则设置'),
+              initialValue: forceAdBlocker,
+            ),
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                privateMode = value ?? !privateMode;
+                await GStorage.putSetting<bool>(
+                    SettingsKeys.privateMode, privateMode);
+                setState(() {});
+              },
+              title: const Text('隐身模式'),
+              description: const Text('不保留观看记录'),
+              initialValue: privateMode,
+            ),
+            SettingsDropdownTile<PlayerAspectRatio>(
+              title: const Text('视频比例'),
+              value: defaultAspectRatioMode,
+              options: {
+                for (final mode in PlayerAspectRatio.values) mode: mode.label,
+              },
+              onChanged: updateDefaultAspectRatioMode,
+            ),
+            SettingsSliderTile(
+              title: const Text('默认倍速'),
+              value: defaultPlaySpeed,
+              min: 0.25,
+              max: 3,
+              divisions: 11,
+              valueLabel: '${defaultPlaySpeed}x',
+              onChanged: (value) => updateDefaultPlaySpeed(
+                  double.parse(value.toStringAsFixed(2))),
+            ),
+          ],
         ),
-      ]),
-      body: SettingsList(
-        maxWidth: 1000,
-        sections: [
-          SettingsSection(
-            tiles: [
+        SettingsSection(
+          title: const Text('操控'),
+          tiles: [
+            if (!isDesktop())
               SettingsTile.switchTile(
                 onToggle: (value) async {
-                  playResume = value ?? !playResume;
+                  brightnessVolumeGesture = value ?? !brightnessVolumeGesture;
                   await GStorage.putSetting<bool>(
-                      SettingsKeys.playResume, playResume);
+                      SettingsKeys.brightnessVolumeGesture,
+                      brightnessVolumeGesture);
                   setState(() {});
                 },
-                title: const Text('继续上次播放'),
-                initialValue: playResume,
+                title: const Text('滑动手势'),
+                description: const Text('竖向滑动调节音量和亮度'),
+                initialValue: brightnessVolumeGesture,
+              ),
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                playerDisableAnimations = value ?? !playerDisableAnimations;
+                await GStorage.putSetting<bool>(
+                    SettingsKeys.playerDisableAnimations,
+                    playerDisableAnimations);
+                setState(() {});
+              },
+              title: const Text('禁用播放器动画'),
+              initialValue: playerDisableAnimations,
+            ),
+            SettingsTile(
+              onPressed: (_) async {
+                await updateButtonSkipTime();
+              },
+              title: const Text('跳过按钮时长'),
+              value: Text('$playerButtonSkipTime 秒'),
+              trailing: const Icon(Icons.arrow_drop_down_rounded),
+            ),
+            SettingsSliderTile(
+              title: const Text('长按倍速'),
+              value: defaultShortcutForwardPlaySpeed,
+              min: 1.25,
+              max: 3,
+              divisions: 7,
+              valueLabel: '${defaultShortcutForwardPlaySpeed}x',
+              onChanged: (value) => updateDefaultShortcutForwardPlaySpeed(
+                  double.parse(value.toStringAsFixed(2))),
+            ),
+            SettingsSliderTile(
+              title: const Text('方向键跳转'),
+              value: playerArrowKeySkipTime.toDouble(),
+              min: 0,
+              max: 15,
+              divisions: 15,
+              valueLabel: '$playerArrowKeySkipTime 秒',
+              onChanged: (value) {
+                final newArrowKeySkipTime = value.toInt();
+                if (newArrowKeySkipTime == playerArrowKeySkipTime) {
+                  return;
+                }
+                GStorage.putSetting<int>(
+                    SettingsKeys.arrowKeySkipTime, newArrowKeySkipTime);
+                setState(() {
+                  playerArrowKeySkipTime = newArrowKeySkipTime;
+                });
+              },
+            ),
+            SettingsSliderTile(
+              title: const Text('控制栏停留时间'),
+              value: playerControllerLayerDisappearSeconds,
+              min: _minPlayerControllerLayerDisappearSeconds,
+              max: _maxPlayerControllerLayerDisappearSeconds,
+              divisions: _playerControllerLayerDisappearDivisions,
+              valueLabel: formatPlayerControllerLayerDisappearSeconds(
+                  playerControllerLayerDisappearSeconds),
+              onChanged: updatePlayerControllerLayerDisappearSeconds,
+            ),
+          ],
+        ),
+        SettingsSection(
+          title: const Text('解码与渲染'),
+          tiles: [
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                hAenable = value ?? !hAenable;
+                await GStorage.putSetting<bool>(
+                    SettingsKeys.hAenable, hAenable);
+                setState(() {});
+              },
+              title: const Text('硬件解码'),
+              initialValue: hAenable,
+            ),
+            SettingsTile(
+              onPressed: (_) => _openPage('/settings/player/decoder'),
+              title: const Text('硬件解码器'),
+              value: Text(GStorage.getSetting(SettingsKeys.hardwareDecoder)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
+            if (Platform.isAndroid) ...[
+              SettingsTile(
+                onPressed: (_) => _openPage('/settings/player/renderer'),
+                title: const Text('视频渲染器'),
+                value: Text(
+                    GStorage.getSetting(SettingsKeys.androidVideoRenderer)),
+                trailing: const Icon(Icons.chevron_right_rounded),
               ),
               SettingsTile.switchTile(
                 onToggle: (value) async {
-                  autoPlayNext = value ?? !autoPlayNext;
+                  androidEnableOpenSLES = value ?? !androidEnableOpenSLES;
                   await GStorage.putSetting<bool>(
-                      SettingsKeys.autoPlayNext, autoPlayNext);
+                      SettingsKeys.androidEnableOpenSLES,
+                      androidEnableOpenSLES);
                   setState(() {});
                 },
-                title: const Text('自动连播'),
-                initialValue: autoPlayNext,
-              ),
-              SettingsTile.switchTile(
-                onToggle: (value) async {
-                  backgroundPlayback = value ?? !backgroundPlayback;
-                  await GStorage.putSetting<bool>(
-                      SettingsKeys.backgroundPlayback, backgroundPlayback);
-                  setState(() {});
-                },
-                title: const Text('后台播放'),
-                description: const Text('熄屏或切到后台时继续播放音频'),
-                initialValue: backgroundPlayback,
-              ),
-              if (Platform.isAndroid)
-                SettingsTile.switchTile(
-                  onToggle: (value) async {
-                    androidAutoEnterPIP = value ?? !androidAutoEnterPIP;
-                    await GStorage.putSetting<bool>(
-                        SettingsKeys.androidAutoEnterPIP, androidAutoEnterPIP);
-                    await PipUtils.setAndroidAutoEnterPIPEnabled(
-                        androidAutoEnterPIP);
-                    setState(() {});
-                  },
-                  title: const Text('自动画中画'),
-                  description: const Text('切到后台时进入'),
-                  initialValue: androidAutoEnterPIP,
-                ),
-              SettingsTile.switchTile(
-                onToggle: (value) async {
-                  forceAdBlocker = value ?? !forceAdBlocker;
-                  await GStorage.putSetting<bool>(
-                      SettingsKeys.forceAdBlocker, forceAdBlocker);
-                  setState(() {});
-                },
-                title: const Text('广告过滤'),
-                description: const Text('强制过滤 HLS 广告，忽略规则设置'),
-                initialValue: forceAdBlocker,
-              ),
-              SettingsTile.switchTile(
-                onToggle: (value) async {
-                  privateMode = value ?? !privateMode;
-                  await GStorage.putSetting<bool>(
-                      SettingsKeys.privateMode, privateMode);
-                  setState(() {});
-                },
-                title: const Text('隐身模式'),
-                description: const Text('不保留观看记录'),
-                initialValue: privateMode,
-              ),
-              SettingsOptionTile<PlayerAspectRatio>(
-                title: '视频比例',
-                value: defaultAspectRatioMode,
-                options: {
-                  for (final mode in PlayerAspectRatio.values) mode: mode.label,
-                },
-                onChanged: updateDefaultAspectRatioMode,
-              ),
-              SettingsTile.slider(
-                title: const Text('默认倍速'),
-                value: defaultPlaySpeed,
-                min: 0.25,
-                max: 3,
-                divisions: 11,
-                valueLabel: '${defaultPlaySpeed}x',
-                onChanged: (value) => updateDefaultPlaySpeed(
-                    double.parse(value.toStringAsFixed(2))),
+                title: const Text('低延迟音频'),
+                description: const Text('使用 OpenSL ES 输出'),
+                initialValue: androidEnableOpenSLES,
               ),
             ],
-          ),
-          SettingsSection(
-            title: const Text('操控'),
-            tiles: [
-              if (!isDesktop())
-                SettingsTile.switchTile(
-                  onToggle: (value) async {
-                    brightnessVolumeGesture = value ?? !brightnessVolumeGesture;
-                    await GStorage.putSetting<bool>(
-                        SettingsKeys.brightnessVolumeGesture,
-                        brightnessVolumeGesture);
-                    setState(() {});
-                  },
-                  title: const Text('滑动手势'),
-                  description: const Text('竖向滑动调节音量和亮度'),
-                  initialValue: brightnessVolumeGesture,
-                ),
-              SettingsTile.switchTile(
-                onToggle: (value) async {
-                  playerDisableAnimations = value ?? !playerDisableAnimations;
-                  await GStorage.putSetting<bool>(
-                      SettingsKeys.playerDisableAnimations,
-                      playerDisableAnimations);
-                  setState(() {});
-                },
-                title: const Text('禁用播放器动画'),
-                initialValue: playerDisableAnimations,
-              ),
-              SettingsTile.navigation(
-                onPressed: (_) async {
-                  await updateButtonSkipTime();
-                },
-                title: const Text('跳过按钮时长'),
-                value: Text('$playerButtonSkipTime 秒'),
-              ),
-              SettingsTile.slider(
-                title: const Text('长按倍速'),
-                value: defaultShortcutForwardPlaySpeed,
-                min: 1.25,
-                max: 3,
-                divisions: 7,
-                valueLabel: '${defaultShortcutForwardPlaySpeed}x',
-                onChanged: (value) => updateDefaultShortcutForwardPlaySpeed(
-                    double.parse(value.toStringAsFixed(2))),
-              ),
-              SettingsTile.slider(
-                title: const Text('方向键跳转'),
-                value: playerArrowKeySkipTime.toDouble(),
-                min: 0,
-                max: 15,
-                divisions: 15,
-                valueLabel: '$playerArrowKeySkipTime 秒',
-                onChanged: (value) {
-                  final newArrowKeySkipTime = value.toInt();
-                  if (newArrowKeySkipTime == playerArrowKeySkipTime) {
-                    return;
-                  }
-                  GStorage.putSetting<int>(
-                      SettingsKeys.arrowKeySkipTime, newArrowKeySkipTime);
-                  setState(() {
-                    playerArrowKeySkipTime = newArrowKeySkipTime;
-                  });
-                },
-              ),
-              SettingsTile.slider(
-                title: const Text('控制栏停留时间'),
-                value: playerControllerLayerDisappearSeconds,
-                min: _minPlayerControllerLayerDisappearSeconds,
-                max: _maxPlayerControllerLayerDisappearSeconds,
-                divisions: _playerControllerLayerDisappearDivisions,
-                valueLabel: formatPlayerControllerLayerDisappearSeconds(
-                    playerControllerLayerDisappearSeconds),
-                onChanged: updatePlayerControllerLayerDisappearSeconds,
-              ),
-            ],
-          ),
-          SettingsSection(
-            title: const Text('解码与渲染'),
-            tiles: [
-              SettingsTile.switchTile(
-                onToggle: (value) async {
-                  hAenable = value ?? !hAenable;
-                  await GStorage.putSetting<bool>(
-                      SettingsKeys.hAenable, hAenable);
-                  setState(() {});
-                },
-                title: const Text('硬件解码'),
-                initialValue: hAenable,
-              ),
-              SettingsTile.navigation(
-                onPressed: (_) => _openPage('/settings/player/decoder'),
-                title: const Text('硬件解码器'),
-                value: Text(GStorage.getSetting(SettingsKeys.hardwareDecoder)),
-              ),
-              if (Platform.isAndroid) ...[
-                SettingsTile.navigation(
-                  onPressed: (_) => _openPage('/settings/player/renderer'),
-                  title: const Text('视频渲染器'),
-                  value: Text(
-                      GStorage.getSetting(SettingsKeys.androidVideoRenderer)),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) async {
-                    androidEnableOpenSLES = value ?? !androidEnableOpenSLES;
-                    await GStorage.putSetting<bool>(
-                        SettingsKeys.androidEnableOpenSLES,
-                        androidEnableOpenSLES);
-                    setState(() {});
-                  },
-                  title: const Text('低延迟音频'),
-                  description: const Text('使用 OpenSL ES 输出'),
-                  initialValue: androidEnableOpenSLES,
-                ),
-              ],
-              SettingsTile.navigation(
-                onPressed: (_) => _openPage('/settings/player/super'),
-                title: const Text('超分辨率'),
-                value: Text(SuperResolutionMode.fromStorageValue(
-                        GStorage.getSetting(
-                            SettingsKeys.defaultSuperResolutionMode))
-                    .label),
-              ),
-              const LowMemoryModeSettingsTile(),
-            ],
-          ),
-          SettingsSection(
-            title: const Text('诊断'),
-            tiles: [
-              SettingsTile.switchTile(
-                onToggle: (value) async {
-                  showPlayerError = value ?? !showPlayerError;
-                  await GStorage.putSetting<bool>(
-                      SettingsKeys.showPlayerError, showPlayerError);
-                  setState(() {});
-                },
-                title: const Text('显示播放器错误'),
-                initialValue: showPlayerError,
-              ),
-              SettingsTile.switchTile(
-                onToggle: (value) async {
-                  playerDebugMode = value ?? !playerDebugMode;
-                  await GStorage.putSetting<bool>(
-                      SettingsKeys.playerDebugMode, playerDebugMode);
-                  setState(() {});
-                },
-                title: const Text('记录调试日志'),
-                initialValue: playerDebugMode,
-              ),
-              SettingsOptionTile<int>(
-                title: '日志等级',
-                value: playerLogLevel,
-                options: playerLogLevelMap,
-                fallbackLabel: '???',
-                onChanged: updatePlayerLogLevel,
-              ),
-            ],
-          ),
-        ],
-      ),
+            SettingsTile(
+              onPressed: (_) => _openPage('/settings/player/super'),
+              title: const Text('超分辨率'),
+              value: Text(SuperResolutionMode.fromStorageValue(
+                      GStorage.getSetting(
+                          SettingsKeys.defaultSuperResolutionMode))
+                  .label),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
+            const LowMemoryModeSettingsTile(),
+          ],
+        ),
+        SettingsSection(
+          title: const Text('诊断'),
+          tiles: [
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                showPlayerError = value ?? !showPlayerError;
+                await GStorage.putSetting<bool>(
+                    SettingsKeys.showPlayerError, showPlayerError);
+                setState(() {});
+              },
+              title: const Text('显示播放器错误'),
+              initialValue: showPlayerError,
+            ),
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                playerDebugMode = value ?? !playerDebugMode;
+                await GStorage.putSetting<bool>(
+                    SettingsKeys.playerDebugMode, playerDebugMode);
+                setState(() {});
+              },
+              title: const Text('记录调试日志'),
+              initialValue: playerDebugMode,
+            ),
+            SettingsDropdownTile<int>(
+              title: const Text('日志等级'),
+              value: playerLogLevel,
+              options: playerLogLevelMap,
+              fallbackLabel: '???',
+              onChanged: updatePlayerLogLevel,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

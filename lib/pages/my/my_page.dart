@@ -79,14 +79,22 @@ class _MyPageState extends State<MyPage> {
       appBar: SysAppBar(
         toolbarHeight: wide ? 72 : 64,
         title: wide
-            ? Text(
-                '我的',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+            ? Padding(
+                padding: const EdgeInsets.only(
+                    left: MySpaceView.inset - NavigationToolbar.kMiddleSpacing),
+                child: Text(
+                  '我的',
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               )
             // Full width keeps it start-aligned on iOS, above the total.
-            : const SizedBox(width: double.infinity, child: Text('近 7 天观看')),
+            : const SizedBox(
+                width: double.infinity,
+                child: Text('近 7 天观看'),
+              ),
         needTopOffset: false,
         actions: [
           Padding(

@@ -1,10 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/bean/settings/color_type.dart';
-import 'package:kazumi/bean/settings/settings_detail_actions.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/bean/settings/theme_provider.dart';
 import 'package:kazumi/bean/widget/expressive_motion.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
@@ -67,68 +66,61 @@ class _ThemeColorPageState extends State<ThemeColorPage> {
       MediaQuery.textScalerOf(context).scale(20) - 20,
     );
 
-    return SettingsDetailScaffold(
-      title: const Text('配色方案'),
-      actions: settingsDetailActions(context),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1000),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxWidth < 520;
-                final columns = compact ? 3 : 5;
-                final cell =
-                    (constraints.maxWidth - _gap * (columns - 1)) / columns;
-                final height = cell * 1.1 + labelGrowth;
+    return SettingsListPage(
+      title: '配色方案',
+      sections: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 520;
+            final columns = compact ? 3 : 5;
+            final cell =
+                (constraints.maxWidth - _gap * (columns - 1)) / columns;
+            final height = cell * 1.1 + labelGrowth;
 
-                final system = systemScheme == null
-                    ? null
-                    : _SchemeCard(
-                        label: systemSchemeLabel,
-                        scheme: systemScheme,
-                        selected: provider.useDynamicColor,
-                        axis: compact ? Axis.horizontal : Axis.vertical,
-                        onTap: _useSystem,
-                      );
-                final cards = [
-                  if (system != null && !compact) system,
-                  for (final (i, option) in themeSeeds.indexed)
-                    _SchemeCard(
-                      label: option.label,
-                      scheme: _seedSchemes[i],
-                      selected: option.color.toARGB32() == seed,
-                      onTap: () => _useSeed(option.color),
+            final system = systemScheme == null
+                ? null
+                : _SchemeCard(
+                    label: systemSchemeLabel,
+                    scheme: systemScheme,
+                    selected: provider.useDynamicColor,
+                    axis: compact ? Axis.horizontal : Axis.vertical,
+                    onTap: _useSystem,
+                  );
+            final cards = [
+              if (system != null && !compact) system,
+              for (final (i, option) in themeSeeds.indexed)
+                _SchemeCard(
+                  label: option.label,
+                  scheme: _seedSchemes[i],
+                  selected: option.color.toARGB32() == seed,
+                  onTap: () => _useSeed(option.color),
+                ),
+            ];
+            return Column(
+              spacing: _gap,
+              children: [
+                if (system != null && compact)
+                  SizedBox(height: 88 + labelGrowth, child: system),
+                for (var row = 0; row < cards.length; row += columns)
+                  SizedBox(
+                    height: height,
+                    child: Row(
+                      spacing: _gap,
+                      children: [
+                        for (var i = row; i < row + columns; i++)
+                          Expanded(
+                            child: i < cards.length
+                                ? cards[i]
+                                : const SizedBox.shrink(),
+                          ),
+                      ],
                     ),
-                ];
-                return Column(
-                  spacing: _gap,
-                  children: [
-                    if (system != null && compact)
-                      SizedBox(height: 88 + labelGrowth, child: system),
-                    for (var row = 0; row < cards.length; row += columns)
-                      SizedBox(
-                        height: height,
-                        child: Row(
-                          spacing: _gap,
-                          children: [
-                            for (var i = row; i < row + columns; i++)
-                              Expanded(
-                                child: i < cards.length
-                                    ? cards[i]
-                                    : const SizedBox.shrink(),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ),
+                  ),
+              ],
+            );
+          },
         ),
-      ),
+      ],
     );
   }
 }

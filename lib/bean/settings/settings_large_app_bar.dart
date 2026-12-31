@@ -1,7 +1,7 @@
-import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/appbar/drag_to_move_bar.dart';
 import 'package:kazumi/bean/appbar/sys_app_bar.dart';
+import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/widget/embedded_native_control_area.dart';
 import 'package:kazumi/services/platform/desktop_window_config.dart';
 import 'package:kazumi/utils/device.dart';
@@ -34,7 +34,7 @@ class SettingsLargeAppBar extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    final scope = SettingsPaneScope.maybeOf(context);
+    final scope = SettingsPaneScope.of(context);
     final embedded = scope?.embedded ?? false;
     final showBack = scope?.hasBackButton(context) ?? true;
     final showClose =

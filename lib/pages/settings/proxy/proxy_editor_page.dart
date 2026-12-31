@@ -1,7 +1,7 @@
-import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_detail_actions.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
+import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/network/proxy_utils.dart';
 import 'package:kazumi/services/network/proxy_manager.dart';
@@ -88,43 +88,36 @@ class _ProxyEditorPageState extends State<ProxyEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsDetailScaffold(
-      title: const Text('代理配置'),
-      actions: settingsDetailActions(context),
-      body: Form(
-        key: _formKey,
-        child: SettingsList(
-          maxWidth: 1000,
-          sections: [
-            SettingsSection(
-              tiles: [
-                SettingsTile.textField(
-                  controller: urlController,
-                  title: const Text('代理地址'),
-                  hintText: 'http://127.0.0.1:7890',
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.next,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return '请输入代理地址';
-                    }
-                    if (!ProxyUtils.isValidProxyUrl(value)) {
-                      return '格式错误，请使用 http://host:port 格式';
-                    }
-                    return null;
-                  },
-                ),
-                SettingsTile.textField(
-                  controller: testUrlController,
-                  title: const Text('测试地址'),
-                  hintText: 'https://www.google.com',
-                  keyboardType: TextInputType.url,
-                ),
-              ],
-            ),
-          ],
+    return SettingsListPage(
+      title: '代理配置',
+      sections: [
+        Form(
+          key: _formKey,
+          child: SettingsSection(
+            tiles: [
+              _ProxyField(
+                controller: urlController,
+                label: '代理地址',
+                hint: 'http://127.0.0.1:7890',
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return '请输入代理地址';
+                  }
+                  if (!ProxyUtils.isValidProxyUrl(value)) {
+                    return '格式错误，请使用 http://host:port 格式';
+                  }
+                  return null;
+                },
+              ),
+              _ProxyField(
+                controller: testUrlController,
+                label: '测试地址',
+                hint: 'https://www.google.com',
+              ),
+            ],
+          ),
         ),
-      ),
+      ],
       floatingActionButton: FloatingActionButton.extended(
         onPressed: saveAndTest,
         icon: const Icon(Icons.save),
@@ -132,4 +125,30 @@ class _ProxyEditorPageState extends State<ProxyEditorPage> {
       ),
     );
   }
+}
+
+class _ProxyField extends StatelessWidget {
+  const _ProxyField({
+    required this.controller,
+    required this.label,
+    required this.hint,
+    this.validator,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String hint;
+  final FormFieldValidator<String>? validator;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+        controller: controller,
+        statesController: SplitListRow.statesOf(context),
+        validator: validator,
+        errorBuilder: (context, message) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(message),
+        ),
+        decoration: splitListFieldDecoration(label: label, hint: hint),
+      );
 }

@@ -72,7 +72,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
         scrolledUnderElevation: 0.0,
         notificationPredicate: notificationPredicate,
         bottom: bottom,
-        titleSpacing: titleSpacing ?? (appBarLeading != null ? 0 : null),
+        titleSpacing: titleSpacing,
         title: title != null
             ? EmbeddedNativeControlArea(
                 requireOffset: needTopOffset,

@@ -1,35 +1,25 @@
-import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
+import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
 import 'package:kazumi/modules/danmaku/danmaku_ch_convert.dart';
 import 'package:kazumi/services/storage/storage.dart';
 
 extension _ConversionLabel on DanmakuChConvert {
   String get label => switch (this) {
-        DanmakuChConvert.none => '不转换',
-        DanmakuChConvert.simplified => '转为简体',
-        DanmakuChConvert.traditional => '转为繁体',
-      };
+    DanmakuChConvert.none => '不转换',
+    DanmakuChConvert.simplified => '转为简体',
+    DanmakuChConvert.traditional => '转为繁体',
+  };
 }
 
-class DanmakuChConvertTile extends AbstractSettingsTile {
+class DanmakuChConvertTile extends StatefulWidget {
   const DanmakuChConvertTile({super.key});
 
   @override
-  Widget build(BuildContext context) => const _DanmakuChConvertTileContent();
+  State<DanmakuChConvertTile> createState() => _DanmakuChConvertTileState();
 }
 
-class _DanmakuChConvertTileContent extends StatefulWidget {
-  const _DanmakuChConvertTileContent();
-
-  @override
-  State<_DanmakuChConvertTileContent> createState() =>
-      _DanmakuChConvertTileContentState();
-}
-
-class _DanmakuChConvertTileContentState
-    extends State<_DanmakuChConvertTileContent> {
+class _DanmakuChConvertTileState extends State<DanmakuChConvertTile> {
   late final _settingsChanges = GStorage.watchSettings([
     SettingsKeys.danmakuChConvert,
   ]);
@@ -57,9 +47,9 @@ class _DanmakuChConvertTileContentState
         final mode = DanmakuChConvert.fromValue(
           GStorage.getSetting(SettingsKeys.danmakuChConvert),
         );
-        return SettingsOptionTile<DanmakuChConvert>(
-          title: '简繁转换',
-          description: '对已缓存的弹幕无效',
+        return SettingsDropdownTile<DanmakuChConvert>(
+          title: const Text('简繁转换'),
+          description: const Text('对已缓存的弹幕无效'),
           enabled: !_saving,
           value: mode,
           options: {

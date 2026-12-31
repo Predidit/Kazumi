@@ -1,12 +1,11 @@
 import 'dart:io';
-import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
-import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
-import 'package:kazumi/bean/settings/color_type.dart';
-import 'package:kazumi/bean/settings/settings_detail_actions.dart';
-import 'package:kazumi/bean/settings/theme_provider.dart';
 import 'package:kazumi/services/storage/storage.dart';
+import 'package:kazumi/bean/settings/theme_provider.dart';
+import 'package:kazumi/bean/settings/color_type.dart';
+import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/utils/device.dart';
 
 class ThemeSettingsPage extends StatefulWidget {
@@ -17,12 +16,6 @@ class ThemeSettingsPage extends StatefulWidget {
 }
 
 class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
-  static const Map<String, String> _themeModeOptions = {
-    'system': '跟随系统',
-    'light': '浅色',
-    'dark': '深色',
-  };
-
   Future<void> _update<T>(SettingKey<T> key, T value) async {
     final provider = context.read<ThemeProvider>();
     await GStorage.putSetting(key, value);
@@ -47,73 +40,67 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ThemeProvider>();
-    final themeMode = GStorage.getSetting(SettingsKeys.themeMode);
     final oledEnhance = GStorage.getSetting(SettingsKeys.oledEnhance);
     final useSystemFont = GStorage.getSetting(SettingsKeys.useSystemFont);
     final showWindowButton = GStorage.getSetting(SettingsKeys.showWindowButton);
-    return SettingsDetailScaffold(
-      title: const Text('外观'),
-      actions: settingsDetailActions(context),
-      body: SettingsList(
-        maxWidth: 1000,
-        sections: [
-          SettingsSection(
-            tiles: [
-              SettingsOptionTile<String>(
-                title: '深色模式',
-                value: themeMode,
-                options: _themeModeOptions,
-                fallbackLabel: '跟随系统',
-                onChanged: (value) => _update(SettingsKeys.themeMode, value),
-              ),
-              SettingsTile.switchTile(
-                onToggle: (value) =>
-                    _update(SettingsKeys.oledEnhance, value ?? !oledEnhance),
-                title: const Text('OLED 优化'),
-                description: const Text('深色模式下使用纯黑背景'),
-                initialValue: oledEnhance,
-              ),
-              SettingsTile.navigation(
-                onPressed: (_) => context.pushNamed('/settings/theme/color'),
-                title: const Text('配色方案'),
-                value: Text(_schemeLabel(provider)),
-              ),
-            ],
+    return SettingsListPage(title: '外观', sections: [
+      SettingsSection(
+        tiles: [
+          SettingsDropdownTile<String>(
+            title: const Text('深色模式'),
+            value: GStorage.getSetting(SettingsKeys.themeMode),
+            fallbackLabel: '跟随系统',
+            options: const {'system': '跟随系统', 'light': '浅色', 'dark': '深色'},
+            onChanged: (value) => _update(SettingsKeys.themeMode, value),
           ),
-          SettingsSection(
-            title: const Text('显示'),
-            tiles: [
-              SettingsTile.switchTile(
-                onToggle: (value) => _update(
-                    SettingsKeys.useSystemFont, value ?? !useSystemFont),
-                title: const Text('使用系统字体'),
-                description: const Text('关闭后使用 MI Sans'),
-                initialValue: useSystemFont,
-              ),
-              if (Platform.isAndroid)
-                SettingsTile.navigation(
-                  onPressed: (_) async {
-                    await context.pushNamed('/settings/theme/display');
-                    if (mounted) setState(() {});
-                  },
-                  title: const Text('屏幕帧率'),
-                  value: Text(_refreshRateLabel),
-                ),
-              if (isDesktop())
-                SettingsTile.switchTile(
-                  onToggle: (value) async {
-                    await GStorage.putSetting(SettingsKeys.showWindowButton,
-                        value ?? !showWindowButton);
-                    if (mounted) setState(() {});
-                  },
-                  title: const Text('使用系统标题栏'),
-                  description: const Text('重启应用生效'),
-                  initialValue: showWindowButton,
-                ),
-            ],
+          SettingsTile.switchTile(
+            onToggle: (value) =>
+                _update(SettingsKeys.oledEnhance, value ?? !oledEnhance),
+            title: const Text('OLED 优化'),
+            description: const Text('深色模式下使用纯黑背景'),
+            initialValue: oledEnhance,
+          ),
+          SettingsTile(
+            onPressed: (_) => context.pushNamed('/settings/theme/color'),
+            title: const Text('配色方案'),
+            value: Text(_schemeLabel(provider)),
+            trailing: const Icon(Icons.chevron_right_rounded),
           ),
         ],
       ),
-    );
+      SettingsSection(
+        title: const Text('显示'),
+        tiles: [
+          SettingsTile.switchTile(
+            onToggle: (value) =>
+                _update(SettingsKeys.useSystemFont, value ?? !useSystemFont),
+            title: const Text('使用系统字体'),
+            description: const Text('关闭后使用 MI Sans'),
+            initialValue: useSystemFont,
+          ),
+          if (Platform.isAndroid)
+            SettingsTile(
+              onPressed: (_) async {
+                await context.pushNamed('/settings/theme/display');
+                if (mounted) setState(() {});
+              },
+              title: const Text('屏幕帧率'),
+              value: Text(_refreshRateLabel),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
+          if (isDesktop())
+            SettingsTile.switchTile(
+              onToggle: (value) async {
+                await GStorage.putSetting(
+                    SettingsKeys.showWindowButton, value ?? !showWindowButton);
+                if (mounted) setState(() {});
+              },
+              title: const Text('使用系统标题栏'),
+              description: const Text('重启应用生效'),
+              initialValue: showWindowButton,
+            ),
+        ],
+      ),
+    ]);
   }
 }

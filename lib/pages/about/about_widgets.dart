@@ -1,9 +1,9 @@
-import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 
 void _showMessage(BuildContext context, String message) {
@@ -42,46 +42,44 @@ class AboutContent extends StatelessWidget {
       );
 }
 
-SettingsTile aboutLinkTile(
-  BuildContext context, {
-  required IconData icon,
-  required String title,
-  String? subtitle,
-  String? url,
-  String? route,
-}) {
-  assert((url != null) != (route != null));
-  final colorScheme = Theme.of(context).colorScheme;
-  return SettingsTile.navigation(
-    leading: Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: colorScheme.secondaryContainer,
-        shape: BoxShape.circle,
-      ),
-      child: Icon(
-        icon,
-        size: 24,
-        color: colorScheme.onSecondaryContainer,
-      ),
-    ),
-    title: Text(title),
-    description: subtitle == null ? null : Text(subtitle),
-    trailing: url != null
-        ? Semantics(
-            link: true,
-            child: Icon(
-              Icons.open_in_new_rounded,
-              size: 20,
-              semanticLabel: '外部链接',
-              color: colorScheme.onSurfaceVariant,
-            ),
-          )
-        : null,
-    onPressed: (context) =>
-        url != null ? openAboutLink(context, url) : context.pushNamed(route!),
-  );
+class AboutLinkTile extends StatelessWidget {
+  const AboutLinkTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required String url,
+    this.subtitle,
+  })  : _url = url,
+        _route = null;
+
+  const AboutLinkTile.route({
+    super.key,
+    required this.icon,
+    required this.title,
+    required String route,
+    this.subtitle,
+  })  : _route = route,
+        _url = null;
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final String? _url;
+  final String? _route;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        link: _url != null,
+        child: SettingsCategoryTile(
+          icon: icon,
+          title: title,
+          description: subtitle,
+          external: _url != null,
+          onTap: () => _url != null
+              ? openAboutLink(context, _url)
+              : context.pushNamed(_route!),
+        ),
+      );
 }
 
 class CheckUpdateButton extends StatefulWidget {

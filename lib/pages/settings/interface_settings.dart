@@ -1,8 +1,7 @@
-import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
-import 'package:kazumi/bean/settings/settings_detail_actions.dart';
+import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/modules/collect/collect_layout.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
@@ -62,60 +61,49 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsDetailScaffold(
-      title: const Text('界面'),
-      actions: settingsDetailActions(context),
-      body: SettingsList(
-        maxWidth: 1000,
-        sections: [
-          SettingsSection(
-            tiles: [
-              SettingsOptionTile<String>(
-                title: '启动页面',
-                value: defaultPage,
-                options: defaultPageMap,
-                fallbackLabel: '推荐',
-                onChanged: updateDefaultPage,
-              ),
-              SettingsOptionTile<CollectLayout>(
-                title: '追番默认布局',
-                description: '页面内切换不影响此设置',
-                enabled: !_savingCollectLayout,
-                value: _defaultCollectLayout,
-                options: {
-                  for (final layout in CollectLayout.values)
-                    layout: layout.label,
-                },
-                onChanged: _updateDefaultCollectLayout,
-              ),
-              SettingsTile.switchTile(
-                onToggle: (value) async {
-                  showRating = value ?? !showRating;
-                  await GStorage.putSetting(
-                      SettingsKeys.showRating, showRating);
-                  setState(() {});
-                },
-                title: const Text('显示评分'),
-                description: const Text('概览与番剧列表'),
-                initialValue: showRating,
-              ),
-              if (isDesktop())
-                SettingsOptionTile<int>(
-                  title: '关闭窗口时',
-                  value: _exitBehavior,
-                  options: {
-                    for (var i = 0; i < _exitBehaviorTitles.length; i++)
-                      i: _exitBehaviorTitles[i],
-                  },
-                  onChanged: (value) {
-                    setState(() => _exitBehavior = value);
-                    GStorage.putSetting(SettingsKeys.exitBehavior, value);
-                  },
-                ),
-            ],
+    return SettingsListPage(title: '界面', sections: [
+      SettingsSection(tiles: [
+        SettingsDropdownTile<String>(
+          title: const Text('启动页面'),
+          value: defaultPage,
+          options: defaultPageMap,
+          fallbackLabel: '推荐',
+          onChanged: updateDefaultPage,
+        ),
+        SettingsDropdownTile<CollectLayout>(
+          title: const Text('追番默认布局'),
+          description: const Text('页面内切换不影响此设置'),
+          enabled: !_savingCollectLayout,
+          value: _defaultCollectLayout,
+          options: {
+            for (final layout in CollectLayout.values) layout: layout.label,
+          },
+          onChanged: _updateDefaultCollectLayout,
+        ),
+        SettingsTile.switchTile(
+          onToggle: (value) async {
+            showRating = value ?? !showRating;
+            await GStorage.putSetting(SettingsKeys.showRating, showRating);
+            setState(() {});
+          },
+          title: const Text('显示评分'),
+          description: const Text('概览与番剧列表'),
+          initialValue: showRating,
+        ),
+        if (isDesktop())
+          SettingsDropdownTile<int>(
+            title: const Text('关闭窗口时'),
+            value: _exitBehavior,
+            options: {
+              for (var i = 0; i < _exitBehaviorTitles.length; i++)
+                i: _exitBehaviorTitles[i],
+            },
+            onChanged: (value) {
+              setState(() => _exitBehavior = value);
+              GStorage.putSetting(SettingsKeys.exitBehavior, value);
+            },
           ),
-        ],
-      ),
-    );
+      ]),
+    ]);
   }
 }

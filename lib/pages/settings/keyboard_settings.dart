@@ -1,11 +1,8 @@
-import 'dart:math' as math;
-
-import 'package:card_settings_ui/card_settings_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_detail_actions.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/constants.dart';
 
@@ -206,7 +203,6 @@ class _KeyboardSettingsPageState extends State<KeyboardSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final groups = displayGroups;
     return FocusScope(
       autofocus: true,
       child: Focus(
@@ -226,63 +222,49 @@ class _KeyboardSettingsPageState extends State<KeyboardSettingsPage> {
           final handled = handleShortcutInput(rawKey);
           return handled ? KeyEventResult.handled : KeyEventResult.ignored;
         },
-        child: SettingsDetailScaffold(
-          title: const Text('操作'),
-          subtitle: const Text('点按标签，再按新按键即可修改'),
-          actions: settingsDetailActions(context, [
-            IconButton(
-              icon: const Icon(Icons.settings_backup_restore_rounded),
-              tooltip: '恢复默认',
-              onPressed: restoreDefaults,
-            ),
-          ]),
-          body: LayoutBuilder(
-            builder: (context, constraints) {
-              final cardWidth = math.min(constraints.maxWidth, 1000.0) - 32.0;
-              final maxTrailingWidth = math.max(120.0, cardWidth - 148.0);
-              return SettingsList(
-                maxWidth: 1000,
-                sections: [
-                  for (final group in groups)
-                    SettingsSection(
-                      title: group.title == null ? null : Text(group.title!),
-                      tiles: [
-                        for (final func in group.functions)
-                          _buildShortcutTile(func, maxTrailingWidth),
-                      ],
-                    ),
+        child: SettingsListPage(
+          title: '操作',
+          subtitle: '点按标签，再按新按键即可修改',
+          onReset: restoreDefaults,
+          sections: [
+            for (final group in displayGroups)
+              SettingsSection(
+                title: group.title == null ? null : Text(group.title!),
+                tiles: [
+                  for (final func in group.functions) _buildShortcutRow(func),
                 ],
-              );
-            },
-          ),
+              ),
+          ],
         ),
       ),
     );
   }
 
-  AbstractSettingsTile _buildShortcutTile(
-    String func,
-    double maxTrailingWidth,
-  ) {
+  Widget _buildShortcutRow(String func) {
     final keys = shortcuts[func]!;
 
-    return SettingsTile(
-      title: Text(shortcutsChineseName[func] ?? func),
-      trailing: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxTrailingWidth),
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (int i = 0; i < keys.length; i++) _buildKeyCap(func, keys, i),
-              _AddKeyButton(onTap: () => onAddKey(func)),
-            ],
+    return SettingsTileFrame(
+      child: Row(
+        children: [
+          Text(
+            shortcutsChineseName[func] ?? func,
+            style: Theme.of(context).textTheme.bodyLarge,
           ),
-        ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (int i = 0; i < keys.length; i++)
+                  _buildKeyCap(func, keys, i),
+                _AddKeyButton(onTap: () => onAddKey(func)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

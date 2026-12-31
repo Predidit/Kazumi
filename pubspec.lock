@@ -235,14 +235,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.3.3"
-  card_settings_ui:
-    dependency: "direct main"
-    description:
-      name: card_settings_ui
-      sha256: "10988db9c3db4f5b4b873f21d91d7fdd26767d4670cd526e8e8b78ffa816aa24"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.1.0"
   characters:
     dependency: transitive
     description:

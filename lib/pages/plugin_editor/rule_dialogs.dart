@@ -48,7 +48,7 @@ Future<void> showRuleShareDialog(BuildContext context, Plugin plugin) async {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                color: Theme.of(context).colorScheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(16)),
             constraints: const BoxConstraints(maxHeight: 180),
             child: SingleChildScrollView(

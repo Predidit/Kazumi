@@ -352,7 +352,7 @@ class _PluginCatalogViewState extends State<PluginCatalogView> {
     final text = Theme.of(context).textTheme;
     return Material(
       key: ValueKey(item.name),
-      color: colors.surfaceContainerLow,
+      color: colors.surfaceContainer,
       borderRadius: BorderRadius.circular(20),
       child: Padding(
         padding: const EdgeInsets.all(16),

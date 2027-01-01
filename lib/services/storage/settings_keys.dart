@@ -378,6 +378,11 @@ class SettingsKeys {
     2,
     group: SettingGroup.interface,
   );
+  static const desktopWindowState = SettingKey<String>(
+    'desktopWindowState',
+    '',
+    group: SettingGroup.interface,
+  );
   static const playerDebugMode = SettingKey<bool>(
     _SettingBoxKey.playerDebugMode,
     false,
@@ -648,6 +653,7 @@ class SettingsKeys {
     showWindowButton,
     useDynamicColor,
     exitBehavior,
+    desktopWindowState,
     playerDebugMode,
     syncPlayEndPoint,
     syncPlayUserName,

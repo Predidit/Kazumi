@@ -50,6 +50,7 @@ dependencies:
   flutter_displaymode: ^0.7.0
 
   url_launcher: ^6.3.0
+  screen_retriever: ^0.2.0
   window_manager: ^0.5.1
   xpath_selector: ^3.0.2
   xpath_selector_html_parser: ^3.0.1

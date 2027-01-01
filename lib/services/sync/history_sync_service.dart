@@ -382,6 +382,8 @@ class HistorySyncService {
           eventFiles: [file],
           inMemoryEvents: const [],
         );
+      } on FileSystemException {
+        rethrow;
       } catch (e, stackTrace) {
         await onInvalidFile(file, e, stackTrace);
       }

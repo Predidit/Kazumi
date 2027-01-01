@@ -9,10 +9,11 @@ class Road {
   static ({int road, int episode})? locatePage(
     List<Road> roads,
     String page,
-    int preferredRoad,
-  ) {
+    int preferredRoad, {
+    String baseUrl = '',
+  }) {
     if (page.isEmpty) return null;
-    final key = episodeUrlKey(page);
+    final key = episodeUrlKey(normalizeEpisodeUrl(baseUrl, page));
     final matches = <({int road, int episode})>[];
     for (final (road, items) in roads.indexed) {
       for (final (index, url) in items.data.take(items.identifier.length).indexed) {

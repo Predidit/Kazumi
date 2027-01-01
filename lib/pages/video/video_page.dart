@@ -17,7 +17,6 @@ import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/navigation.dart';
 import 'package:kazumi/pages/download/download_controller.dart';
 import 'package:kazumi/pages/download/download_episode_sheet.dart';
-import 'package:kazumi/pages/history/history_controller.dart';
 import 'package:kazumi/pages/player/episode_comments_sheet.dart';
 import 'package:kazumi/pages/player/player_controller.dart';
 import 'package:kazumi/pages/player/player_item.dart';
@@ -32,7 +31,6 @@ import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/device.dart';
-import 'package:kazumi/utils/episode_url.dart';
 
 class VideoPage extends StatefulWidget {
   const VideoPage({
@@ -40,14 +38,12 @@ class VideoPage extends StatefulWidget {
     required this.args,
     required this.playerController,
     required this.videoPageController,
-    required this.historyController,
     required this.downloadController,
   });
 
   final VideoPlaybackArgs args;
   final PlayerController playerController;
   final VideoPageController videoPageController;
-  final HistoryController historyController;
   final DownloadController downloadController;
 
   @override
@@ -61,7 +57,6 @@ class _VideoPageState extends State<VideoPage>
   bool _didInitializePlayback = false;
   bool _awaitingEpisodeSelection = false;
   bool _isExiting = false;
-  HistoryController get historyController => widget.historyController;
   DownloadController get downloadController => widget.downloadController;
   bool showDebugLog = false;
   List<String> webviewLogLines = [];
@@ -167,13 +162,12 @@ class _VideoPageState extends State<VideoPage>
   }
 
   void _initOnlineMode(OnlineVideoPlaybackArgs args) {
-    final target = args.resumeFrom ??
-        historyController
-            .onlineHistory(args.bangumiItem, args.plugin.name, args.src)
-            ?.resumeTarget;
+    final target =
+        args.resumeFrom ?? videoPageController.onlineHistory?.resumeTarget;
     final match = target == null
         ? null
-        : Road.locatePage(args.roads, target.page, target.road);
+        : Road.locatePage(args.roads, target.page, target.road,
+            baseUrl: args.plugin.baseUrl);
     _awaitingEpisodeSelection = target != null && match == null;
     if (match != null) {
       videoPageController.resetEpisodeState(
@@ -491,32 +485,13 @@ class _VideoPageState extends State<VideoPage>
   }
 
   Widget get episodePanel => Observer(builder: (context) {
-        final downloads = <String, DownloadEpisode>{};
-        if (!videoPageController.isOfflineMode) {
-          final sourceKey = DownloadRecord.keyFor(
-            videoPageController.bangumiItem.id,
-            videoPageController.currentPlugin.name,
-            videoPageController.src,
-          );
-          for (final record in downloadController.records) {
-            if (record.bangumiId != videoPageController.bangumiItem.id ||
-              record.pluginName != videoPageController.currentPlugin.name ||
-              (record.sourceId != null && record.key != sourceKey)) {
-              continue;
-            }
-            final isLegacy = record.sourceId == null;
-            for (final episode in record.episodes.values) {
-              if (episode.episodePageUrl.isEmpty) continue;
-              final pageKey = episodeUrlKey(episode.episodePageUrl);
-              // Prefer source-scoped entries over legacy ones regardless of record order.
-              if (isLegacy) {
-                downloads.putIfAbsent(pageKey, () => episode);
-              } else {
-                downloads[pageKey] = episode;
-              }
-            }
-          }
-        }
+        final downloads = videoPageController.isOfflineMode
+            ? const <String, DownloadEpisode>{}
+            : downloadController.episodesByPage(
+                videoPageController.bangumiItem.id,
+                videoPageController.currentPlugin.name,
+                videoPageController.src,
+              );
         return EpisodeSelectionPanel(
           key: _episodePanelKey,
           title: videoPageController.title,

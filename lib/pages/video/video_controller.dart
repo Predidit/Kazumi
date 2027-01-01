@@ -291,16 +291,29 @@ abstract class _VideoPageController with Store implements Disposable {
 
   void requestEpisodeSelection() => _failLoading('找不到原来观看的剧集，请重新选集');
 
+  // Migrated histories can still contain absolute source and page URLs.
+  History? get onlineHistory {
+    History? find(String source) =>
+        historyController.onlineHistory(bangumiItem, currentPlugin.name, source);
+    final relative = currentPlugin.sourceIdentity(src);
+    return find(src) ?? (relative == src ? null : find(relative));
+  }
+
   void _setOnlineHistoryIdentity(EpisodeRef episode) {
+    final previous = onlineHistory;
+    final page = episode.pageUrl;
     _playbackHistoryIdentity = PlaybackHistoryIdentity.online(
       bangumiItem: bangumiItem,
       pluginName: currentPlugin.name,
       episodeNumber: episode.historyEpisodeNumber,
       episodeTitle: episode.displayTitle,
       road: episode.originalRoadIndex,
-      onlineBangumiSrc: src,
+      onlineBangumiSrc: previous?.lastSrc ?? currentPlugin.sourceIdentity(src),
       sourceTitle: title,
-      episodePageUrl: episode.pageUrl,
+      episodePageUrl:
+          previous?.progresses.containsKey(History.pageSlot(page)) == true
+              ? page
+              : ruleRelativeUrl(currentPlugin.baseUrl, page),
     );
   }
 

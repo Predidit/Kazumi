@@ -255,6 +255,11 @@ class Plugin {
     return (await traceChapters(source, cancelToken: cancelToken)).roads;
   }
 
+  // API chapter sources are opaque identifiers, even when they look like URLs.
+  String sourceIdentity(String source) => chapterMode == RuleMode.xpath
+      ? ruleRelativeUrl(baseUrl, source)
+      : source;
+
   String buildFullUrl(String urlItem) {
     return normalizeEpisodeUrl(baseUrl, urlItem);
   }

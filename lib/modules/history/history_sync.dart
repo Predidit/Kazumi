@@ -650,12 +650,8 @@ class HistorySyncState {
       }
       itemVersions[entityKey] = event.version;
     }
+    // A newer watch must not lift the deletion barrier for older checkpoints.
     histories[entityKey] = current;
-    if (event.identityVersion == History.legacyIdentity) {
-      for (final key in legacyKeys) {
-        deletedVersions.remove(key);
-      }
-    }
   }
 
   void _applyDelete(HistorySyncEvent event) {
@@ -663,8 +659,17 @@ class HistorySyncState {
     if (rawEntityKey == null || !_isNewerThanClear(event.version)) {
       return;
     }
-    final entityKey = _canonicalExistingEntityKey(rawEntityKey);
+    final scoped = rawEntityKey.startsWith('v2::') ||
+        rawEntityKey.startsWith('archive::');
+    final entityKey =
+        scoped ? rawEntityKey : _canonicalExistingEntityKey(rawEntityKey);
     _discardOlder(entityKey, event.version);
+    final previous = deletedVersions[entityKey];
+    if (previous == null || event.version.compareTo(previous) > 0) {
+      deletedVersions[entityKey] = event.version;
+    }
+    if (scoped) return;
+
     // A v1 deletion predates per-source histories. Apply its original clock
     // to all matching migrated rows, regardless of checkpoint arrival order.
     for (final history in histories.values.toList()) {
@@ -677,10 +682,6 @@ class HistorySyncState {
       if (keys.contains(rawEntityKey)) {
         _discardOlder(history.key, event.version);
       }
-    }
-    final previous = deletedVersions[entityKey];
-    if (previous == null || event.version.compareTo(previous) > 0) {
-      deletedVersions[entityKey] = event.version;
     }
   }
 

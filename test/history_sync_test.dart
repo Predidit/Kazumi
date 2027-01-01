@@ -77,7 +77,7 @@ void main() {
     test('double-slash page keys survive repeated snapshot imports', () {
       const page = 'https://old.test//play/1-1.html?ref=1#ep';
       final key = episodeUrlKey(page);
-      expect(key, '/play/1-1.html?ref=1#ep');
+      expect(key, page);
       expect(episodeUrlKey(key), key);
       final row = season('/series', page, 100, 600000);
       var snapshot = checkpoint([row]);
@@ -387,7 +387,26 @@ void main() {
 
       expect(merged.histories, hasLength(1));
       expect(merged.histories.single.progresses.keys, [3]);
-      expect(merged.deletedVersions, isEmpty);
+      expect(merged.deletedVersions, contains(entityKey));
+    });
+
+    test('a v1 rewatch cannot revive a deleted season on another device', () {
+      final first = season('s1', '/one', 100, 10, version: 1);
+      final second = season('s2', '/two', 300, 20, version: 1);
+      final upgraded =
+          checkpoint([first]).importInto(HistorySyncSnapshot.empty());
+      final replay = HistorySyncMerger.merge(
+        snapshot: delete(checkpoint([first]), first.key, 200),
+        events: HistorySyncEvent.fromHistory(second).toList(),
+      );
+      final restored = HistorySyncSnapshot.fromJson(
+        jsonDecode(jsonEncode(replay.toJson())),
+      );
+      final late = restored.importInto(HistorySyncSnapshot.empty());
+      for (final merged in bothOrders(upgraded, late)) {
+        expect(merged.histories.single.lastSrc, 's2');
+        expect(merged.histories.single.lastProgress!.progress.inMilliseconds, 20);
+      }
     });
 
     test('legacy delete tombstone blocks older online upserts from snapshot',
@@ -422,7 +441,7 @@ void main() {
       expect(merged.deletedVersions, containsPair(legacyKey, deleteVersion));
     });
 
-    test('newer online upsert clears legacy delete tombstone', () {
+    test('newer online upsert keeps the legacy deletion barrier', () {
       final legacyKey = History.legacyKey('plugin', _item(1));
       final scopedKey = History.getKey('plugin', _item(1));
       final deleteVersion = HistorySyncVersion.of(
@@ -452,7 +471,7 @@ void main() {
       expect(merged.histories, hasLength(1));
       expect(merged.histories.single.key, scopedKey);
       expect(merged.histories.single.lastWatchEpisode, 2);
-      expect(merged.deletedVersions, isEmpty);
+      expect(merged.deletedVersions, containsPair(legacyKey, deleteVersion));
     });
 
     test('legacy delete tombstone does not block offline upserts', () {
@@ -1272,6 +1291,19 @@ void main() {
       expect(merged.histories, hasLength(1));
       expect(merged.histories.single.progresses, contains(2));
       expect(merged.histories.single.progresses, isNot(contains(1)));
+    });
+
+    test('missing local log aborts import instead of skipping its events', () async {
+      final root = await Directory.systemTemp.createTemp('kazumi_missing_');
+      addTearDown(() => root.delete(recursive: true));
+      await expectLater(
+        HistorySyncService().mergeRemoteEventFiles(
+          snapshot: HistorySyncSnapshot.empty(),
+          eventFiles: [File('${root.path}/missing.jsonl')],
+          onInvalidFile: (_, _, _) async => fail('Expected an I/O error'),
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
     });
 
     test('v1 cleanup requires a published import of the same bytes', () async {

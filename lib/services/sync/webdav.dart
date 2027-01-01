@@ -397,7 +397,7 @@ class WebDav {
     } catch (error) {
       // Do not overwrite an unreadable local checkpoint or mark an interrupted
       // v1 download as imported. Other devices can be retried on the next sync.
-      if (own || destination == null) rethrow;
+      if (error is FileSystemException || own || destination == null) rethrow;
       KazumiLogger().w('WebDav: cannot read $remotePath', error: error);
       return null;
     }
@@ -405,7 +405,9 @@ class WebDav {
       final snapshot = await service.readSnapshotFile(local);
       return destination == null ? snapshot : snapshot.importInto(destination);
     } catch (error, stackTrace) {
-      if (own && error is UnsupportedError) rethrow;
+      if (error is FileSystemException || (own && error is UnsupportedError)) {
+        rethrow;
+      }
       KazumiLogger().w(
         'WebDav: skipping invalid history snapshot $remotePath',
         error: error,

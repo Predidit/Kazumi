@@ -57,24 +57,29 @@ String normalizeEpisodeUrl(String baseUrl, String raw) {
   return normalized.toString();
 }
 
-/// Only for comparisons inside a rule. Keep the original URL for requests.
-/// A rule can change domains while paths, queries and fragments identify
-/// distinct source entries and episodes.
+/// Only links known to belong to the rule at capture time follow its domain.
+/// Keep external authorities and paths starting with // unambiguous.
+String ruleRelativeUrl(String baseUrl, String url) {
+  final base = Uri.tryParse(baseUrl);
+  final link = Uri.tryParse(url);
+  if (base == null ||
+      !_isHttpScheme(base.scheme) ||
+      base.host.isEmpty ||
+      link == null ||
+      link.host != base.host ||
+      (link.hasScheme && !_isHttpScheme(link.scheme)) ||
+      link.hasPort != base.hasPort ||
+      (link.hasPort && link.port != base.port) ||
+      link.path.startsWith('//')) {
+    return url;
+  }
+  return (link.path.isEmpty ? '/' : link.path) +
+      (link.hasQuery ? '?${link.query}' : '') +
+      (link.hasFragment ? '#${link.fragment}' : '');
+}
+
+/// A stored absolute URL can belong to another site served by the same rule.
 String episodeUrlKey(String url) {
-  final uri = Uri.tryParse(url);
-  if (uri != null &&
-      uri.host.isNotEmpty &&
-      (_isHttpScheme(uri.scheme) || !uri.hasScheme)) {
-    url =
-        (uri.path.isEmpty ? '/' : uri.path) +
-        (uri.hasQuery ? '?${uri.query}' : '') +
-        (uri.hasFragment ? '#${uri.fragment}' : '');
-  }
-  // Sync may feed a stored key back into this function. A leading // must
-  // not be interpreted as a new authority on that second pass.
-  if (url.startsWith('//')) {
-    url = url.replaceFirst(RegExp(r'^/+'), '/');
-  }
   int pathEnd = url.length;
   for (final separator in const ['?', '#']) {
     final index = url.indexOf(separator);
@@ -91,11 +96,13 @@ String episodeUrlKey(String url) {
 /// Do not rewrite other sites, opaque API identifiers, or relative links.
 String? chapterSourceFallback(String source, String page, String baseUrl) {
   final old = Uri.tryParse(source);
+  final episode = Uri.tryParse(page);
   final base = Uri.tryParse(baseUrl);
   if (old == null ||
       old.host.isEmpty ||
       (old.hasScheme && !_isHttpScheme(old.scheme)) ||
-      old.host != Uri.tryParse(page)?.host ||
+      episode == null ||
+      old.authority != episode.authority ||
       base == null ||
       base.host.isEmpty ||
       !_isHttpScheme(base.scheme)) {

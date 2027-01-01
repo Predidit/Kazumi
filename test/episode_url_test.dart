@@ -1,7 +1,28 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kazumi/modules/roads/road_module.dart';
+import 'package:kazumi/modules/roads/source_entry.dart';
 import 'package:kazumi/utils/episode_url.dart';
 
 void main() {
+  test('同规则下独立站点与端口不串条目，原线路不能覆盖准确地址', () {
+    const base = 'https://a.test';
+    String source(String url) =>
+        SourceEntry.key(1, 'rule', ruleRelativeUrl(base, url));
+    expect(ruleRelativeUrl(base, '$base/play/1?q=a#b'), '/play/1?q=a#b');
+    expect(source('$base/show'), source('/show'));
+    for (final host in ['https://b.test', '$base:8443']) {
+      expect(source('$host/show'), isNot(source('$base/show')));
+      final roads = [
+        for (final site in [base, host])
+          Road(name: site, data: ['$site/play/1'], identifier: ['1']),
+      ];
+      expect(Road.locatePage(roads, '$host/play/1', 0, baseUrl: base),
+          (road: 1, episode: 1));
+      expect(Road.locatePage(roads, '/play/1', 1, baseUrl: base),
+          (road: 0, episode: 1));
+    }
+  });
+
   test('章节回退只在原站请求地址改变时重试', () {
     const base = 'https://new.test';
     const page = 'http://new.test/play/1';
@@ -9,7 +30,7 @@ void main() {
     expect(retry('http://new.test/show'), isNull);
     expect(retry('//new.test/show'), isNull);
     expect(retry('https://other.test/show'), isNull);
-    expect(retry('https://new.test:8443/show'), '$base/show');
+    expect(retry('https://new.test:8443/show'), isNull);
     expect(
       chapterSourceFallback(
         'http://old.test/show/?s=2#ep', 'http://old.test/1', base,

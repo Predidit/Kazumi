@@ -12,6 +12,7 @@ import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/repositories/history_repository.dart';
 import 'package:kazumi/services/storage/history_storage_coordinator.dart';
 import 'package:kazumi/services/storage/storage.dart';
+import 'package:kazumi/utils/episode_url.dart';
 
 void main() {
   late Directory tempDir;
@@ -252,9 +253,11 @@ void main() {
                   sourceTitle: season,
                   episodePageUrl: page),
               progress: Duration(seconds: seconds));
-      const old = 'http://old.test/season/1/';
-      const current = 'https://new.test/season/1';
-      await watch(old, 'http://old.test/a', 1, 600);
+      const before = 'http://old.test';
+      const after = 'https://new.test';
+      final old = ruleRelativeUrl(before, '$before/season/1/');
+      final current = ruleRelativeUrl(after, '$after/season/1');
+      await watch(old, ruleRelativeUrl(before, '$before/a'), 1, 600);
       await watch('/season/2', '/b', 1, 180);
       final second = repository.getHistory('sorani', item, source: '/season/2')!;
       expect(second.lastProgress!.progress.inSeconds, 180);
@@ -264,7 +267,8 @@ void main() {
         item, 'sorani', episode, source: current, episodePageUrl: page,
       );
       expect(find(1, '/inserted'), isNull);
-      expect(find(2, 'https://new.test/a/')?.progress.inSeconds, 600);
+      expect(find(2, ruleRelativeUrl(after, '$after/a/'))?.progress.inSeconds, 600);
+      expect(find(2, ruleRelativeUrl(after, '$before/a')), isNull);
       await watch(current, '/inserted', 1, 8);
       await watch(current, '/a/', 2, 610);
       final first = repository.getHistory('sorani', item, source: current)!;
@@ -276,10 +280,10 @@ void main() {
             data: ['/inserted', 'https://new.test/a'],
             identifier: ['New', 'Episode 1'])
       ];
-      expect(Road.locatePage(roads, first.episodePageUrl, 1),
+      expect(Road.locatePage(roads, first.episodePageUrl, 1, baseUrl: after),
           (road: 0, episode: 2));
       expect(Road.locatePage(roads, '/gone', 0), isNull);
-      expect(Road.locatePage([...roads, ...roads], '/a', 2), isNull);
+      expect(Road.locatePage([...roads, ...roads], '/a', 2, baseUrl: after), isNull);
       await repository.deleteHistory(second);
       await historiesBox.close();
       historiesBox = await Hive.openBox<History>('histories');

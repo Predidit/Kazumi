@@ -349,17 +349,23 @@ abstract class _DownloadController with Store {
 
   /// Legacy records have no source ID. Only an exact page match can link them
   /// to a download in the selected source.
-  Iterable<(String, DownloadEpisode)> _sourceEpisodes(
+  Iterable<(String, DownloadEpisode, String)> _sourceEpisodes(
     int bangumiId,
     String pluginName,
-    String sourceId,
-  ) sync* {
-    for (final source in <String?>[sourceId, null]) {
+    String sourceId, {
+    bool observe = false,
+  }) sync* {
+    final plugin = _findPlugin(pluginName);
+    final relative = plugin?.sourceIdentity(sourceId) ?? sourceId;
+    for (final source in <String?>{sourceId, relative, null}) {
       final key = DownloadRecord.keyFor(bangumiId, pluginName, source);
-      final record = _repository.getRecord(key);
+      final record =
+          observe ? getRecordSnapshot(key) : _repository.getRecord(key);
       if (record == null) continue;
       for (final episode in record.episodes.values) {
-        if (episode.episodePageUrl.isNotEmpty) yield (key, episode);
+        final page = episode.episodePageUrl;
+        if (page.isEmpty) continue;
+        yield (key, episode, episodeUrlKey(plugin?.buildFullUrl(page) ?? page));
       }
     }
   }
@@ -368,13 +374,27 @@ abstract class _DownloadController with Store {
       episode.status == DownloadStatus.completed ||
       DownloadStatus.isActive(episode.status);
 
+  Map<String, DownloadEpisode> episodesByPage(
+    int bangumiId,
+    String pluginName,
+    String sourceId,
+  ) {
+    final downloads = <String, DownloadEpisode>{};
+    for (final (_, episode, pageKey)
+        in _sourceEpisodes(bangumiId, pluginName, sourceId, observe: true)) {
+      downloads.putIfAbsent(pageKey, () => episode);
+    }
+    return downloads;
+  }
+
   Set<String> queuedPageKeys(
     int bangumiId,
     String pluginName,
     String sourceId,
   ) => {
-    for (final (_, episode) in _sourceEpisodes(bangumiId, pluginName, sourceId))
-      if (_isQueued(episode)) episodeUrlKey(episode.episodePageUrl),
+    for (final (_, episode, pageKey)
+        in _sourceEpisodes(bangumiId, pluginName, sourceId))
+      if (_isQueued(episode)) pageKey,
   };
 
   String? getLocalVideoPath(DownloadEpisode episode) =>
@@ -486,17 +506,20 @@ abstract class _DownloadController with Store {
     required String episodePageUrl,
   }) => _admissions.run(() async {
     if (episodePageUrl.isEmpty) return false;
-    final recordKey = DownloadRecord.keyFor(bangumiId, pluginName, sourceId);
-    final pageKey = episodeUrlKey(episodePageUrl);
+    final plugin = _findPlugin(pluginName);
+    final source = plugin?.sourceIdentity(sourceId) ?? sourceId;
+    final page = ruleRelativeUrl(plugin?.baseUrl ?? '', episodePageUrl);
+    final recordKey = DownloadRecord.keyFor(bangumiId, pluginName, source);
+    final pageKey = episodeUrlKey(plugin?.buildFullUrl(page) ?? page);
     (String, int)? retry;
-    for (final (key, episode)
+    for (final (key, episode, savedKey)
         in _sourceEpisodes(bangumiId, pluginName, sourceId)) {
-      if (episodeUrlKey(episode.episodePageUrl) != pageKey) continue;
+      if (savedKey != pageKey) continue;
       if (_isQueued(episode)) return false;
       retry ??= (key, episode.id);
     }
     if (retry case (final key, final id)) {
-      await retryDownload(recordKey: key, episodeId: id);
+      await retryDownload(recordKey: key, episodeId: id, reselected: true);
       return true;
     }
 
@@ -508,7 +531,7 @@ abstract class _DownloadController with Store {
           pluginName,
           {},
           DateTime.now(),
-          sourceId: sourceId,
+          sourceId: source,
           sourceTitle: sourceTitle,
         );
 
@@ -527,7 +550,7 @@ abstract class _DownloadController with Store {
       null,
       '',
       0,
-      episodePageUrl,
+      page,
       storageId: episodeId,
     );
 
@@ -540,7 +563,7 @@ abstract class _DownloadController with Store {
       bangumiId: bangumiId,
       pluginName: pluginName,
       episodeId: episodeId,
-      episodePageUrl: episodePageUrl,
+      episodePageUrl: page,
     ));
     _processResolveQueue();
     return true;
@@ -836,6 +859,7 @@ abstract class _DownloadController with Store {
   Future<void> retryDownload({
     required String recordKey,
     required int episodeId,
+    bool reselected = false,
   }) async {
     final record = _repository.getRecord(recordKey);
     if (record == null) return;
@@ -849,6 +873,13 @@ abstract class _DownloadController with Store {
       return;
     }
 
+    // A rule-relative page may now resolve on a new host. Retry failed or
+    // reselected pages there, but keep cached media for ordinary resumes.
+    final page = episode.episodePageUrl;
+    if ((reselected || episode.status == DownloadStatus.failed) &&
+        page.startsWith('/') && !page.startsWith('//')) {
+      episode.networkM3u8Url = '';
+    }
     if (episode.networkM3u8Url.isNotEmpty) {
       episode.status = DownloadStatus.downloading;
       episode.errorMessage = '';

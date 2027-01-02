@@ -93,6 +93,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
             min: 1,
             max: 5,
             divisions: 4,
+            showStops: true,
             valueLabel: '$parallelEpisodes 集',
             onChanged: (value) {
               setState(() => parallelEpisodes = value.toInt());
@@ -108,6 +109,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
             min: 1,
             max: 10,
             divisions: 9,
+            showStops: true,
             valueLabel: '$parallelSegments 个',
             onChanged: (value) {
               setState(() => parallelSegments = value.toInt());
@@ -138,7 +140,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
                         icon: const Icon(Icons.restore_rounded),
                         onPressed: _resetDownloadDirectory,
                       )
-                    : const Icon(Icons.chevron_right_rounded),
+                    : null,
             onPressed: (_) => _selectDownloadDirectory(),
           ),
           SettingsTile.switchTile(

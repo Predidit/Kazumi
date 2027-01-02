@@ -4,7 +4,7 @@ import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/bean/settings/theme_provider.dart';
 import 'package:kazumi/bean/settings/color_type.dart';
-import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
+import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/utils/device.dart';
 
@@ -16,8 +16,11 @@ class ThemeSettingsPage extends StatefulWidget {
 }
 
 class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
-  Future<void> _update<T>(SettingKey<T> key, T value) async {
-    final provider = context.read<ThemeProvider>();
+  Future<void> _update<T>(
+    ThemeProvider provider,
+    SettingKey<T> key,
+    T value,
+  ) async {
     await GStorage.putSetting(key, value);
     provider.refresh();
   }
@@ -46,16 +49,21 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
     return SettingsListPage(title: '外观', sections: [
       SettingsSection(
         tiles: [
-          SettingsDropdownTile<String>(
-            title: const Text('深色模式'),
+          SettingsOptionTile<String>(
+            title: '深色模式',
             value: GStorage.getSetting(SettingsKeys.themeMode),
             fallbackLabel: '跟随系统',
-            options: const {'system': '跟随系统', 'light': '浅色', 'dark': '深色'},
-            onChanged: (value) => _update(SettingsKeys.themeMode, value),
+            options: const [
+              SettingsOption(value: 'system', title: '跟随系统'),
+              SettingsOption(value: 'light', title: '浅色'),
+              SettingsOption(value: 'dark', title: '深色'),
+            ],
+            onChanged: (value) =>
+                _update(provider, SettingsKeys.themeMode, value),
           ),
           SettingsTile.switchTile(
-            onToggle: (value) =>
-                _update(SettingsKeys.oledEnhance, value ?? !oledEnhance),
+            onToggle: (value) => _update(
+                provider, SettingsKeys.oledEnhance, value ?? !oledEnhance),
             title: const Text('OLED 优化'),
             description: const Text('深色模式下使用纯黑背景'),
             initialValue: oledEnhance,
@@ -64,7 +72,6 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
             onPressed: (_) => context.pushNamed('/settings/theme/color'),
             title: const Text('配色方案'),
             value: Text(_schemeLabel(provider)),
-            trailing: const Icon(Icons.chevron_right_rounded),
           ),
         ],
       ),
@@ -72,8 +79,8 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
         title: const Text('显示'),
         tiles: [
           SettingsTile.switchTile(
-            onToggle: (value) =>
-                _update(SettingsKeys.useSystemFont, value ?? !useSystemFont),
+            onToggle: (value) => _update(
+                provider, SettingsKeys.useSystemFont, value ?? !useSystemFont),
             title: const Text('使用系统字体'),
             description: const Text('关闭后使用 MI Sans'),
             initialValue: useSystemFont,
@@ -86,7 +93,6 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
               },
               title: const Text('屏幕帧率'),
               value: Text(_refreshRateLabel),
-              trailing: const Icon(Icons.chevron_right_rounded),
             ),
           if (isDesktop())
             SettingsTile.switchTile(

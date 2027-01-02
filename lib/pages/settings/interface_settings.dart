@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
+import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/modules/collect/collect_layout.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -41,6 +41,7 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
 
   void updateDefaultPage(String page) {
     GStorage.putSetting(SettingsKeys.defaultStartupPage, page);
+    if (!mounted) return;
     setState(() {
       defaultPage = page;
     });
@@ -48,14 +49,16 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
 
   Future<void> _updateDefaultCollectLayout(CollectLayout layout) async {
     if (_savingCollectLayout || layout == _defaultCollectLayout) return;
-    setState(() => _savingCollectLayout = true);
+    _savingCollectLayout = true;
+    if (mounted) setState(() {});
     try {
       await GStorage.putSetting(SettingsKeys.defaultCollectLayout, layout.name);
       if (mounted) setState(() => _defaultCollectLayout = layout);
     } catch (_) {
       if (mounted) KazumiDialog.showToast(message: '追番默认布局保存失败，请重试');
     } finally {
-      if (mounted) setState(() => _savingCollectLayout = false);
+      _savingCollectLayout = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -63,21 +66,25 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
   Widget build(BuildContext context) {
     return SettingsListPage(title: '界面', sections: [
       SettingsSection(tiles: [
-        SettingsDropdownTile<String>(
-          title: const Text('启动页面'),
+        SettingsOptionTile<String>(
+          title: '启动页面',
           value: defaultPage,
-          options: defaultPageMap,
+          options: [
+            for (final entry in defaultPageMap.entries)
+              SettingsOption(value: entry.key, title: entry.value),
+          ],
           fallbackLabel: '推荐',
           onChanged: updateDefaultPage,
         ),
-        SettingsDropdownTile<CollectLayout>(
-          title: const Text('追番默认布局'),
+        SettingsOptionTile<CollectLayout>(
+          title: '追番默认布局',
           description: const Text('页面内切换不影响此设置'),
           enabled: !_savingCollectLayout,
           value: _defaultCollectLayout,
-          options: {
-            for (final layout in CollectLayout.values) layout: layout.label,
-          },
+          options: [
+            for (final layout in CollectLayout.values)
+              SettingsOption(value: layout, title: layout.label),
+          ],
           onChanged: _updateDefaultCollectLayout,
         ),
         SettingsTile.switchTile(
@@ -91,16 +98,16 @@ class _InterfaceSettingsPageState extends State<InterfaceSettingsPage> {
           initialValue: showRating,
         ),
         if (isDesktop())
-          SettingsDropdownTile<int>(
-            title: const Text('关闭窗口时'),
+          SettingsOptionTile<int>(
+            title: '关闭窗口时',
             value: _exitBehavior,
-            options: {
+            options: [
               for (var i = 0; i < _exitBehaviorTitles.length; i++)
-                i: _exitBehaviorTitles[i],
-            },
+                SettingsOption(value: i, title: _exitBehaviorTitles[i]),
+            ],
             onChanged: (value) {
-              setState(() => _exitBehavior = value);
               GStorage.putSetting(SettingsKeys.exitBehavior, value);
+              if (mounted) setState(() => _exitBehavior = value);
             },
           ),
       ]),

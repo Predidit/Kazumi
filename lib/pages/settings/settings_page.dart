@@ -230,58 +230,112 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 250);
+    final wideAppBar = SysAppBar(
+      title: const Text('设置'),
+      leading: BackButton(onPressed: _exitSettings),
+    );
+
     return LayoutBuilder(builder: (context, constraints) {
-      final wide = constraints.maxWidth > LayoutBreakpoint.compact['width']!;
+      final wide = constraints.maxWidth >= LayoutBreakpoint.compact['width']!;
       return NavigatorPopHandler<Object?>(
         onPopWithResult: (_) => _goBack(),
-        child: Scaffold(
-          appBar: wide
-              ? SysAppBar(
-                  title: const Text('设置'),
-                  leading: BackButton(onPressed: _exitSettings),
-                )
-              : null,
-          body: SafeArea(
-            top: false,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Keep the outlet at the same tree position on resize.
-                SizedBox(
-                  width: wide ? 280 : 0,
-                  child: Offstage(
-                    offstage: !wide,
-                    child: _SettingsRail(
-                      selectedPath: _selectedCategoryPath,
-                      onSelect: _replaceCategory,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: SettingsPaneScope(
-                    embedded: wide,
-                    showBackButton: _isSecondaryRoute,
-                    onBack: _goBack,
-                    child: NotificationListener<_SettingsCategorySelected>(
-                      onNotification: (notification) {
-                        _pushCategory(notification.path);
-                        return true;
-                      },
-                      child: Theme(
-                        data: Theme.of(context).copyWith(
-                          pageTransitionsTheme: settingsPageTransitionsTheme,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: wide ? 1.0 : 0.0),
+          duration: duration,
+          curve: Curves.easeInOutCubic,
+          builder: (context, t, bodyChild) {
+            final opacity = t.clamp(0.0, 1.0);
+            return Scaffold(
+              appBar: t > 0
+                  ? _AnimatedAppBar(factor: t, child: wideAppBar)
+                  : null,
+              body: SafeArea(
+                top: false,
+                bottom: false,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Keep the outlet at the same tree position on resize.
+                    Offstage(
+                      offstage: t == 0,
+                      child: ClipRect(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          widthFactor: t,
+                          child: Opacity(
+                            opacity: opacity,
+                            child: SizedBox(
+                              width: 280,
+                              height: double.infinity,
+                              child: _SettingsRail(
+                                selectedPath: _selectedCategoryPath,
+                                onSelect: _replaceCategory,
+                              ),
+                            ),
+                          ),
                         ),
-                        child: RouterOutlet(key: _outletKey),
                       ),
                     ),
-                  ),
+                    Expanded(child: bodyChild!),
+                  ],
                 ),
-              ],
+              ),
+            );
+          },
+          child: SettingsPaneScope(
+            embedded: wide,
+            showBackButton: _isSecondaryRoute,
+            onBack: _goBack,
+            child: NotificationListener<_SettingsCategorySelected>(
+              onNotification: (notification) {
+                _pushCategory(notification.path);
+                return true;
+              },
+              child: Theme(
+                data: Theme.of(context).copyWith(
+                  pageTransitionsTheme: settingsPageTransitionsTheme,
+                ),
+                child: RouterOutlet(key: _outletKey),
+              ),
             ),
           ),
         ),
       );
     });
+  }
+}
+
+class _AnimatedAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const _AnimatedAppBar({
+    required this.child,
+    required this.factor,
+  });
+
+  final PreferredSizeWidget child;
+  final double factor;
+
+  @override
+  Size get preferredSize =>
+      Size.fromHeight(child.preferredSize.height * factor);
+
+  @override
+  Widget build(BuildContext context) {
+    final fullHeight =
+        child.preferredSize.height + MediaQuery.paddingOf(context).top;
+    return ClipRect(
+      child: OverflowBox(
+        alignment: Alignment.bottomCenter,
+        minHeight: fullHeight,
+        maxHeight: fullHeight,
+        child: Opacity(
+          opacity: factor.clamp(0.0, 1.0),
+          child: child,
+        ),
+      ),
+    );
   }
 }
 
@@ -323,15 +377,21 @@ class _SettingsRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mediaPadding = MediaQuery.paddingOf(context);
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(4, 0, 0, 12),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          0,
+          4 + mediaPadding.top,
+          0,
+          16 + mediaPadding.bottom,
+        ),
         children: [
           for (final group in _settingsGroups) ...[
             if (group.title != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(28, 16, 28, 8),
+                padding: const EdgeInsetsDirectional.fromSTEB(28, 16, 20, 8),
                 child: SectionHeader(title: Text(group.title!)),
               ),
             for (final category in group.categories)
@@ -361,35 +421,42 @@ class _RailDestination extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
     final foreground = selected
         ? colorScheme.onSecondaryContainer
         : colorScheme.onSurfaceVariant;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: Material(
-        color: selected ? colorScheme.secondaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(28),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: 56,
-            child: Row(
-              children: [
-                const SizedBox(width: 16),
-                Icon(category.icon, size: 24, color: foreground),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    category.label,
-                    style: textTheme.labelLarge?.copyWith(color: foreground),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        child: Material(
+          color: selected ? colorScheme.secondaryContainer : Colors.transparent,
+          borderRadius: BorderRadius.circular(28),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: SizedBox(
+              height: 56,
+              child: Row(
+                children: [
+                  const SizedBox(width: 16),
+                  Icon(category.icon, size: 24, color: foreground),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      category.label,
+                      style: TextStyle(
+                        color: foreground,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 15,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-              ],
+                  const SizedBox(width: 16),
+                ],
+              ),
             ),
           ),
         ),

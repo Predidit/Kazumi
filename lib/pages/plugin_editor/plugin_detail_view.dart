@@ -303,7 +303,7 @@ class _Fact extends StatelessWidget {
         decoration: BoxDecoration(
           color: highlighted
               ? colors.primaryContainer
-              : colors.surfaceContainerLow,
+              : colors.surfaceContainer,
           borderRadius: BorderRadiusDirectional.horizontal(
             start: Radius.circular(first ? 16 : 4),
             end: Radius.circular(last ? 16 : 4),

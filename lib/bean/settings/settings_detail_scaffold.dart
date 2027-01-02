@@ -47,14 +47,15 @@ class SettingsDetailScaffold extends StatelessWidget {
     final PreferredSizeWidget appBar;
 
     if (scope != null && scope.embedded) {
+      final showBack = scope.hasBackButton(context);
       appBar = AppBar(
         backgroundColor: Colors.transparent,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
+        centerTitle: false,
         toolbarHeight: 64,
-        leading: scope.hasBackButton(context)
-            ? BackButton(onPressed: scope.onBack)
-            : null,
+        titleSpacing: showBack ? 0 : null,
+        leading: showBack ? BackButton(onPressed: scope.onBack) : null,
         title: title,
       );
     } else {

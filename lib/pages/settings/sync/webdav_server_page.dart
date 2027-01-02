@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_widgets.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
@@ -69,51 +70,55 @@ class _WebDavServerPageState extends State<WebDavServerPage> {
   }
 
   @override
-  Widget build(BuildContext context) => SyncPageScaffold(
-        title: 'WebDAV',
-        subtitle: '凭据仅保存在本机',
+  Widget build(BuildContext context) => PopScope(
         canPop: !_saving,
-        content: Form(
-          key: _formKey,
-          onChanged: () {
-            if (_error != null && !_saving) setState(() => _error = null);
-          },
-          child: SyncForm(
-            error: _error,
-            fields: [
-              SyncTextField(
-                controller: _url,
-                label: '地址',
-                hint: 'https://example.com/dav/',
-                enabled: !_saving,
-                keyboardType: TextInputType.url,
-                textInputAction: TextInputAction.next,
-                validator: _validateUrl,
+        child: SettingsListPage(
+          title: 'WebDAV',
+          subtitle: '凭据仅保存在本机',
+          sections: [
+            Form(
+              key: _formKey,
+              onChanged: () {
+                if (_error != null && !_saving) setState(() => _error = null);
+              },
+              child: SyncForm(
+                error: _error,
+                fields: [
+                  SyncTextField(
+                    controller: _url,
+                    label: '地址',
+                    hint: 'https://example.com/dav/',
+                    enabled: !_saving,
+                    keyboardType: TextInputType.url,
+                    textInputAction: TextInputAction.next,
+                    validator: _validateUrl,
+                  ),
+                  SyncTextField(
+                    controller: _username,
+                    label: '用户名',
+                    enabled: !_saving,
+                    textInputAction: TextInputAction.next,
+                  ),
+                  SyncTextField(
+                    controller: _password,
+                    label: '密码或应用授权码',
+                    secret: true,
+                    enabled: !_saving,
+                    onSubmitted: (_) => _save(),
+                  ),
+                ],
+                actions: [
+                  SyncActionButton(
+                    label: '连接并保存',
+                    icon: Icons.check_rounded,
+                    onPressed: _saving ? null : _save,
+                    primary: true,
+                    busy: _saving,
+                  ),
+                ],
               ),
-              SyncTextField(
-                controller: _username,
-                label: '用户名',
-                enabled: !_saving,
-                textInputAction: TextInputAction.next,
-              ),
-              SyncTextField(
-                controller: _password,
-                label: '密码或应用授权码',
-                secret: true,
-                enabled: !_saving,
-                onSubmitted: (_) => _save(),
-              ),
-            ],
-            actions: [
-              SyncActionButton(
-                label: '连接并保存',
-                icon: Icons.check_rounded,
-                onPressed: _saving ? null : _save,
-                primary: true,
-                busy: _saving,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
 }

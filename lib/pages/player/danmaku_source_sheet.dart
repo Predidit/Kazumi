@@ -598,13 +598,7 @@ class _SheetHeader extends StatelessWidget {
         children: [
           MaterialBottomSheetHeader(
             title: title,
-            leading: onBack == null
-                ? null
-                : IconButton(
-                    tooltip: '返回',
-                    onPressed: onBack,
-                    icon: const Icon(Icons.arrow_back),
-                  ),
+            leading: onBack == null ? null : BackButton(onPressed: onBack),
             onClose: onClose,
             compact: true,
           ),

@@ -124,6 +124,7 @@ class _DanmakuSettingsSheetState extends State<_DanmakuSettingsSheet> {
                     min: 0,
                     max: 1,
                     divisions: 8,
+                    showStops: true,
                     valueLabel: '${(_option.area * 100).round()}%',
                     onChanged: (value) {
                       _applyOption(_option.copyWith(area: value));
@@ -212,14 +213,12 @@ class _DanmakuSettingsSheetState extends State<_DanmakuSettingsSheet> {
                       normalizeDanmakuTimeOffset(GStorage.getSetting<double>(
                           SettingsKeys.danmakuTimeOffset)),
                     )),
-                    trailing: const Icon(Icons.chevron_right_rounded),
                     onPressed: (context) => Navigator.of(context)
                         .pop(_DanmakuSettingsDestination.timeOffset),
                   ),
                   SettingsTile(
                     title: const Text('屏蔽规则'),
                     description: const Text('关键词与正则表达式'),
-                    trailing: const Icon(Icons.chevron_right_rounded),
                     onPressed: (context) => Navigator.of(context)
                         .pop(_DanmakuSettingsDestination.shield),
                   ),

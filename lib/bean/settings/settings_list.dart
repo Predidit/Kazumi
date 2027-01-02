@@ -1,10 +1,20 @@
 import 'package:flutter/material.dart';
 
 import 'package:kazumi/bean/settings/settings_large_app_bar.dart';
-import 'package:kazumi/bean/widget/content_section.dart';
 import 'package:kazumi/bean/widget/split_list_row.dart';
 
 enum _TileKind { plain, toggle, radio }
+
+// Material 3 Expressive list layout tokens.
+const double _tileMinHeight = 72;
+const double _tileHorizontalPadding = 16;
+const double _tileVerticalPadding = 10;
+const double _tileBetweenSpace = 12;
+const double _tileIconSize = 24;
+const double _disabledOpacity = 0.38;
+const double _switchWidth = 52;
+const double _switchHeight = 32;
+const double _sliderHandleWidth = 4;
 
 class SettingsListPage extends StatelessWidget {
   const SettingsListPage({
@@ -34,14 +44,17 @@ class SettingsListPage extends StatelessWidget {
               ),
           ]),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
             sliver: SliverList.separated(
               itemCount: sections.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 24),
+              separatorBuilder: (_, _) => const SizedBox(height: 16),
               itemBuilder: (context, index) => Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 1000),
-                  child: sections[index],
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: sections[index],
+                  ),
                 ),
               ),
             ),
@@ -57,31 +70,47 @@ class SettingsSection extends StatelessWidget {
     required this.tiles,
     this.title,
     this.bottomInfo,
+    this.selectedIndex,
   });
 
   final List<Widget> tiles;
   final Widget? title;
   final Widget? bottomInfo;
+  final int? selectedIndex;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (title != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: SectionHeader(title: title!),
+            padding: const EdgeInsets.all(10),
+            child: Semantics(
+              header: true,
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colorScheme.onPrimaryContainer,
+                  fontWeight: FontWeight.w500,
+                ),
+                child: title!,
+              ),
+            ),
           ),
-        SplitListGroup(children: tiles),
+        SplitListGroup(selectedIndex: selectedIndex, children: tiles),
         if (bottomInfo != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.all(10),
             child: DefaultTextStyle.merge(
-              style: textTheme.bodySmall
-                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: 13,
+                color: theme.hintColor,
+                fontWeight: FontWeight.w500,
+              ),
               child: bottomInfo!,
             ),
           ),
@@ -108,6 +137,14 @@ class SettingsRadioSection<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    int? selectedIndex;
+    for (int i = 0; i < tiles.length; i++) {
+      final tile = tiles[i];
+      if (tile is SettingsTile<T> && tile.isRadioSelected(groupValue)) {
+        selectedIndex = i;
+        break;
+      }
+    }
     return RadioGroup<T>(
       groupValue: groupValue,
       onChanged: onChanged,
@@ -115,13 +152,14 @@ class SettingsRadioSection<T> extends StatelessWidget {
         title: title,
         tiles: tiles,
         bottomInfo: bottomInfo,
+        selectedIndex: selectedIndex,
       ),
     );
   }
 }
 
 Color _disabledOn(BuildContext context) =>
-    Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38);
+    Theme.of(context).colorScheme.onSurface.withValues(alpha: _disabledOpacity);
 
 class SettingsTileFrame extends StatelessWidget {
   const SettingsTileFrame({
@@ -135,9 +173,12 @@ class SettingsTileFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
-        constraints: BoxConstraints(minHeight: twoLine ? 72 : 56),
+        constraints: const BoxConstraints(minHeight: _tileMinHeight),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: _tileHorizontalPadding,
+            vertical: _tileVerticalPadding,
+          ),
           child: child,
         ),
       );
@@ -159,20 +200,22 @@ class _TileLabel extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final disabled = enabled ? null : _disabledOn(context);
+    final titleColor =
+        disabled ?? SplitListRow.contentColorOf(context, colorScheme.onSurface);
+    final descColor = disabled ??
+        SplitListRow.contentColorOf(context, colorScheme.onSurfaceVariant);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DefaultTextStyle.merge(
-          style: textTheme.bodyLarge
-              ?.copyWith(color: disabled ?? colorScheme.onSurface),
+          style: textTheme.bodyLarge?.copyWith(color: titleColor),
           child: title,
         ),
         if (description != null)
           DefaultTextStyle.merge(
-            style: textTheme.bodyMedium
-                ?.copyWith(color: disabled ?? colorScheme.onSurfaceVariant),
+            style: textTheme.bodyMedium?.copyWith(color: descColor),
             child: description!,
           ),
       ],
@@ -187,15 +230,20 @@ class _TileValue extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) => DefaultTextStyle.merge(
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: enabled
-              ? Theme.of(context).colorScheme.onSurfaceVariant
-              : _disabledOn(context),
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-        child: child,
-      );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = enabled
+        ? SplitListRow.contentColorOf(
+            context, theme.colorScheme.onSurfaceVariant)
+        : _disabledOn(context);
+    return DefaultTextStyle.merge(
+      style: theme.textTheme.labelLarge?.copyWith(
+        color: color,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      child: child,
+    );
+  }
 }
 
 class SettingsCategoryTile extends StatelessWidget {
@@ -220,24 +268,26 @@ class SettingsCategoryTile extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       statesController: SplitListRow.statesOf(context),
+      mouseCursor: SystemMouseCursors.click,
+      overlayColor: splitListOverlayColor(colorScheme.onSurface),
       child: SettingsTileFrame(
         twoLine: description != null,
         child: Row(
           children: [
             Container(
-              width: 36,
-              height: 36,
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
                 color: colorScheme.secondaryContainer,
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 icon,
-                size: 18,
+                size: _tileIconSize,
                 color: colorScheme.onSecondaryContainer,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: _tileBetweenSpace),
             Expanded(
               child: _TileLabel(
                 title: Text(title),
@@ -250,17 +300,15 @@ class SettingsCategoryTile extends StatelessWidget {
                       ),
               ),
             ),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 24,
-              child: Icon(
-                external
-                    ? Icons.open_in_new_rounded
-                    : Icons.chevron_right_rounded,
-                size: external ? 20 : 24,
+            if (external) ...[
+              const SizedBox(width: _tileBetweenSpace),
+              Icon(
+                Icons.open_in_new_rounded,
+                size: 20,
+                semanticLabel: '外部链接',
                 color: colorScheme.onSurfaceVariant,
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -310,6 +358,7 @@ class SettingsSliderTile extends StatelessWidget {
     required this.max,
     required this.onChanged,
     this.divisions,
+    this.showStops = false,
   });
 
   final Widget title;
@@ -318,39 +367,57 @@ class SettingsSliderTile extends StatelessWidget {
   final double min;
   final double max;
   final int? divisions;
+  final bool showStops;
   final ValueChanged<double> onChanged;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+  Widget build(BuildContext context) {
+    final showDiscreteStops = showStops && divisions != null;
+    Widget slider = Slider(
+      value: value,
+      min: min,
+      max: max,
+      divisions: divisions,
+      showValueIndicator: ShowValueIndicator.never,
+      padding: const EdgeInsets.symmetric(
+        horizontal: _sliderHandleWidth / 2,
+      ),
+      onChanged: onChanged,
+    );
+    if (!showDiscreteStops) {
+      slider = SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          trackShape: const _EndStopTrackShape(),
+          tickMarkShape: SliderTickMarkShape.noTickMark,
+        ),
+        child: slider,
+      );
+    }
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: _tileMinHeight),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: _tileHorizontalPadding,
+          vertical: _tileVerticalPadding,
+        ),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 Expanded(child: _TileLabel(title: title)),
-                const SizedBox(width: 12),
+                const SizedBox(width: _tileBetweenSpace),
                 _TileValue(child: Text(valueLabel)),
               ],
             ),
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackShape: const _EndStopTrackShape(),
-                tickMarkShape: SliderTickMarkShape.noTickMark,
-              ),
-              child: Slider(
-                value: value,
-                min: min,
-                max: max,
-                divisions: divisions,
-                showValueIndicator: ShowValueIndicator.never,
-                padding: EdgeInsets.zero,
-                onChanged: onChanged,
-              ),
-            ),
+            slider,
           ],
         ),
-      );
+      ),
+    );
+  }
 }
 
 class SettingsTile<T> extends StatelessWidget {
@@ -406,6 +473,9 @@ class SettingsTile<T> extends StatelessWidget {
   final bool enabled;
   final _TileKind _kind;
 
+  bool isRadioSelected(Object? groupValue) =>
+      _kind == _TileKind.radio && radioValue == groupValue;
+
   VoidCallback? _tapHandler(BuildContext context) {
     if (!enabled) {
       return null;
@@ -422,53 +492,79 @@ class SettingsTile<T> extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: _tapHandler(context),
-        statesController: SplitListRow.statesOf(context),
-        child: SettingsTileFrame(
-          twoLine: description != null,
-          child: Row(
-            children: [
-              Expanded(
-                child: _TileLabel(
-                  title: title,
-                  description: description,
-                  enabled: enabled,
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tapHandler = _tapHandler(context);
+    final contentColor = enabled
+        ? SplitListRow.contentColorOf(context, cs.onSurface)
+        : _disabledOn(context);
+    final secondaryColor = enabled
+        ? SplitListRow.contentColorOf(context, cs.onSurfaceVariant)
+        : _disabledOn(context);
+
+    return InkWell(
+      onTap: tapHandler,
+      statesController: SplitListRow.statesOf(context),
+      mouseCursor: tapHandler != null
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      overlayColor: splitListOverlayColor(contentColor),
+      child: SettingsTileFrame(
+        twoLine: description != null,
+        child: Row(
+          children: [
+            Expanded(
+              child: _TileLabel(
+                title: title,
+                description: description,
+                enabled: enabled,
+              ),
+            ),
+            if (value != null) ...[
+              const SizedBox(width: _tileBetweenSpace),
+              _TileValue(enabled: enabled, child: value!),
+            ],
+            if (trailing != null) ...[
+              SizedBox(width: value == null ? _tileBetweenSpace : 4),
+              IconTheme.merge(
+                data: IconThemeData(
+                  color: secondaryColor,
+                  size: _tileIconSize,
+                ),
+                child: trailing!,
+              ),
+            ],
+            if (_kind == _TileKind.toggle) ...[
+              const SizedBox(width: _tileBetweenSpace),
+              SizedBox(
+                width: _switchWidth,
+                height: _switchHeight,
+                child: OverflowBox(
+                  minWidth: _switchWidth,
+                  maxWidth: _switchWidth,
+                  minHeight: 40,
+                  maxHeight: 40,
+                  child: Switch(
+                    value: initialValue ?? false,
+                    padding: EdgeInsets.zero,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onChanged: enabled ? onToggle : null,
+                  ),
                 ),
               ),
-              if (value != null) ...[
-                const SizedBox(width: 12),
-                _TileValue(enabled: enabled, child: value!),
-              ],
-              if (trailing != null) ...[
-                SizedBox(width: value == null ? 12 : 4),
-                IconTheme.merge(
-                  data: IconThemeData(
-                    color: enabled
-                        ? Theme.of(context).colorScheme.onSurfaceVariant
-                        : _disabledOn(context),
-                  ),
-                  child: trailing!,
-                ),
-              ],
-              if (_kind == _TileKind.toggle) ...[
-                const SizedBox(width: 12),
-                Switch(
-                  value: initialValue ?? false,
-                  padding: EdgeInsets.zero,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  onChanged: enabled ? onToggle : null,
-                ),
-              ],
-              if (_kind == _TileKind.radio) ...[
-                const SizedBox(width: 12),
-                SizedBox.square(
-                  dimension: 20,
-                  child: Radio<T>(value: radioValue as T, enabled: enabled),
-                ),
-              ],
             ],
-          ),
+            if (_kind == _TileKind.radio) ...[
+              const SizedBox(width: _tileBetweenSpace),
+              Radio<T>(
+                value: radioValue as T,
+                enabled: enabled,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+              ),
+            ],
+          ],
         ),
-      );
+      ),
+    );
+  }
 }

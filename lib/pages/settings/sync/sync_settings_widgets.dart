@@ -1,82 +1,10 @@
 import 'package:flutter/material.dart';
 
-import 'package:kazumi/bean/settings/settings_large_app_bar.dart';
-import 'package:kazumi/bean/widget/content_section.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
 import 'package:kazumi/bean/widget/loading_indicator.dart';
 import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_controller.dart';
-
-class SyncPageScaffold extends StatelessWidget {
-  const SyncPageScaffold({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.content,
-    this.supporting,
-    this.supportingTitle,
-    this.canPop = true,
-  });
-
-  final String title;
-  final String subtitle;
-  final Widget content;
-  final Widget? supporting;
-  final String? supportingTitle;
-  final bool canPop;
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: canPop,
-        child: Scaffold(
-          body: CustomScrollView(slivers: [
-            SettingsLargeAppBar(title: title, subtitle: subtitle),
-            SliverToBoxAdapter(child: LayoutBuilder(builder: _buildPanes)),
-          ]),
-        ),
-      );
-
-  Widget _buildPanes(BuildContext context, BoxConstraints constraints) {
-    final supporting = this.supporting;
-    final twoPane = supporting != null && constraints.maxWidth >= 840;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-      child: Align(
-        alignment: AlignmentDirectional.topStart,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: twoPane ? 1104 : 720),
-          child: twoPane
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 24,
-                  children: [
-                    Expanded(child: content),
-                    SizedBox(width: 360, child: supporting),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 32,
-                  children: [
-                    content,
-                    if (supporting != null)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                            child: SectionHeader(title: Text(supportingTitle!)),
-                          ),
-                          supporting,
-                        ],
-                      ),
-                  ],
-                ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Fills a narrow list, and stacks once the labels no longer fit side by side.
 class _SyncActions extends StatelessWidget {
@@ -87,27 +15,24 @@ class _SyncActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final minWidth = MediaQuery.textScalerOf(context).scale(148);
-    return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          if (width < (minWidth + 8) * children.length - 8) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: children,
-            );
-          }
-          return Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        if (width < (minWidth + 8) * children.length - 8) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 8,
-            children: [
-              for (final child in children)
-                width < 480 ? Expanded(child: child) : child,
-            ],
+            children: children,
           );
-        },
-      ),
+        }
+        return Row(
+          spacing: 8,
+          children: [
+            for (final child in children)
+              width < 480 ? Expanded(child: child) : child,
+          ],
+        );
+      },
     );
   }
 }
@@ -169,26 +94,29 @@ class SyncButton extends StatelessWidget {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 200);
-    return AnimatedSize(
-      duration: duration,
-      alignment: AlignmentDirectional.topStart,
-      child: AnimatedSwitcher(
+    return SizedBox(
+      width: double.infinity,
+      child: AnimatedSize(
         duration: duration,
-        layoutBuilder: (current, previous) => Stack(
-          alignment: AlignmentDirectional.topStart,
-          children: [...previous, if (current != null) current],
+        alignment: AlignmentDirectional.topStart,
+        child: AnimatedSwitcher(
+          duration: duration,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: AlignmentDirectional.topStart,
+            children: [...previous, ?current],
+          ),
+          child: progress == null
+              ? _SyncActions(children: [
+                  SyncActionButton(
+                    label: '立即同步',
+                    icon: Icons.sync_rounded,
+                    onPressed: onPressed,
+                    primary: true,
+                    horizontalPadding: 24,
+                  ),
+                ])
+              : _buildProgress(context, progress),
         ),
-        child: progress == null
-            ? _SyncActions(children: [
-                SyncActionButton(
-                  label: '立即同步',
-                  icon: Icons.sync_rounded,
-                  onPressed: onPressed,
-                  primary: true,
-                  horizontalPadding: 24,
-                ),
-              ])
-            : _buildProgress(context, progress),
       ),
     );
   }
@@ -197,41 +125,38 @@ class SyncButton extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final color = Theme.of(context).colorScheme.onSurfaceVariant;
     final title = '正在同步${progress.item.label}';
-    return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 8,
-        children: [
-          Row(
-            spacing: 16,
-            children: [
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(title, style: text.titleMedium),
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Row(
+          spacing: 16,
+          children: [
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(title, style: text.titleMedium),
               ),
-              if (progress.steps > 1)
-                Text(
-                  '第 ${progress.step} / ${progress.steps} 步',
-                  style: text.labelLarge?.copyWith(color: color),
-                ),
-            ],
-          ),
-          LinearProgressIndicator(
-            value: progress.value,
-            semanticsLabel: title,
-          ),
-          Text(
-            progress.detail,
-            style: text.bodyMedium?.copyWith(
-              color: color,
-              fontFeatures: const [FontFeature.tabularFigures()],
             ),
+            if (progress.steps > 1)
+              Text(
+                '第 ${progress.step} / ${progress.steps} 步',
+                style: text.labelLarge?.copyWith(color: color),
+              ),
+          ],
+        ),
+        LinearProgressIndicator(
+          value: progress.value,
+          semanticsLabel: title,
+        ),
+        Text(
+          progress.detail,
+          style: text.bodyMedium?.copyWith(
+            color: color,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -290,6 +215,7 @@ class _SyncTextFieldState extends State<SyncTextField> {
         onChanged: widget.onChanged,
         onFieldSubmitted: widget.onSubmitted,
         decoration: splitListFieldDecoration(
+          context,
           label: widget.label,
           hint: widget.hint,
           suffixIcon: widget.secret
@@ -311,9 +237,11 @@ class SyncForm extends StatelessWidget {
     super.key,
     required this.fields,
     required this.actions,
+    this.title,
     this.error,
   });
 
+  final Widget? title;
   final List<Widget> fields;
   final List<Widget> actions;
   final String? error;
@@ -322,7 +250,7 @@ class SyncForm extends StatelessWidget {
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SplitListGroup(children: fields),
+          SettingsSection(title: title, tiles: fields),
           if (error != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -337,6 +265,7 @@ class SyncForm extends StatelessWidget {
                 ),
               ),
             ),
+          const SizedBox(height: 16),
           _SyncActions(children: actions),
         ],
       );

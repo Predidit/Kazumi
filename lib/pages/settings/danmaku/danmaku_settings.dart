@@ -244,7 +244,6 @@ class _DanmakuSettingsPageState extends State<DanmakuSettingsPage> {
                 context.pushNamed('/settings/danmaku/shield');
               },
               title: const Text('关键词屏蔽'),
-              trailing: const Icon(Icons.chevron_right_rounded),
             ),
             SettingsTile.switchTile(
               onToggle: (value) async {
@@ -305,6 +304,7 @@ class _DanmakuSettingsPageState extends State<DanmakuSettingsPage> {
               min: 0,
               max: 1,
               divisions: 8,
+              showStops: true,
               valueLabel: '${(defaultDanmakuArea * 100).round()}%',
               onChanged: updateDanmakuArea,
             ),
@@ -368,6 +368,7 @@ class _DanmakuSettingsPageState extends State<DanmakuSettingsPage> {
               min: 1,
               max: 9,
               divisions: 8,
+              showStops: true,
               valueLabel: '$defaultDanmakuFontWeight',
               onChanged: (value) => updateDanmakuFontWeight(value.toInt()),
             ),

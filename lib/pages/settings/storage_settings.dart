@@ -87,7 +87,6 @@ class _StorageSettingsPageState extends State<StorageSettingsPage> {
               ),
               SettingsTile(
                 title: const Text('错误日志'),
-                trailing: const Icon(Icons.chevron_right_rounded),
                 onPressed: (_) => context.pushNamed('/settings/storage/logs'),
               ),
             ]),

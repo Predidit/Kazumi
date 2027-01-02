@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/bean/settings/settings_dropdown_tile.dart';
+import 'package:kazumi/bean/dialog/settings_option_dialog.dart';
 import 'package:kazumi/modules/danmaku/danmaku_ch_convert.dart';
 import 'package:kazumi/services/storage/storage.dart';
 
@@ -27,7 +27,8 @@ class _DanmakuChConvertTileState extends State<DanmakuChConvertTile> {
 
   Future<void> _selectMode(DanmakuChConvert mode) async {
     if (_saving) return;
-    setState(() => _saving = true);
+    _saving = true;
+    if (mounted) setState(() {});
     try {
       await GStorage.putSetting(SettingsKeys.danmakuChConvert, mode.value);
     } catch (_) {
@@ -35,7 +36,8 @@ class _DanmakuChConvertTileState extends State<DanmakuChConvertTile> {
         KazumiDialog.showToast(context: context, message: '简繁转换设置保存失败，请重试');
       }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      _saving = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -47,14 +49,15 @@ class _DanmakuChConvertTileState extends State<DanmakuChConvertTile> {
         final mode = DanmakuChConvert.fromValue(
           GStorage.getSetting(SettingsKeys.danmakuChConvert),
         );
-        return SettingsDropdownTile<DanmakuChConvert>(
-          title: const Text('简繁转换'),
+        return SettingsOptionTile<DanmakuChConvert>(
+          title: '简繁转换',
           description: const Text('对已缓存的弹幕无效'),
           enabled: !_saving,
           value: mode,
-          options: {
-            for (final option in DanmakuChConvert.values) option: option.label,
-          },
+          options: [
+            for (final option in DanmakuChConvert.values)
+              SettingsOption(value: option, title: option.label),
+          ],
           onChanged: _selectMode,
         );
       },

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
-import 'package:kazumi/bean/widget/split_list_row.dart';
 import 'package:kazumi/services/network/metered_network_service.dart';
 import 'package:kazumi/services/player/low_memory_mode.dart';
 
@@ -17,7 +16,6 @@ class LowMemoryModeSettingsTile extends StatelessWidget {
             ? Text(isMetered ? '已自动开启' : '已自动关闭')
             : null,
         value: Text(mode.label),
-        trailing: const Icon(Icons.arrow_drop_down_rounded),
         onPressed: (_) => KazumiDialog.show<void>(
           builder: (_) => const _LowMemoryModeDialog(),
         ),
@@ -98,22 +96,20 @@ class _LowMemoryModeDialogState extends State<_LowMemoryModeDialog> {
                 ),
               ),
               const SizedBox(height: 16),
-              RadioGroup<LowMemoryMode>(
+              SettingsRadioSection<LowMemoryMode>(
                 groupValue: mode,
                 onChanged: _selectMode,
-                child: SplitListGroup(
-                  children: [
-                    for (final option in LowMemoryMode.values)
-                      SettingsTile<LowMemoryMode>.radioTile(
-                        title: Text(option == LowMemoryMode.auto
-                            ? '${option.label}（默认）'
-                            : option.label),
-                        description: Text(option.description),
-                        radioValue: option,
-                        enabled: !_saving,
-                      ),
-                  ],
-                ),
+                tiles: [
+                  for (final option in LowMemoryMode.values)
+                    SettingsTile<LowMemoryMode>.radioTile(
+                      title: Text(option == LowMemoryMode.auto
+                          ? '${option.label}（默认）'
+                          : option.label),
+                      description: Text(option.description),
+                      radioValue: option,
+                      enabled: !_saving,
+                    ),
+                ],
               ),
               const SizedBox(height: 16),
               Text(

@@ -42,9 +42,11 @@ class SettingsLargeAppBar extends StatelessWidget {
         !embedded &&
         isDesktop() &&
         !DesktopWindowConfig.showWindowButton;
-    final toolbarHeight =
-        _toolbarHeight + (embedded ? 0 : EmbeddedNativeControlArea.offset);
-    final headline = 44 * scale + (subtitle == null ? 0 : 24 * scale) + 20;
+    final topOffset = embedded ? 0.0 : EmbeddedNativeControlArea.offset;
+    final toolbarHeight = _toolbarHeight + topOffset;
+    final expandedHeight =
+        ((subtitle != null ? 144.0 : 128.0) * scale.clamp(1.0, 2.0)) +
+        topOffset;
     final small = embedded || searchField != null;
     Widget control(Widget child) =>
         EmbeddedNativeControlArea(requireOffset: !embedded, child: child);
@@ -58,11 +60,11 @@ class SettingsLargeAppBar extends StatelessWidget {
       centerTitle: false,
       systemOverlayStyle: SysAppBar.overlayStyleOf(context),
       toolbarHeight: toolbarHeight,
-      expandedHeight: small ? toolbarHeight : toolbarHeight + headline,
+      expandedHeight: small ? toolbarHeight : expandedHeight,
       leading: showBack
           ? control(Center(child: BackButton(onPressed: scope?.onBack)))
           : null,
-      titleSpacing: embedded ? null : 0,
+      titleSpacing: showBack ? 0 : null,
       title: control(
         searchField ??
             DragToMoveArea(
@@ -78,7 +80,9 @@ class SettingsLargeAppBar extends StatelessWidget {
                       if (embedded && subtitle != null)
                         Text(
                           subtitle!,
-                          style: text.labelMedium?.copyWith(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodySmall?.copyWith(
                             color: colors.onSurfaceVariant,
                           ),
                         ),
@@ -107,7 +111,7 @@ class SettingsLargeAppBar extends StatelessWidget {
                   child: _CollapseFade(
                     showCollapsed: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,8 +120,8 @@ class SettingsLargeAppBar extends StatelessWidget {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: text.displaySmall?.copyWith(
-                              fontWeight: FontWeight.w700,
+                            style: text.headlineMedium?.copyWith(
+                              fontSize: 30,
                             ),
                           ),
                           if (subtitle != null)
@@ -125,7 +129,7 @@ class SettingsLargeAppBar extends StatelessWidget {
                               subtitle!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: text.titleMedium?.copyWith(
+                              style: text.bodySmall?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),
                             ),

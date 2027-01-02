@@ -20,10 +20,25 @@ const ProgressIndicatorThemeData progressIndicatorTheme2024 =
 
 /// Opts into the newer Material slider appearance while Flutter still exposes
 /// the compatibility flag.
-const SliderThemeData sliderTheme2024 = SliderThemeData(
+final SliderThemeData sliderTheme2024 = SliderThemeData(
   // ignore: deprecated_member_use
   year2023: false,
+  trackGap: 8,
+  overlayShape: SliderComponentShape.noOverlay,
   showValueIndicator: ShowValueIndicator.onDrag,
+);
+
+/// Material 3 Expressive switch thumb icon and splash radius.
+const SwitchThemeData switchTheme2024 = SwitchThemeData(
+  thumbIcon: WidgetStateProperty<Icon>.fromMap(<WidgetStatesConstraint, Icon>{
+    WidgetState.selected: Icon(Icons.check),
+    WidgetState.any: Icon(Icons.close),
+  }),
+);
+
+/// Uses a consistent Material back arrow icon across platforms.
+final ActionIconThemeData actionIconTheme2024 = ActionIconThemeData(
+  backButtonIconBuilder: (_) => const Icon(Icons.arrow_back),
 );
 
 const _pageTransitionBuilders = <TargetPlatform, PageTransitionsBuilder>{

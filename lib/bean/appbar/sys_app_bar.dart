@@ -59,10 +59,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
         leading ??
         (automaticallyImplyLeading &&
                 (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
-            ? IconButton(
-                onPressed: () => Navigator.maybePop(context),
-                icon: const Icon(Icons.arrow_back),
-              )
+            ? const BackButton()
             : null);
 
     return GestureDetector(
@@ -72,7 +69,7 @@ class SysAppBar extends StatelessWidget implements PreferredSizeWidget {
         scrolledUnderElevation: 0.0,
         notificationPredicate: notificationPredicate,
         bottom: bottom,
-        titleSpacing: titleSpacing,
+        titleSpacing: titleSpacing ?? (appBarLeading != null ? 0 : null),
         title: title != null
             ? EmbeddedNativeControlArea(
                 requireOffset: needTopOffset,

@@ -45,6 +45,7 @@ class _DanmakuShieldEditorState extends State<DanmakuShieldEditor> {
               controller: textEditingController,
               statesController: SplitListRow.statesOf(context),
               decoration: splitListFieldDecoration(
+                context,
                 label: '添加规则',
                 hint: '关键词或 /正则表达式/',
                 suffixIcon: IconButton(

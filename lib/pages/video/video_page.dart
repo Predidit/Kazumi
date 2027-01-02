@@ -426,9 +426,8 @@ class _VideoPageState extends State<VideoPage>
                       requireOffset: !videoPageController.isFullscreen,
                       child: Row(
                         children: [
-                          IconButton(
-                            icon: const Icon(Icons.arrow_back,
-                                color: Colors.white),
+                          BackButton(
+                            color: Colors.white,
                             onPressed: _onBackPressed,
                           ),
                           const Expanded(

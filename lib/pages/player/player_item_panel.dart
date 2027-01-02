@@ -815,10 +815,8 @@ class _PlayerItemPanelState extends State<PlayerItemPanel> {
               : SystemMouseCursors.basic,
           child: Row(
             children: [
-              IconButton(
+              BackButton(
                 color: Colors.white,
-                icon: const Icon(Icons.arrow_back_rounded),
-                tooltip: '返回',
                 onPressed: widget.onBackPressed,
               ),
               Expanded(

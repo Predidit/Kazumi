@@ -34,6 +34,13 @@ void main() {
         (road: 0, episode: 2));
     expect(Road.locatePage(roads, '/a', 0, preferredEpisode: 3), isNull);
     expect(Road.locatePage(roads, '/a', 1, preferredEpisode: 2), isNull);
+    expect(Road.locatePage(roads, '/gone', 0), isNull);
+    expect(Road.locatePage(roads, '/gone', 0, fallbackToFirst: true),
+        (road: 0, episode: 1));
+    expect(
+      Road.locatePage(roads, '/a', 0, preferredEpisode: 3, fallbackToFirst: true),
+      isNull,
+    );
   });
 
   test('章节回退只在原站请求地址改变时重试', () {

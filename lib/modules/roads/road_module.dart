@@ -12,6 +12,7 @@ class Road {
     int preferredRoad, {
     String baseUrl = '',
     int? preferredEpisode,
+    bool fallbackToFirst = false,
   }) {
     if (page.isEmpty) return null;
     final key = episodeUrlKey(normalizeEpisodeUrl(baseUrl, page));
@@ -26,6 +27,14 @@ class Road {
           matches.add((road: road, episode: index + 1));
         }
       }
+    }
+    // Starting a new playback is safe only if the saved page is gone.
+    if (matches.isEmpty &&
+        fallbackToFirst &&
+        roads.isNotEmpty &&
+        roads.first.identifier.isNotEmpty &&
+        roads.first.data.firstOrNull?.isNotEmpty == true) {
+      return (road: 0, episode: 1);
     }
     return matches.where((match) => match.road == preferredRoad).singleOrNull ??
         matches.singleOrNull;

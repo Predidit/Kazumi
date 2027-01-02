@@ -172,6 +172,7 @@ class _VideoPageState extends State<VideoPage>
             target.road,
             baseUrl: args.plugin.baseUrl,
             preferredEpisode: target.episode,
+            fallbackToFirst: args.resumeFrom == null,
           );
     _awaitingEpisodeSelection = target != null && match == null;
     if (match != null) {

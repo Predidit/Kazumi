@@ -324,19 +324,22 @@ class DownloadManager implements IDownloadManager {
   ) async {
     final storedDir = episode.downloadDirectory.trim();
     if (storedDir.isNotEmpty) return storedDir;
-    // Scoped tasks record their directory before the first byte is written.
-    // A failed directory lookup must not require access to delete the task.
-    if (record.sourceId != null &&
+    // After an abrupt exit Hive may not yet have the worker's directory.
+    final unknown = record.sourceId != null &&
         episode.status != DownloadStatus.completed &&
         episode.localM3u8Path.isEmpty &&
         episode.totalBytes == 0 &&
-        episode.downloadedSegments == 0) {
-      return null;
+        episode.downloadedSegments == 0;
+    final String base;
+    try {
+      base = record.sourceId == null
+          ? await getDefaultDownloadDirectory()
+          : await _directoryService.getDownloadDirectory();
+    } on DownloadDirectoryException {
+      if (unknown && episode.status == DownloadStatus.failed) return null;
+      rethrow;
     }
-    final base = record.sourceId == null
-        ? await getDefaultDownloadDirectory()
-        : await _directoryService.getDownloadDirectory();
-    return path.join(
+    final directory = path.join(
       base,
       episode.relativeDirectory(
         record.key,
@@ -344,6 +347,11 @@ class DownloadManager implements IDownloadManager {
         record.pluginName,
       ),
     );
+    // Never delete an unrelated directory under a newly selected root.
+    if (unknown && !await File(path.join(directory, '.media-source')).exists()) {
+      return null;
+    }
+    return directory;
   }
 
   @override
@@ -588,16 +596,27 @@ class DownloadManager implements IDownloadManager {
         return;
       }
 
+      if (task.cancelToken.isCancelled) {
+        if (task.isPaused) episode.status = DownloadStatus.paused;
+        _notifyProgress(task, episode);
+        return;
+      }
       final allSegments = [...segments, ...audioSegments];
       // Compare the resolved segments, including nested playlists. Only the
       // digest is persisted, since URLs can contain expiring credentials.
       final signature = jsonEncode([
-        m3u8Url,
+        _playlistResource(m3u8Url),
         segments.length,
         for (final s in allSegments)
           [
-            s.uri, s.byteRange?.offset, s.byteRange?.length, s.key?.toString(),
-            s.map?.uri, s.map?.byteRange?.offset, s.map?.byteRange?.length,
+            _playlistResource(s.uri),
+            s.duration,
+            s.byteRange?.offset,
+            s.byteRange?.length,
+            s.key?.toString(),
+            if (s.map case final map?) _playlistResource(map.uri),
+            s.map?.byteRange?.offset,
+            s.map?.byteRange?.length,
             s.map?.key?.toString(),
           ],
       ]);
@@ -1080,6 +1099,24 @@ class DownloadManager implements IDownloadManager {
     onProgress?.call(task.recordKey, task.episodeId, episode, speed);
   }
 
+  // Only ignore a paired expiring token. Keep opaque query values such as
+  // video IDs, the host and the path. Requests always use the original URL.
+  String _playlistResource(String url) {
+    if (!url.contains('token=') || !url.contains('expires=')) return url;
+    final uri = Uri.tryParse(url);
+    if (uri == null) return url;
+    final fields = uri.query.split('&');
+    final token = fields.where((p) => p.startsWith('token=')).singleOrNull;
+    final expiry = fields.where((p) => p.startsWith('expires=')).singleOrNull;
+    if (token == null || expiry == null ||
+        int.tryParse(expiry.substring('expires='.length)) == null) {
+      return url;
+    }
+    fields.remove(token);
+    fields.remove(expiry);
+    return uri.replace(query: fields.join('&')).toString();
+  }
+
   Future<M3u8MediaPlaylist> _resolveMediaPlaylist(String content, String url,
       Map<String, String> headers, CancelToken cancelToken) async {
     final playlist = M3u8Parser.parseMediaPlaylist(content, url);
@@ -1087,6 +1124,7 @@ class DownloadManager implements IDownloadManager {
     final segments = await M3u8Parser.resolveNestedSegments(
       playlist.segments,
       (url) => _fetchM3u8(url, headers, cancelToken),
+      strict: true,
     );
     return M3u8MediaPlaylist(
       segments: segments,

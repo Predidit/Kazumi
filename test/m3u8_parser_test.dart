@@ -214,6 +214,16 @@ seg_c.ts
       expect(resolved[2].uri, 'https://example.com/seg_b.ts');
       expect(resolved[3].uri, 'https://example.com/seg_c.ts');
       expect(resolved[4].uri, 'https://example.com/seg_00002.ts');
+
+      // A failed expansion must not turn a playlist into a cached segment.
+      await expectLater(
+        M3u8Parser.resolveNestedSegments(
+          outer.segments,
+          (_) async => throw StateError('interrupted'),
+          strict: true,
+        ),
+        throwsStateError,
+      );
     });
   });
 }

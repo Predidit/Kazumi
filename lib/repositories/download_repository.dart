@@ -98,7 +98,7 @@ class DownloadRepository implements IDownloadRepository {
       await _downloadsBox.delete(key);
       await _downloadsBox.flush();
       _progressCache.remove(key);
-      _lastPersistedStatus.removeWhere((k, v) => k.startsWith('${key}_'));
+      _lastPersistedState.removeWhere((k, v) => k.startsWith('${key}_'));
     } catch (e, stackTrace) {
       KazumiLogger().e(
         'DownloadRepository: delete record failed. key=$key',
@@ -109,8 +109,8 @@ class DownloadRepository implements IDownloadRepository {
     }
   }
 
-  /// Track last persisted status to avoid unnecessary writes
-  final Map<String, int> _lastPersistedStatus = {};
+  /// The worker obtains its directory after entering the downloading state.
+  final Map<String, (int, String)> _lastPersistedState = {};
 
   /// In-memory cache for progress updates (not persisted until status changes)
   final Map<String, Map<int, DownloadEpisode>> _progressCache = {};
@@ -126,19 +126,15 @@ class DownloadRepository implements IDownloadRepository {
       _progressCache.putIfAbsent(recordKey, () => {});
       _progressCache[recordKey]![episodeId] = episode;
 
-      // Only persist to Hive when status changes (not on every progress update)
-      // This dramatically reduces disk I/O and prevents corruption on crash
       final statusKey = '${recordKey}_$episodeId';
-      final lastStatus = _lastPersistedStatus[statusKey];
-      final shouldPersist = lastStatus != episode.status;
-
-      if (shouldPersist) {
+      final state = (episode.status, episode.downloadDirectory);
+      if (_lastPersistedState[statusKey] != state) {
         final record = _downloadsBox.get(recordKey);
         if (record == null) return;
         record.episodes[episodeId] = episode;
         await _downloadsBox.put(recordKey, record);
         await _downloadsBox.flush();
-        _lastPersistedStatus[statusKey] = episode.status;
+        _lastPersistedState[statusKey] = state;
       }
     } catch (e, stackTrace) {
       KazumiLogger().e(
@@ -164,12 +160,12 @@ class DownloadRepository implements IDownloadRepository {
       if (record.episodes.isEmpty) {
         await _downloadsBox.delete(recordKey);
         _progressCache.remove(recordKey);
-        _lastPersistedStatus
+        _lastPersistedState
             .removeWhere((k, v) => k.startsWith('${recordKey}_'));
       } else {
         await _downloadsBox.put(recordKey, record);
         _progressCache[recordKey]?.remove(episodeId);
-        _lastPersistedStatus.remove('${recordKey}_$episodeId');
+        _lastPersistedState.remove('${recordKey}_$episodeId');
       }
       await _downloadsBox.flush();
     } catch (e, stackTrace) {

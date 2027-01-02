@@ -415,13 +415,18 @@ class M3u8Parser {
   /// 展开嵌套 M3U8 片段。
   /// [fetcher] 异步回调，给定 URL 返回 M3U8 文本内容。
   /// [maxDepth] 递归深度上限，防止无限嵌套。
+  /// 下载使用 [strict]，未完全展开时保留已有缓存并中止本次下载。
   static Future<List<M3u8Segment>> resolveNestedSegments(
     List<M3u8Segment> segments,
     Future<String> Function(String url) fetcher, {
     int maxDepth = 3,
+    bool strict = false,
   }) async {
-    if (maxDepth <= 0) return segments;
     if (!segments.any((s) => _isM3u8Url(s.uri))) return segments;
+    if (maxDepth <= 0) {
+      if (strict) throw const FormatException('M3U8 嵌套层数超限');
+      return segments;
+    }
 
     final result = <M3u8Segment>[];
     int groupOffset = 0;
@@ -447,9 +452,13 @@ class M3u8Parser {
           nested.segments,
           fetcher,
           maxDepth: maxDepth - 1,
+          strict: strict,
         );
 
-        if (resolved.isEmpty) continue;
+        if (resolved.isEmpty) {
+          if (strict) throw const FormatException('嵌套 M3U8 未包含有效分片');
+          continue;
+        }
 
         final nestedBase = seg.discontinuityGroup + groupOffset;
         int maxNestedGroup = 0;
@@ -473,6 +482,7 @@ class M3u8Parser {
         // 后续 segment 的 group 需要额外偏移，避免碰撞
         groupOffset += maxNestedGroup;
       } catch (e) {
+        if (strict) rethrow;
         // 获取/解析失败，保留原始 segment
         result.add(M3u8Segment(
           duration: seg.duration,

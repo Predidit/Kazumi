@@ -88,6 +88,7 @@ Set<String> ruleUrlAliases(String baseUrl, String url) {
   final other = uri.replace(scheme: uri.scheme == 'https' ? 'http' : 'https');
   return {
     url,
+    ruleRelativeUrl(baseUrl, url),
     relative,
     full,
     if (normalizeEpisodeUrl(baseUrl, other.toString()) == full) other.toString(),

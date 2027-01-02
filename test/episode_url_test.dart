@@ -6,6 +6,9 @@ import 'package:kazumi/utils/episode_url.dart';
 void main() {
   test('同规则下独立站点与端口不串条目，原线路不能覆盖准确地址', () {
     const base = 'https://a.test';
+    for (final url in ['$base/show?', '$base/show#', '$base/show?#']) {
+      expect(ruleUrlAliases(base, url), contains(ruleRelativeUrl(base, url)));
+    }
     String source(String url) =>
         SourceEntry.key(1, 'rule', ruleRelativeUrl(base, url));
     expect(ruleRelativeUrl(base, '$base/play/1?q=a#b'), '/play/1?q=a#b');

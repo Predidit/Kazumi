@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kazumi/utils/m3u8_ad_filter.dart';
 import 'package:kazumi/utils/m3u8_parser.dart';
 
 void main() {
@@ -224,6 +225,23 @@ seg_c.ts
         ),
         throwsStateError,
       );
+    });
+
+    test('unresolved playlists survive until ad groups are filtered', () async {
+      final segments = await M3u8Parser.resolveNestedSegments(
+        [
+          M3u8Segment(duration: 60, uri: 'main.m3u8', discontinuityGroup: 0),
+          M3u8Segment(duration: 5, uri: 'ad.m3u8?t=1', discontinuityGroup: 1),
+        ],
+        (url) async => url == 'main.m3u8'
+            ? '#EXTM3U\n#EXT-X-ENDLIST'
+            : throw const FormatException('missing ad'),
+      );
+
+      expect(segments, hasLength(2));
+      final remaining = M3u8AdFilter.filterAds(segments);
+      expect(remaining.single.uri, 'main.m3u8');
+      expect(remaining.single.isNestedPlaylist, isTrue);
     });
   });
 }

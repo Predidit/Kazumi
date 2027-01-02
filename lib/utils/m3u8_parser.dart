@@ -66,6 +66,9 @@ class M3u8Segment {
     this.key,
     this.map,
   });
+
+  bool get isNestedPlaylist =>
+      Uri.parse(uri).path.toLowerCase().endsWith('.m3u8');
 }
 
 class M3u8Variant {
@@ -407,22 +410,17 @@ class M3u8Parser {
     return sb.toString();
   }
 
-  static bool _isM3u8Url(String url) {
-    final path = Uri.parse(url).path.toLowerCase();
-    return path.endsWith('.m3u8');
-  }
-
   /// 展开嵌套 M3U8 片段。
   /// [fetcher] 异步回调，给定 URL 返回 M3U8 文本内容。
   /// [maxDepth] 递归深度上限，防止无限嵌套。
-  /// 下载使用 [strict]，未完全展开时保留已有缓存并中止本次下载。
+  /// 非 [strict] 模式保留未展开的条目，供广告过滤后检查。
   static Future<List<M3u8Segment>> resolveNestedSegments(
     List<M3u8Segment> segments,
     Future<String> Function(String url) fetcher, {
     int maxDepth = 3,
     bool strict = false,
   }) async {
-    if (!segments.any((s) => _isM3u8Url(s.uri))) return segments;
+    if (!segments.any((s) => s.isNestedPlaylist)) return segments;
     if (maxDepth <= 0) {
       if (strict) throw const FormatException('M3U8 嵌套层数超限');
       return segments;
@@ -432,7 +430,7 @@ class M3u8Parser {
     int groupOffset = 0;
 
     for (final seg in segments) {
-      if (!_isM3u8Url(seg.uri)) {
+      if (!seg.isNestedPlaylist) {
         result.add(M3u8Segment(
           duration: seg.duration,
           uri: seg.uri,
@@ -456,8 +454,7 @@ class M3u8Parser {
         );
 
         if (resolved.isEmpty) {
-          if (strict) throw const FormatException('嵌套 M3U8 未包含有效分片');
-          continue;
+          throw const FormatException('嵌套 M3U8 未包含有效分片');
         }
 
         final nestedBase = seg.discontinuityGroup + groupOffset;

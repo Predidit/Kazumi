@@ -166,8 +166,13 @@ class _VideoPageState extends State<VideoPage>
         args.resumeFrom ?? videoPageController.onlineHistory?.resumeTarget;
     final match = target == null
         ? null
-        : Road.locatePage(args.roads, target.page, target.road,
-            baseUrl: args.plugin.baseUrl);
+        : Road.locatePage(
+            args.roads,
+            target.page,
+            target.road,
+            baseUrl: args.plugin.baseUrl,
+            preferredEpisode: target.episode,
+          );
     _awaitingEpisodeSelection = target != null && match == null;
     if (match != null) {
       videoPageController.resetEpisodeState(

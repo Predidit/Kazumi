@@ -116,6 +116,7 @@ void main() {
 
   Future<void> download({
     bool resume = false,
+    String resource = 'video.mp4',
     int? pauseAt,
     DownloadManager? downloader,
   }) async {
@@ -124,7 +125,7 @@ void main() {
       bangumiId: 1,
       pluginName: 'test',
       episodeId: 1,
-      m3u8Url: 'http://127.0.0.1:${server.port}/video.mp4',
+      m3u8Url: 'http://127.0.0.1:${server.port}/$resource',
       httpHeaders: {},
       adBlockerEnabled: false,
       episode: episode,
@@ -253,6 +254,27 @@ void main() {
     await expectComplete();
     expect(ranges, [null, null, 'bytes=1024-', 'bytes=2048-', 'bytes=3072-']);
     expect(validators, everyElement(isNull));
+  });
+
+  test('a different media URL cannot inherit an untagged prefix', () async {
+    serve = (response, _) =>
+        partial(response, 0, block - 1, body: List.filled(block, 42));
+    await download(pauseAt: block);
+    expect(episode.status, DownloadStatus.paused);
+    ranges.clear();
+    serve = (response, _) => response.add(payload);
+    await download(resource: 'replacement.mp4');
+    expect(ranges, [null, null]);
+    await expectComplete();
+  });
+
+  test('a legacy page cannot reuse a prefix of unknown origin', () async {
+    episode.episodePageUrl = '/play/1';
+    await getFile('video.mp4.tmp').writeAsBytes(List.filled(block, 42));
+    serve = (response, _) => response.add(payload);
+    await download(resume: true);
+    expect(ranges, [null, null]);
+    await expectComplete();
   });
 
   test('resumes from an existing prefix', () async {

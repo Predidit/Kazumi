@@ -294,14 +294,45 @@ class DownloadManager implements IDownloadManager {
     return episodeDir;
   }
 
-  /// Directory to remove for an episode: the recorded one, or the default
-  /// location for episodes that never started downloading.
-  Future<String> _episodeDirForDeletion(
+  /// The previous worker has stopped. Publish the new identity only after
+  /// cleanup succeeds, so an interrupted retry cannot mix two sources.
+  Future<void> _bindPartialFiles(
+    String directory,
+    String identity, {
+    bool allowLegacyPrefix = false,
+  }) async {
+    final marker = File(path.join(directory, '.media-source'));
+    final saved = await marker.exists() ? await marker.readAsString() : null;
+    if (saved == identity) return;
+    final auxiliary = RegExp(r'^(init_\d+\.mp4|key_\d+\.key)$');
+    await for (final file in Directory(directory).list(followLinks: false)) {
+      if (file is! File) continue;
+      final name = path.basename(file.path);
+      final direct = name == 'video.mp4.tmp' || name == 'video.mp4.tmp.etag';
+      if (_m3u8SegmentFileNamePattern.hasMatch(name) ||
+          auxiliary.hasMatch(name) ||
+          (direct && (saved != null || !allowLegacyPrefix))) {
+        await file.delete();
+      }
+    }
+    await marker.writeAsString(identity, flush: true);
+  }
+
+  Future<String?> _episodeDirForDeletion(
     DownloadRecord record,
     DownloadEpisode episode,
   ) async {
     final storedDir = episode.downloadDirectory.trim();
     if (storedDir.isNotEmpty) return storedDir;
+    // Scoped tasks record their directory before the first byte is written.
+    // A failed directory lookup must not require access to delete the task.
+    if (record.sourceId != null &&
+        episode.status != DownloadStatus.completed &&
+        episode.localM3u8Path.isEmpty &&
+        episode.totalBytes == 0 &&
+        episode.downloadedSegments == 0) {
+      return null;
+    }
     final base = record.sourceId == null
         ? await getDefaultDownloadDirectory()
         : await _directoryService.getDownloadDirectory();
@@ -558,6 +589,22 @@ class DownloadManager implements IDownloadManager {
       }
 
       final allSegments = [...segments, ...audioSegments];
+      // Compare the resolved segments, including nested playlists. Only the
+      // digest is persisted, since URLs can contain expiring credentials.
+      final signature = jsonEncode([
+        m3u8Url,
+        segments.length,
+        for (final s in allSegments)
+          [
+            s.uri, s.byteRange?.offset, s.byteRange?.length, s.key?.toString(),
+            s.map?.uri, s.map?.byteRange?.offset, s.map?.byteRange?.length,
+            s.map?.key?.toString(),
+          ],
+      ]);
+      await _bindPartialFiles(
+        episodeDir,
+        sha256.convert(utf8.encode(signature)).toString(),
+      );
       final keys = M3u8Parser.extractUniqueKeys(
         M3u8MediaPlaylist(
           segments: allSegments,
@@ -787,9 +834,18 @@ class DownloadManager implements IDownloadManager {
       final filePath = path.join(episodeDir, 'video.mp4');
       final tmpPath = '$filePath.tmp';
 
+      final validator = _DirectFileValidator(tmpPath, videoUrl);
+      await _bindPartialFiles(
+        episodeDir,
+        validator.resource,
+        // Legacy downloads without a page cannot be re-resolved. Otherwise
+        // require a saved validator, checked against the URL below.
+        allowLegacyPrefix: (episode.storageId == null &&
+                episode.episodePageUrl.isEmpty) ||
+            await validator.file.exists(),
+      );
       final tmpFile = File(tmpPath);
       var received = await tmpFile.exists() ? await tmpFile.length() : 0;
-      final validator = _DirectFileValidator(tmpPath, videoUrl);
       String? strongETag;
 
       Future<void> discardPrefix() async {
@@ -1178,14 +1234,16 @@ class DownloadManager implements IDownloadManager {
     await _deleteEpisodeDir(record, episode);
   }
 
-  Future<String> _deleteEpisodeDir(
+  Future<String?> _deleteEpisodeDir(
     DownloadRecord record,
     DownloadEpisode episode,
   ) async {
     cancel(record.key, episode.id);
     // The cancelled worker may still hold files open.
     await _workers[_taskKey(record.key, episode.id)]?.future;
-    final dir = Directory(await _episodeDirForDeletion(record, episode));
+    final directory = await _episodeDirForDeletion(record, episode);
+    if (directory == null) return null;
+    final dir = Directory(directory);
     if (await dir.exists()) {
       await dir.delete(recursive: true);
     }
@@ -1198,7 +1256,8 @@ class DownloadManager implements IDownloadManager {
     // episode directory individually.
     final parentDirs = <String>{};
     for (final episode in record.episodes.values) {
-      parentDirs.add(path.dirname(await _deleteEpisodeDir(record, episode)));
+      final directory = await _deleteEpisodeDir(record, episode);
+      if (directory != null) parentDirs.add(path.dirname(directory));
     }
 
     for (final parentDir in parentDirs) {

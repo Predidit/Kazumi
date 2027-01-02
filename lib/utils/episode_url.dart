@@ -78,6 +78,22 @@ String ruleRelativeUrl(String baseUrl, String url) {
       (link.hasFragment ? '#${link.fragment}' : '');
 }
 
+/// Older histories stored absolute links. Only the current rule's own host
+/// and port may also have relative or opposite-scheme entries.
+Set<String> ruleUrlAliases(String baseUrl, String url) {
+  final full = normalizeEpisodeUrl(baseUrl, url);
+  final relative = ruleRelativeUrl(baseUrl, full);
+  if (relative == full) return {url};
+  final uri = Uri.parse(full);
+  final other = uri.replace(scheme: uri.scheme == 'https' ? 'http' : 'https');
+  return {
+    url,
+    relative,
+    full,
+    if (normalizeEpisodeUrl(baseUrl, other.toString()) == full) other.toString(),
+  };
+}
+
 /// A stored absolute URL can belong to another site served by the same rule.
 String episodeUrlKey(String url) {
   int pathEnd = url.length;

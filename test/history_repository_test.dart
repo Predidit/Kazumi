@@ -105,6 +105,18 @@ void main() {
       clearSyncAppender: _noopClearSync,
     );
 
+    test('deleting an unmigrated online row leaves offline history intact', () async {
+      final repository = testRepository();
+      final item = _item(1);
+      final online = History(item, 1, 'plugin', DateTime(2026), '/a', 'EP1');
+      final offline = History(item, 1, 'plugin', DateTime(2026), '', 'EP1',
+          entryKind: HistoryEntryKind.offline);
+      await historiesBox.put(History.legacyKey('plugin', item), online);
+      await historiesBox.put(offline.key, offline);
+      await repository.deleteHistory(online);
+      expect(historiesBox.keys, [offline.key]);
+    });
+
     PlaybackHistoryIdentity offlineEpisode(BangumiItem item, String key) =>
         PlaybackHistoryIdentity.offline(
           bangumiItem: item,
@@ -148,13 +160,20 @@ void main() {
         final item = _item(1);
         final old = History(
           item, 2, 'plugin', DateTime(2026, 3), '', 'EP2',
-          entryKind: HistoryEntryKind.offline, episodePageUrl: '/ep2',
+          entryKind: HistoryEntryKind.offline, episodePageUrl: '/ep1',
         );
         old.progresses[1] = Progress(1, 0, 600000,
             updatedAtMs: DateTime(2026, 2).millisecondsSinceEpoch);
         old.progresses[2] = Progress(2, 0, 180000);
         await historiesBox.put(old.key, old);
         await GStorage.migrateHistoryBox(historiesBox);
+
+        // EP2 had no page. The stale EP1 URL must not receive its position.
+        final archive = historiesBox.values.single;
+        expect(archive.identityVersion, History.archivedIdentity);
+        expect(archive.episodePageUrl, isEmpty);
+        expect(archive.lastWatchEpisode, 2);
+        expect(archive.lastProgress!.progress.inSeconds, 180);
 
         Progress? lookup({
           String source = '',
@@ -235,6 +254,21 @@ void main() {
       expect(history.episodePageUrl, '/online/1');
       expect(history.lastProgress!.progress.inSeconds, 10);
       expect(repository.getAllHistories(), hasLength(1));
+    });
+
+    test('a scheme change resumes the migrated slot on the same site', () async {
+      final old = History(_item(1), 1, 'plugin', DateTime(2026), '/show', 'EP1',
+          episodePageUrl: 'http://a.test/play/1');
+      old.progresses[1] = Progress(1, 0, 67000);
+      await importHistory(historiesBox, old);
+      final row = historiesBox.values.single;
+      const base = 'https://a.test';
+      final page = row.savedPage(base, '$base/play/1');
+      expect(page, old.episodePageUrl);
+      expect(testRepository().findProgress(old.bangumiItem, 'plugin', 1,
+          source: '/show', episodePageUrl: page!)?.progress.inSeconds, 67);
+      expect(row.savedPage(base, 'https://b.test/play/1'), isNull);
+      expect(row.savedPage(base, '$base:8443/play/1'), isNull);
     });
 
     test('season progress survives domain changes, reordering and restart',

@@ -23,6 +23,16 @@ void main() {
     }
   });
 
+  test('同线路有重复页面时只用仍匹配的原集号消除歧义', () {
+    final roads = [
+      Road(name: 'A', data: ['/a', '/a', '/b'], identifier: ['播放', '1', '2']),
+    ];
+    expect(Road.locatePage(roads, '/a', 0, preferredEpisode: 2),
+        (road: 0, episode: 2));
+    expect(Road.locatePage(roads, '/a', 0, preferredEpisode: 3), isNull);
+    expect(Road.locatePage(roads, '/a', 1, preferredEpisode: 2), isNull);
+  });
+
   test('章节回退只在原站请求地址改变时重试', () {
     const base = 'https://new.test';
     const page = 'http://new.test/play/1';

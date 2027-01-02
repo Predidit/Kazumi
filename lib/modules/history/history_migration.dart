@@ -1,8 +1,8 @@
 import 'package:hive_ce/hive.dart';
 import 'package:kazumi/modules/history/history_module.dart';
 
-/// Only the last episode in v1 has its own page and source. Earlier numeric
-/// slots may describe a different season even when the episode numbers agree.
+/// Only the last online episode in v1 has a reliable page. Playing a legacy
+/// download without a URL left the previous episode's URL in the offline row.
 Iterable<History> migrateHistory(History old) sync* {
   if (old.identityVersion != History.legacyIdentity) {
     yield old;
@@ -12,7 +12,8 @@ Iterable<History> migrateHistory(History old) sync* {
   final known = old.lastProgress;
   if (known != null &&
       old.episodePageUrl.isNotEmpty &&
-      (old.lastSrc.isNotEmpty || old.entryKind == HistoryEntryKind.offline)) {
+      old.lastSrc.isNotEmpty &&
+      HistoryEntryKind.normalize(old.entryKind) == HistoryEntryKind.online) {
     final scoped = History(
       old.bangumiItem,
       old.lastWatchEpisode,
@@ -30,7 +31,7 @@ Iterable<History> migrateHistory(History old) sync* {
     remaining.remove(old.lastWatchEpisode);
     if (remaining.isEmpty) return;
   }
-  Progress? latest;
+  Progress? latest = remaining[old.lastWatchEpisode];
   for (final progress in remaining.values) {
     if (latest == null ||
         progress.effectiveUpdatedAtMs(old.lastWatchTime) >

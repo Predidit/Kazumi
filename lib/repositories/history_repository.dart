@@ -337,7 +337,14 @@ class HistoryRepository implements IHistoryRepository {
       try {
         await GStorage.discardHistoryBackup(_historiesBox);
         await _deleteSyncAppender(history);
-        await _historiesBox.delete(history.key);
+        // Startup can continue after a failed migration. A v1 online row
+        // may still be stored under the original key without an entry kind.
+        await _historiesBox.deleteAll([
+          history.key,
+          if (history.identityVersion == History.legacyIdentity &&
+              history.entryKind == HistoryEntryKind.online)
+            History.legacyKey(history.adapterName, history.bangumiItem),
+        ]);
       } catch (e, stackTrace) {
         KazumiLogger().e(
           'GStorage: delete history failed. bangumi=${history.bangumiItem.name}',

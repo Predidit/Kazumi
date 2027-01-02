@@ -26,7 +26,7 @@ class OnlineVideoPlaybackArgs extends VideoPlaybackArgs {
   final String title;
   final String src;
   final List<Road> roads;
-  final ({String page, int road})? resumeFrom;
+  final ({String page, int road, int episode})? resumeFrom;
 }
 
 class OfflineVideoPlaybackArgs extends VideoPlaybackArgs {

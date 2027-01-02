@@ -155,6 +155,20 @@ class History {
 
   static String pageSlot(String page) => 'page:${episodeUrlKey(page)}';
 
+  /// Preserve the original slot on both resume and subsequent progress writes.
+  String? savedPage(String baseUrl, String page) {
+    String? saved;
+    int? latest;
+    for (final alias in ruleUrlAliases(baseUrl, page)) {
+      final time = progresses[pageSlot(alias)]?.updatedAtMs;
+      if (time != null && (latest == null || time > latest)) {
+        saved = alias;
+        latest = time;
+      }
+    }
+    return saved;
+  }
+
   /// Numeric slots belong to old records or cached episodes without a page.
   static String pageForSlot(Object slot) =>
       slot is String && slot.startsWith('page:')
@@ -181,8 +195,12 @@ class History {
 
   Progress? get lastProgress =>
       progresses[progressKey(lastWatchEpisode, episodePageUrl)];
-  ({String page, int road}) get resumeTarget =>
-      (page: episodePageUrl, road: lastProgress?.road ?? -1);
+  ({String page, int road, int episode}) get resumeTarget =>
+      (
+        page: episodePageUrl,
+        road: lastProgress?.road ?? -1,
+        episode: lastWatchEpisode,
+      );
   String get displayTitle => sourceTitle.isNotEmpty
       ? sourceTitle
       : (bangumiItem.nameCn.isEmpty ? bangumiItem.name : bangumiItem.nameCn);

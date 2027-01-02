@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/modules/roads/road_module.dart';
 import 'package:kazumi/pages/video/video_playback_args.dart';
+import 'package:kazumi/plugins/api_rule_config.dart';
 import 'package:kazumi/plugins/plugins.dart';
 import 'package:kazumi/pages/history/history_controller.dart';
 import 'package:kazumi/pages/player/player_controller.dart';
@@ -132,6 +133,7 @@ abstract class _VideoPageController with Store implements Disposable {
   String title = '';
 
   String src = '';
+  bool _fromHistory = false;
 
   @observable
   var roadList = ObservableList<Road>();
@@ -164,6 +166,7 @@ abstract class _VideoPageController with Store implements Disposable {
         currentPlugin = args.plugin;
         title = args.title;
         src = args.src;
+        _fromHistory = args.resumeFrom != null;
         roadList.clear();
         roadList.addAll(args.roads);
       case OfflineVideoPlaybackArgs():
@@ -291,12 +294,25 @@ abstract class _VideoPageController with Store implements Disposable {
 
   void requestEpisodeSelection() => _failLoading('找不到原来观看的剧集，请重新选集');
 
-  // Migrated histories can still contain absolute source and page URLs.
+  // Respect the selected history card. From search, prefer the most recent
+  // watch across this rule's absolute and relative versions of the source.
   History? get onlineHistory {
-    History? find(String source) =>
-        historyController.onlineHistory(bangumiItem, currentPlugin.name, source);
-    final relative = currentPlugin.sourceIdentity(src);
-    return find(src) ?? (relative == src ? null : find(relative));
+    final sources = !_fromHistory && currentPlugin.chapterMode == RuleMode.xpath
+        ? ruleUrlAliases(currentPlugin.baseUrl, src)
+        : {src};
+    History? latest;
+    for (final source in sources) {
+      final row = historyController.onlineHistory(
+        bangumiItem,
+        currentPlugin.name,
+        source,
+      );
+      if (row != null &&
+          (latest == null || row.lastWatchTime.isAfter(latest.lastWatchTime))) {
+        latest = row;
+      }
+    }
+    return latest;
   }
 
   void _setOnlineHistoryIdentity(EpisodeRef episode) {
@@ -310,10 +326,8 @@ abstract class _VideoPageController with Store implements Disposable {
       road: episode.originalRoadIndex,
       onlineBangumiSrc: previous?.lastSrc ?? currentPlugin.sourceIdentity(src),
       sourceTitle: title,
-      episodePageUrl:
-          previous?.progresses.containsKey(History.pageSlot(page)) == true
-              ? page
-              : ruleRelativeUrl(currentPlugin.baseUrl, page),
+      episodePageUrl: previous?.savedPage(currentPlugin.baseUrl, page) ??
+          ruleRelativeUrl(currentPlugin.baseUrl, page),
     );
   }
 

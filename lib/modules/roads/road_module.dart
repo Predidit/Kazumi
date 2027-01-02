@@ -11,6 +11,7 @@ class Road {
     String page,
     int preferredRoad, {
     String baseUrl = '',
+    int? preferredEpisode,
   }) {
     if (page.isEmpty) return null;
     final key = episodeUrlKey(normalizeEpisodeUrl(baseUrl, page));
@@ -18,6 +19,10 @@ class Road {
     for (final (road, items) in roads.indexed) {
       for (final (index, url) in items.data.take(items.identifier.length).indexed) {
         if (url.isNotEmpty && episodeUrlKey(url) == key) {
+          // An old index can break a tie only when its page still matches.
+          if (road == preferredRoad && index + 1 == preferredEpisode) {
+            return (road: road, episode: index + 1);
+          }
           matches.add((road: road, episode: index + 1));
         }
       }

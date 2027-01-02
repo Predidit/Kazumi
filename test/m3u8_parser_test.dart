@@ -227,21 +227,42 @@ seg_c.ts
       );
     });
 
-    test('unresolved playlists survive until ad groups are filtered', () async {
+    test('only isolated, timed missing breaks can be filtered', () async {
+      final main =
+          M3u8Segment(duration: 60, uri: 'main.ts', discontinuityGroup: 0);
+      final ad =
+          M3u8Segment(duration: 5, uri: 'ad.m3u8?t=1', discontinuityGroup: 1);
+      final tail =
+          M3u8Segment(duration: 60, uri: 'tail.ts', discontinuityGroup: 2);
       final segments = await M3u8Parser.resolveNestedSegments(
-        [
-          M3u8Segment(duration: 60, uri: 'main.m3u8', discontinuityGroup: 0),
-          M3u8Segment(duration: 5, uri: 'ad.m3u8?t=1', discontinuityGroup: 1),
-        ],
-        (url) async => url == 'main.m3u8'
-            ? '#EXTM3U\n#EXT-X-ENDLIST'
-            : throw const FormatException('missing ad'),
+          [main, ad, tail], (_) async => null);
+      expect(segments, hasLength(3));
+      expect(M3u8AdFilter.filterAds(segments).map((s) => s.uri),
+          ['main.ts', 'tail.ts']);
+      await expectLater(
+        M3u8Parser.resolveNestedSegments(
+            [main, ad, tail], (_) async => throw StateError('interrupted')),
+        throwsStateError,
       );
-
-      expect(segments, hasLength(2));
-      final remaining = M3u8AdFilter.filterAds(segments);
-      expect(remaining.single.uri, 'main.m3u8');
-      expect(remaining.single.isNestedPlaylist, isTrue);
+      final unknown =
+          M3u8Segment(duration: 0, uri: 'unknown.m3u8', discontinuityGroup: 1);
+      await expectLater(
+        M3u8Parser.resolveNestedSegments(
+            [main, unknown, tail], (_) async => '#EXTM3U\n#EXT-X-ENDLIST'),
+        throwsFormatException,
+      );
+      final clip =
+          M3u8Segment(duration: 4, uri: 'clip.ts', discontinuityGroup: 1);
+      final short =
+          M3u8Segment(duration: 7, uri: 'ad.ts', discontinuityGroup: 0);
+      for (final list in [
+        [main, main, ad],
+        [ad, tail, tail],
+        [short, ad, tail],
+        [main, ad, clip, tail],
+      ]) {
+        expect(M3u8AdFilter.filterAds(list), contains(ad));
+      }
     });
   });
 }

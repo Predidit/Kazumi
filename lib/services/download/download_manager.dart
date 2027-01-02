@@ -301,6 +301,7 @@ class DownloadManager implements IDownloadManager {
     String directory,
     String identity, {
     bool allowLegacyPrefix = false,
+    bool preservePartialFiles = false,
   }) async {
     final marker = File(path.join(directory, '.media-source'));
     final saved = await marker.exists() ? await marker.readAsString() : null;
@@ -313,6 +314,9 @@ class DownloadManager implements IDownloadManager {
       if (_m3u8SegmentFileNamePattern.hasMatch(name) ||
           auxiliary.hasMatch(name) ||
           (direct && (saved != null || !allowLegacyPrefix))) {
+        if (preservePartialFiles) {
+          throw const FormatException('播放列表不完整，无法确认已有分片是否可用');
+        }
         await file.delete();
       }
     }
@@ -566,9 +570,10 @@ class DownloadManager implements IDownloadManager {
             await _fetchM3u8(mediaM3u8Url, httpHeaders, task.cancelToken);
       }
 
+      // A missing child can shift discontinuity groups between renditions.
       final resolvedPlaylist = await _resolveMediaPlaylist(
           mediaM3u8Content, mediaM3u8Url, httpHeaders, task.cancelToken,
-          strict: !adBlockerEnabled);
+          strict: !adBlockerEnabled || audioM3u8Url != null);
       var audioSegments = <M3u8Segment>[];
       if (audioM3u8Url != null) {
         final audioPlaylist = await _resolveMediaPlaylist(
@@ -576,7 +581,7 @@ class DownloadManager implements IDownloadManager {
             audioM3u8Url,
             httpHeaders,
             task.cancelToken,
-            strict: !adBlockerEnabled);
+            strict: true);
         audioSegments = audioPlaylist.segments;
       }
 
@@ -684,6 +689,8 @@ class DownloadManager implements IDownloadManager {
       await _bindPartialFiles(
         episodeDir,
         sha256.convert(utf8.encode(signature)).toString(),
+        preservePartialFiles:
+            resolvedPlaylist.segments.any((s) => s.isNestedPlaylist),
       );
       for (final name in keyUriToLocal.values) {
         final keyPath = path.join(episodeDir, name);
@@ -1168,7 +1175,14 @@ class DownloadManager implements IDownloadManager {
     // Some sources nest the actual content in further m3u8 references.
     final segments = await M3u8Parser.resolveNestedSegments(
       playlist.segments,
-      (url) => _fetchM3u8(url, headers, cancelToken),
+      (url) async {
+        try {
+          return await _fetchM3u8(url, headers, cancelToken);
+        } on NetworkException catch (e) {
+          if (!strict && e.statusCode == HttpStatus.notFound) return null;
+          rethrow;
+        }
+      },
       strict: strict,
     );
     return M3u8MediaPlaylist(

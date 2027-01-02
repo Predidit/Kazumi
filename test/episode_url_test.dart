@@ -34,13 +34,23 @@ void main() {
         (road: 0, episode: 2));
     expect(Road.locatePage(roads, '/a', 0, preferredEpisode: 3), isNull);
     expect(Road.locatePage(roads, '/a', 1, preferredEpisode: 2), isNull);
-    expect(Road.locatePage(roads, '/gone', 0), isNull);
-    expect(Road.locatePage(roads, '/gone', 0, fallbackToFirst: true),
-        (road: 0, episode: 1));
-    expect(
-      Road.locatePage(roads, '/a', 0, preferredEpisode: 3, fallbackToFirst: true),
-      isNull,
-    );
+  });
+
+  test('搜索只在本站原页缺失时回退，换域或匹配有歧义时保留选集提示', () {
+    const base = 'https://new.test';
+    final roads = [
+      Road(name: 'A', data: ['$base/1', '$base/1'], identifier: ['1', '2']),
+    ];
+    ({int road, int episode})? search(String page) =>
+        Road.locatePage(roads, page, 0,
+            baseUrl: base, preferredEpisode: 8, fallbackToFirst: true);
+    expect(Road.locatePage(roads, '/8', 0, baseUrl: base), isNull);
+    expect(search('/8'), (road: 0, episode: 1));
+    expect(search('http://new.test/8'), (road: 0, episode: 1));
+    expect(search('http://old.test/8'), isNull);
+    expect(search('//old.test/8'), isNull);
+    expect(search('$base:8443/8'), isNull);
+    expect(search('/1'), isNull);
   });
 
   test('章节回退只在原站请求地址改变时重试', () {

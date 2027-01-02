@@ -15,7 +15,8 @@ class Road {
     bool fallbackToFirst = false,
   }) {
     if (page.isEmpty) return null;
-    final key = episodeUrlKey(normalizeEpisodeUrl(baseUrl, page));
+    final saved = normalizeEpisodeUrl(baseUrl, page);
+    final key = episodeUrlKey(saved);
     final matches = <({int road, int episode})>[];
     for (final (road, items) in roads.indexed) {
       for (final (index, url) in items.data.take(items.identifier.length).indexed) {
@@ -28,9 +29,10 @@ class Road {
         }
       }
     }
-    // Starting a new playback is safe only if the saved page is gone.
+    // A foreign or former host may still have the saved episode.
     if (matches.isEmpty &&
         fallbackToFirst &&
+        ruleRelativeUrl(baseUrl, saved) != saved &&
         roads.isNotEmpty &&
         roads.first.identifier.isNotEmpty &&
         roads.first.data.firstOrNull?.isNotEmpty == true) {

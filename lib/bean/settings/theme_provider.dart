@@ -76,6 +76,7 @@ class ThemeProvider extends ChangeNotifier {
         progressIndicatorTheme: progressIndicatorTheme2024,
         sliderTheme: sliderTheme2024,
         switchTheme: switchTheme2024,
+        actionIconTheme: actionIconTheme2024,
         pageTransitionsTheme: pageTransitionsTheme2024,
       );
 

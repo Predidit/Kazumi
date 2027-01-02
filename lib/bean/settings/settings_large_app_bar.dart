@@ -62,15 +62,7 @@ class SettingsLargeAppBar extends StatelessWidget {
       toolbarHeight: toolbarHeight,
       expandedHeight: small ? toolbarHeight : expandedHeight,
       leading: showBack
-          ? control(
-              Center(
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  onPressed: scope?.onBack ?? () => Navigator.maybePop(context),
-                ),
-              ),
-            )
+          ? control(Center(child: BackButton(onPressed: scope?.onBack)))
           : null,
       titleSpacing: showBack ? 0 : null,
       title: control(

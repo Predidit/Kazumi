@@ -235,11 +235,7 @@ class _SettingsPageState extends State<SettingsPage> {
         : const Duration(milliseconds: 250);
     final wideAppBar = SysAppBar(
       title: const Text('设置'),
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back),
-        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        onPressed: _exitSettings,
-      ),
+      leading: BackButton(onPressed: _exitSettings),
     );
 
     return LayoutBuilder(builder: (context, constraints) {

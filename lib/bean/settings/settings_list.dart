@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'package:kazumi/bean/settings/settings_large_app_bar.dart';
 import 'package:kazumi/bean/widget/split_list_row.dart';
-import 'package:kazumi/utils/constants.dart';
 
 enum _TileKind { plain, toggle, radio }
 
-// Material 3 Expressive list & control tokens aligned with card_settings_ui.
+// Material 3 Expressive list layout tokens.
 const double _tileMinHeight = 72;
 const double _tileHorizontalPadding = 16;
 const double _tileVerticalPadding = 10;
@@ -15,12 +14,7 @@ const double _tileIconSize = 24;
 const double _disabledOpacity = 0.38;
 const double _switchWidth = 52;
 const double _switchHeight = 32;
-const double _controlSplashRadius = 20;
-const double _radioStrokeWidth = 2;
-const double _radioDotRadius = 5;
-const double _sliderTrackHeight = 16;
 const double _sliderHandleWidth = 4;
-const double _sliderTrackGap = 8;
 
 class SettingsListPage extends StatelessWidget {
   const SettingsListPage({
@@ -379,19 +373,26 @@ class SettingsSliderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final showDiscreteStops = showStops && divisions != null;
-    final sliderTheme = SliderTheme.of(context).copyWith(
-      // ignore: deprecated_member_use
-      year2023: false,
-      trackHeight: _sliderTrackHeight,
-      trackGap: _sliderTrackGap,
-      overlayShape: SliderComponentShape.noOverlay,
-      trackShape: showDiscreteStops
-          ? const GappedSliderTrackShape()
-          : const _EndStopTrackShape(),
-      tickMarkShape: showDiscreteStops
-          ? const RoundSliderTickMarkShape(tickMarkRadius: 2)
-          : SliderTickMarkShape.noTickMark,
+    Widget slider = Slider(
+      value: value,
+      min: min,
+      max: max,
+      divisions: divisions,
+      showValueIndicator: ShowValueIndicator.never,
+      padding: const EdgeInsets.symmetric(
+        horizontal: _sliderHandleWidth / 2,
+      ),
+      onChanged: onChanged,
     );
+    if (!showDiscreteStops) {
+      slider = SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          trackShape: const _EndStopTrackShape(),
+          tickMarkShape: SliderTickMarkShape.noTickMark,
+        ),
+        child: slider,
+      );
+    }
 
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: _tileMinHeight),
@@ -411,20 +412,7 @@ class SettingsSliderTile extends StatelessWidget {
                 _TileValue(child: Text(valueLabel)),
               ],
             ),
-            SliderTheme(
-              data: sliderTheme,
-              child: Slider(
-                value: value,
-                min: min,
-                max: max,
-                divisions: divisions,
-                showValueIndicator: ShowValueIndicator.never,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _sliderHandleWidth / 2,
-                ),
-                onChanged: onChanged,
-              ),
-            ),
+            slider,
           ],
         ),
       ),
@@ -503,34 +491,6 @@ class SettingsTile<T> extends StatelessWidget {
     }
   }
 
-  Widget _buildRadio(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Radio<T>(
-      value: radioValue as T,
-      enabled: enabled,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
-      splashRadius: _controlSplashRadius,
-      innerRadius: const WidgetStatePropertyAll(_radioDotRadius),
-      side: WidgetStateBorderSide.resolveWith((states) {
-        final color = states.contains(WidgetState.disabled)
-            ? cs.onSurface.withValues(alpha: _disabledOpacity)
-            : states.contains(WidgetState.selected)
-                ? cs.primary
-                : (states.contains(WidgetState.pressed) ||
-                        states.contains(WidgetState.hovered) ||
-                        states.contains(WidgetState.focused))
-                    ? cs.onSurface
-                    : cs.onSurfaceVariant;
-        return BorderSide(
-          color: color,
-          width: _radioStrokeWidth,
-          strokeAlign: BorderSide.strokeAlignOutside,
-        );
-      }),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -585,11 +545,9 @@ class SettingsTile<T> extends StatelessWidget {
                   minHeight: 40,
                   maxHeight: 40,
                   child: Switch(
-                    thumbIcon: switchTheme2024.thumbIcon,
                     value: initialValue ?? false,
                     padding: EdgeInsets.zero,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    splashRadius: _controlSplashRadius,
                     onChanged: enabled ? onToggle : null,
                   ),
                 ),
@@ -597,7 +555,12 @@ class SettingsTile<T> extends StatelessWidget {
             ],
             if (_kind == _TileKind.radio) ...[
               const SizedBox(width: _tileBetweenSpace),
-              _buildRadio(context),
+              Radio<T>(
+                value: radioValue as T,
+                enabled: enabled,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: const VisualDensity(horizontal: -4, vertical: -4),
+              ),
             ],
           ],
         ),

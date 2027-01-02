@@ -206,12 +206,7 @@ class _SearchPageState extends State<SearchPage> {
             : colors.surfaceContainerHigh),
         padding:
             const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4)),
-        leading: IconButton(
-          tooltip: '返回',
-          style: _touchTarget,
-          onPressed: () => Navigator.maybePop(context),
-          icon: const Icon(Icons.arrow_back_rounded),
-        ),
+        leading: BackButton(style: _touchTarget),
         trailing: [
           if (_input.text.isNotEmpty || _hasSearched)
             IconButton(

@@ -370,14 +370,7 @@ class _InfoPageState extends State<InfoPage>
                 ),
                 automaticallyImplyLeading: false,
                 scrolledUnderElevation: 0.0,
-                leading: EmbeddedNativeControlArea(
-                  child: IconButton(
-                    onPressed: () {
-                      context.maybePop();
-                    },
-                    icon: Icon(Icons.arrow_back),
-                  ),
-                ),
+                leading: EmbeddedNativeControlArea(child: BackButton()),
                 actions: [
                   if (innerBoxIsScrolled)
                     EmbeddedNativeControlArea(

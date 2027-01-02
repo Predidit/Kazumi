@@ -28,6 +28,7 @@ class _HistoryListViewState extends State<HistoryListView> {
   final _scrollController = ScrollController();
   HistorySourceFilter _source = HistorySourceFilter.all;
   String _query = '';
+  bool _showArchives = false;
 
   @override
   void dispose() {
@@ -60,8 +61,19 @@ class _HistoryListViewState extends State<HistoryListView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final groups =
-        groupHistoryEntries(widget.entries, query: _query, source: _source);
+    final filtered =
+        _query.trim().isNotEmpty || _source != HistorySourceFilter.all;
+    final archives = filtered || widget.editing
+        ? const <History>{}
+        : _collapsibleArchives(widget.entries);
+    final collapsed = archives.isNotEmpty && !_showArchives;
+    final groups = groupHistoryEntries(
+      collapsed
+          ? widget.entries.where((h) => !archives.contains(h))
+          : widget.entries,
+      query: _query,
+      source: _source,
+    );
     // Separate sliver delegates eagerly lay out the first card of every date.
     final rows = <_HistoryListRow>[
       for (final group in groups) ...[
@@ -73,10 +85,9 @@ class _HistoryListViewState extends State<HistoryListView> {
     final rowIndices = <Key, int>{
       for (var index = 0; index < rows.length; index++) rows[index].key: index,
     };
-    final count =
-        groups.fold<int>(0, (total, group) => total + group.entries.length);
-    final filtered =
-        _query.trim().isNotEmpty || _source != HistorySourceFilter.all;
+    final count = filtered
+        ? groups.fold<int>(0, (total, group) => total + group.entries.length)
+        : widget.entries.length;
     final now = DateTime.now();
     const searchBorder = OutlineInputBorder(
       borderRadius: BorderRadius.all(Radius.circular(28)),
@@ -154,6 +165,14 @@ class _HistoryListViewState extends State<HistoryListView> {
                             children: [
                               for (final source in HistorySourceFilter.values)
                                 _filter(source),
+                              if (archives.isNotEmpty)
+                                TextButton(
+                                  onPressed: () => _updateFilters(
+                                      () => _showArchives = !_showArchives),
+                                  child: Text(collapsed
+                                      ? '展开 ${archives.length} 条旧历史'
+                                      : '收起旧历史'),
+                                ),
                             ],
                           ),
                           const SizedBox(height: 20),
@@ -229,6 +248,22 @@ class _HistoryListViewState extends State<HistoryListView> {
       padding: const EdgeInsets.only(bottom: splitListRowGap),
       child: widget.itemBuilder(group.entries[entryIndex], shape),
     );
+  }
+
+  // Keep standalone archives visible, including after the newer row is deleted.
+  Set<History> _collapsibleArchives(List<History> entries) {
+    final online = {
+      for (final h in entries)
+        if (h.usesPages && h.entryKind == HistoryEntryKind.online)
+          (h.bangumiItem.id, h.adapterName),
+    };
+    return {
+      for (final h in entries)
+        if (h.identityVersion == History.archivedIdentity &&
+            h.needsEpisodeSelection &&
+            online.contains((h.bangumiItem.id, h.adapterName)))
+          h,
+    };
   }
 
   Widget _filter(HistorySourceFilter source) {

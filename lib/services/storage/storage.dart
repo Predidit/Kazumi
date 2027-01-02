@@ -7,12 +7,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
 import 'package:kazumi/hive_registrar.g.dart';
 import 'package:kazumi/modules/history/history_module.dart';
+import 'package:kazumi/modules/history/history_migration.dart';
 import 'package:kazumi/modules/collect/collect_module.dart';
 import 'package:kazumi/modules/collect/collect_change_module.dart';
 import 'package:kazumi/modules/collect/collect_sync_merger.dart';
 import 'package:kazumi/modules/search/search_history_module.dart';
 import 'package:kazumi/modules/download/download_module.dart';
-import 'package:kazumi/services/storage/history_storage_coordinator.dart';
 import 'package:kazumi/services/download/download_path_migration.dart';
 
 import 'package:kazumi/services/storage/settings_keys.dart';
@@ -154,6 +154,15 @@ class GStorage {
     favorites = await _openBoxSafe<BangumiItem>('favorites');
     collectibles = await _openBoxSafe<CollectedBangumi>('collectibles');
     histories = await _openBoxSafe<History>('histories');
+    try {
+      await migrateHistoryBox(histories, atStartup: true);
+    } catch (error, stackTrace) {
+      KazumiLogger().e(
+        'GStorage: history migration incomplete, will retry on next startup',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
     _setting = await _openBoxSafe<dynamic>('setting');
     collectChanges =
         await _openBoxSafe<CollectedBangumiChange>('collectchanges');
@@ -218,36 +227,55 @@ class GStorage {
     }
   }
 
-  static Future<void> backupBox(String boxName, String backupFilePath) async {
-    final appDocumentDir = await getApplicationSupportDirectory();
-    final hiveBoxFile = File('${appDocumentDir.path}/hive/$boxName.hive');
-    if (await hiveBoxFile.exists()) {
-      await hiveBoxFile.copy(backupFilePath);
-      KazumiLogger().i('GStorage: backup success: $backupFilePath');
-    } else {
-      KazumiLogger().w('GStorage: Hive box does not exist: $boxName');
+  static Future<void> migrateHistoryBox(
+    Box<History> box, {
+    bool atStartup = false,
+  }) async {
+    if (!box.values.any(
+      (row) => row.identityVersion == History.legacyIdentity,
+    )) {
+      // Keep the rollback copy through the upgrade session only.
+      if (atStartup) await discardHistoryBackup(box);
+      return;
+    }
+    // Publish the original Hive file once, before the first destructive write.
+    // An interrupted copy or migration must not replace a complete backup.
+    final path = box.path;
+    if (path != null) {
+      final backup = File('$path.v1.bak');
+      if (!await backup.exists()) {
+        await box.flush();
+        final pending = await File(path).copy('${backup.path}.tmp');
+        await pending.rename(backup.path);
+      }
+    }
+    for (final key in box.keys.toList()) {
+      final old = box.get(key);
+      if (old == null || old.identityVersion != History.legacyIdentity)
+        continue;
+      await importHistory(box, old);
+      if (box.get(key)?.identityVersion == History.legacyIdentity) {
+        await box.delete(key);
+      }
     }
   }
 
-  static Future<void> patchHistory(String backupFilePath) async {
-    final backupFile = File(backupFilePath);
-    final backupContent = await backupFile.readAsBytes();
-    final tempBox = await Hive.openBox('tempHistoryBox', bytes: backupContent);
+  /// The backup is a complete pre-upgrade copy. Even a single deletion
+  /// invalidates it, including a deletion received from another device.
+  static Future<void> discardHistoryBackup(Box<History> box) async {
+    final path = box.path;
+    if (path == null) return;
+    for (final suffix in ['.v1.bak', '.v1.bak.tmp']) {
+      final file = File('$path$suffix');
+      if (await file.exists()) await file.delete();
+    }
+  }
+
+  static Future<List<History>> readHistoryBackup(String backupFilePath) async {
+    final bytes = await File(backupFilePath).readAsBytes();
+    final tempBox = await Hive.openBox('tempHistoryBox', bytes: bytes);
     try {
-      final tempBoxItems = tempBox.toMap().entries;
-      await HistoryStorageCoordinator().run(() async {
-        for (final tempBoxItem in tempBoxItems) {
-          final tempHistory = tempBoxItem.value as History;
-          tempHistory.entryKind =
-              HistoryEntryKind.normalize(tempHistory.entryKind);
-          final targetKey = tempHistory.key;
-          final existing = histories.get(targetKey);
-          if (existing == null ||
-              existing.lastWatchTime.isBefore(tempHistory.lastWatchTime)) {
-            await histories.put(targetKey, tempHistory);
-          }
-        }
-      });
+      return tempBox.values.cast<History>().toList();
     } finally {
       await tempBox.close();
     }

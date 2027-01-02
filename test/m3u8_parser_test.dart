@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kazumi/utils/m3u8_ad_filter.dart';
 import 'package:kazumi/utils/m3u8_parser.dart';
 
 void main() {
@@ -214,6 +215,54 @@ seg_c.ts
       expect(resolved[2].uri, 'https://example.com/seg_b.ts');
       expect(resolved[3].uri, 'https://example.com/seg_c.ts');
       expect(resolved[4].uri, 'https://example.com/seg_00002.ts');
+
+      // A failed expansion must not turn a playlist into a cached segment.
+      await expectLater(
+        M3u8Parser.resolveNestedSegments(
+          outer.segments,
+          (_) async => throw StateError('interrupted'),
+          strict: true,
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('only isolated, timed missing breaks can be filtered', () async {
+      final main =
+          M3u8Segment(duration: 60, uri: 'main.ts', discontinuityGroup: 0);
+      final ad =
+          M3u8Segment(duration: 5, uri: 'ad.m3u8?t=1', discontinuityGroup: 1);
+      final tail =
+          M3u8Segment(duration: 60, uri: 'tail.ts', discontinuityGroup: 2);
+      final segments = await M3u8Parser.resolveNestedSegments(
+          [main, ad, tail], (_) async => null);
+      expect(segments, hasLength(3));
+      expect(M3u8AdFilter.filterAds(segments).map((s) => s.uri),
+          ['main.ts', 'tail.ts']);
+      await expectLater(
+        M3u8Parser.resolveNestedSegments(
+            [main, ad, tail], (_) async => throw StateError('interrupted')),
+        throwsStateError,
+      );
+      final unknown =
+          M3u8Segment(duration: 0, uri: 'unknown.m3u8', discontinuityGroup: 1);
+      await expectLater(
+        M3u8Parser.resolveNestedSegments(
+            [main, unknown, tail], (_) async => '#EXTM3U\n#EXT-X-ENDLIST'),
+        throwsFormatException,
+      );
+      final clip =
+          M3u8Segment(duration: 4, uri: 'clip.ts', discontinuityGroup: 1);
+      final short =
+          M3u8Segment(duration: 7, uri: 'ad.ts', discontinuityGroup: 0);
+      for (final list in [
+        [main, main, ad],
+        [ad, tail, tail],
+        [short, ad, tail],
+        [main, ad, clip, tail],
+      ]) {
+        expect(M3u8AdFilter.filterAds(list), contains(ad));
+      }
     });
   });
 }

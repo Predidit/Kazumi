@@ -41,6 +41,44 @@ void main() {
     expect(downloads.saved, {record.key});
   });
 
+  test(
+    'rebasing two sources preserves their distinct episode directories',
+    () async {
+      final records = <String, DownloadRecord>{};
+      for (final source in ['alpha', 'beta']) {
+        final episode = _episode('old', path.join('old', 'video.mp4'))
+          ..episodePageUrl = '/$source/1';
+        final record = DownloadRecord(
+          123,
+          'anime',
+          '',
+          'source',
+          {1: episode},
+          DateTime(2026),
+          sourceId: source,
+          sourceTitle: source,
+        );
+        records[record.key] = record;
+      }
+      final downloads = _MemoryDownloads(records);
+      await rebaseIosDownloadPaths(
+        downloads,
+        downloadDirectory: () async => 'new',
+      );
+      final mediaPaths = <String>{};
+      for (final record in records.values) {
+        final episode = record.episodes[1]!;
+        expect(path.basename(episode.downloadDirectory), hasLength(32));
+        expect(
+          path.isWithin(path.join('new', record.key), episode.localM3u8Path),
+          isTrue,
+        );
+        mediaPaths.add(episode.localM3u8Path);
+      }
+      expect(mediaPaths, hasLength(2));
+    },
+  );
+
   test('a failed directory lookup leaves records untouched', () async {
     final directory = path.join('old', 'downloads', '123_source', '1');
     final record = _record({1: _episode(directory, '')});

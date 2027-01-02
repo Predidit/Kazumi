@@ -32,6 +32,7 @@ class M3u8AdFilter {
     }
 
     // Identify ad groups
+    const shortDuration = 30.0;
     final adGroups = <int>{};
     final sortedKeys = groups.keys.toList()..sort();
 
@@ -50,7 +51,7 @@ class M3u8AdFilter {
 
       // First or last group with short duration (< 30s)
       if ((groupId == sortedKeys.first || groupId == sortedKeys.last) &&
-          groupDuration < 30.0) {
+          groupDuration < shortDuration) {
         isAd = true;
       }
 
@@ -67,9 +68,25 @@ class M3u8AdFilter {
     if (adGroups.isEmpty) return segments;
 
     // Remove ad segments
-    return segments
+    final kept = segments
         .where((seg) => !adGroups.contains(seg.discontinuityGroup))
         .toList();
+    // A missing child's duration is only an estimate. Only skip an isolated
+    // short break with retained media on both sides. Otherwise the remaining
+    // clips could be the ads themselves, so let the downloader stop.
+    for (final id in adGroups) {
+      final group = groups[id]!;
+      if (!group.any((s) => s.isNestedPlaylist)) continue;
+      if (group.length != 1 ||
+          group.single.duration >= shortDuration ||
+          maxDuration < shortDuration ||
+          kept.isEmpty ||
+          id <= kept.first.discontinuityGroup ||
+          id >= kept.last.discontinuityGroup) {
+        return segments;
+      }
+    }
+    return kept;
   }
 
   /// Calculate the new target duration after filtering

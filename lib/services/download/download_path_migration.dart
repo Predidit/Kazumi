@@ -43,8 +43,12 @@ Future<void> _rebaseDownloadPaths(
 
       final directory = path.join(
         downloadBase,
-        '${record.bangumiId}_${record.pluginName}',
-        '${entry.key}',
+        episode.relativeDirectory(
+          record.key,
+          record.bangumiId,
+          record.pluginName,
+          legacyNumber: entry.key,
+        ),
       );
       final videoPath = episode.localM3u8Path.isEmpty
           ? ''

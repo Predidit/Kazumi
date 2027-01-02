@@ -23,13 +23,15 @@ class DownloadRecordAdapter extends TypeAdapter<DownloadRecord> {
       fields[3] as String,
       (fields[4] as Map).cast<int, DownloadEpisode>(),
       fields[5] as DateTime,
+      sourceId: fields[6] as String?,
+      sourceTitle: fields[7] == null ? '' : fields[7] as String,
     );
   }
 
   @override
   void write(BinaryWriter writer, DownloadRecord obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(8)
       ..writeByte(0)
       ..write(obj.bangumiId)
       ..writeByte(1)
@@ -41,7 +43,11 @@ class DownloadRecordAdapter extends TypeAdapter<DownloadRecord> {
       ..writeByte(4)
       ..write(obj.episodes)
       ..writeByte(5)
-      ..write(obj.createdAt);
+      ..write(obj.createdAt)
+      ..writeByte(6)
+      ..write(obj.sourceId)
+      ..writeByte(7)
+      ..write(obj.sourceTitle);
   }
 
   @override
@@ -80,6 +86,7 @@ class DownloadEpisodeAdapter extends TypeAdapter<DownloadEpisode> {
       fields[11] == null ? '' : fields[11] as String,
       fields[12] == null ? 0 : (fields[12] as num).toInt(),
       fields[13] == null ? '' : fields[13] as String,
+      storageId: (fields[16] as num?)?.toInt(),
       danmakuData: fields[14] == null ? '' : fields[14] as String,
       danDanBangumiID: fields[15] == null ? 0 : (fields[15] as num).toInt(),
     );
@@ -88,7 +95,7 @@ class DownloadEpisodeAdapter extends TypeAdapter<DownloadEpisode> {
   @override
   void write(BinaryWriter writer, DownloadEpisode obj) {
     writer
-      ..writeByte(16)
+      ..writeByte(17)
       ..writeByte(0)
       ..write(obj.episodeNumber)
       ..writeByte(1)
@@ -120,7 +127,9 @@ class DownloadEpisodeAdapter extends TypeAdapter<DownloadEpisode> {
       ..writeByte(14)
       ..write(obj.danmakuData)
       ..writeByte(15)
-      ..write(obj.danDanBangumiID);
+      ..write(obj.danDanBangumiID)
+      ..writeByte(16)
+      ..write(obj.storageId);
   }
 
   @override

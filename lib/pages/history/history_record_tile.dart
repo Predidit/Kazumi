@@ -29,8 +29,10 @@ class HistoryRecordTile extends StatelessWidget {
   final bool editing;
   final bool busy;
 
+  VoidCallback get _open => history.needsEpisodeSelection ? onDetails : onPlay;
+
   String get _position {
-    final progress = history.progresses[history.lastWatchEpisode]?.progress;
+    final progress = history.lastProgress?.progress;
     if (progress == null || progress.inSeconds <= 0) return '';
     final seconds = (progress.inSeconds % 60).toString().padLeft(2, '0');
     final minutes = (progress.inMinutes % 60).toString().padLeft(2, '0');
@@ -44,18 +46,17 @@ class HistoryRecordTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final title = history.bangumiItem.nameCn.isEmpty
-        ? history.bangumiItem.name
-        : history.bangumiItem.nameCn;
+    final title = history.displayTitle;
     final episode = history.lastWatchEpisodeName.isEmpty
         ? '第 ${history.lastWatchEpisode} 话'
         : history.lastWatchEpisodeName;
     final source = HistoryEntryKind.normalize(history.entryKind) ==
             HistoryEntryKind.offline
         ? '缓存'
-        : '在线';
-    final time =
-        TimeOfDay.fromDateTime(history.lastWatchTime.toLocal()).format(context);
+        : (history.needsEpisodeSelection ? '旧历史 · 请重新选集' : '在线');
+    final time = TimeOfDay.fromDateTime(
+      history.lastWatchTime.toLocal(),
+    ).format(context);
     final image = history.bangumiItem.images['large'] ?? '';
     final position = _position;
 
@@ -94,7 +95,7 @@ class HistoryRecordTile extends StatelessWidget {
                   history.adapterName,
                   time
                 ].where((text) => text.isNotEmpty).join('，'),
-                child: InkWell(onTap: editing || busy ? null : onPlay),
+                child: InkWell(onTap: editing || busy ? null : _open),
               ),
             ),
             Padding(
@@ -218,14 +219,16 @@ class HistoryRecordTile extends StatelessWidget {
 
     final buttons = [
       IconButton.filledTonal(
-        tooltip: '继续播放',
+        tooltip: history.needsEpisodeSelection ? '到番剧详情重新选集' : '继续播放',
         style: IconButton.styleFrom(
           minimumSize: const Size(48, 48),
           backgroundColor: colors.primaryContainer,
           foregroundColor: colors.onPrimaryContainer,
         ),
-        onPressed: onPlay,
-        icon: const Icon(Icons.play_arrow_rounded),
+        onPressed: _open,
+        icon: Icon(history.needsEpisodeSelection
+            ? Icons.format_list_numbered_rounded
+            : Icons.play_arrow_rounded),
       ),
       KazumiMenuButton(
         menuChildren: [

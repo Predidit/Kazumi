@@ -315,7 +315,7 @@ class DownloadManager implements IDownloadManager {
           auxiliary.hasMatch(name) ||
           (direct && (saved != null || !allowLegacyPrefix))) {
         if (preservePartialFiles) {
-          throw const FormatException('播放列表不完整，无法确认已有分片是否可用');
+          throw const FormatException('无法续传，重试无效可删除该集重下');
         }
         await file.delete();
       }
@@ -870,7 +870,7 @@ class DownloadManager implements IDownloadManager {
       _notifyProgress(task, episode);
     } catch (e) {
       episode.status = DownloadStatus.failed;
-      episode.errorMessage = e.toString();
+      episode.errorMessage = e is FormatException ? e.message : e.toString();
       _notifyProgress(task, episode);
       KazumiLogger().e('DownloadManager: episode download failed', error: e);
     } finally {
